@@ -10,6 +10,7 @@ Test password for every database: `weakbox-test`.
 | `kdbx3.kdbx` | KDBX 3.1 (AES-KDF), written by `keepassxc-cli` 2.7.12 | password | |
 | `kdbx4-password.kdbx` | KDBX 4 (Argon2d, 1 MiB / 50 rounds) | password | |
 | `kdbx4-keyfile.kdbx` | KDBX 4 | password + `test.keyx` | |
+| `kdbx40-keepassxc.kdbx` | KDBX 4.0 (header minor 0), written by `keepassxc-cli` 2.7.12 | password | same content plus CustomData on the Banking group and the Bank Login entry (`GroupKey`, `EntryKey`); `keepassxc-cli import` writes 4.0 instead of 3.1 as soon as the XML has group/entry CustomData |
 | `test.keyx` | KeePass XML key file v2 | n/a | made by `keepassxc-cli db-create --set-key-file` |
 | `garbage.kdbx` | first 200 bytes of `kdbx4-password.kdbx` | n/a | truncated, must be `InvalidFile` |
 | `fixture.xml` | KeePass 2 XML source | n/a | synthetic, input for `make-fixtures.sh` |
@@ -41,5 +42,9 @@ crate (`core/examples/to_kdbx4.rs`: Argon2 KDF, protects `PIN`). The script then
 `keepassxc-cli` can read both KDBX4 files, so the keepass crate's KDBX4 writer is cross-checked
 against KeePassXC.
 
-Limitation: the KDBX4 fixtures are keepass-crate-written, not KeePassXC-written. A KDBX4 file
-written by KeePassXC itself (GUI only) would be a stronger input for save/compat tests later.
+`kdbx40-keepassxc.kdbx` is the one KDBX4 file written by KeePassXC itself. It is KDBX 4.0, which
+the keepass crate cannot write (it writes 4.1 only), so Weakbox bumps 4.0 to 4.1 when it opens a
+file. The script builds its XML from `fixture.xml` with two `sed` insertions and checks the header.
+
+Note: re-running `make-fixtures.sh` produces new random keys/salts, so every fixture file changes
+bytes. Do not commit regenerated copies of the existing fixtures unless you mean to.

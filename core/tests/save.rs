@@ -353,3 +353,68 @@ fn keepassxc_reads_saved_file() {
         assert!(xml.contains("Edited By Weakbox"));
     }
 }
+
+fn fixture40() -> String {
+    format!(
+        "{}/tests/fixtures/kdbx40-keepassxc.kdbx",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
+fn kdbx40_copy() -> (tempfile::TempDir, String) {
+    let (d, path) = temp_copy();
+    fs::copy(fixture40(), &path).unwrap();
+    (d, path)
+}
+
+#[test]
+fn kdbx40_needs_no_upgrade() {
+    let (_d, path) = kdbx40_copy();
+    // fixture really is KDBX 4.0: header bytes 8..12 = minor 0, major 4
+    assert_eq!(fs::read(&path).unwrap()[8..12], [0, 0, 4, 0]);
+    let v = open(&path);
+    assert!(!v.needs_format_upgrade());
+    assert!(!v.is_dirty());
+}
+
+#[test]
+fn kdbx40_edit_save_reopen() {
+    let (_d, path) = kdbx40_copy();
+    let v = open(&path);
+    edit_password(&v, "Bank Login", "Bank 40", "pw-40");
+    v.save().unwrap();
+
+    // written as 4.1 now, readable again, custom data survived
+    assert_eq!(fs::read(&path).unwrap()[8..12], [1, 0, 4, 0]);
+    let again = open(&path);
+    let id = find_title(&again.root(), "Bank 40").unwrap();
+    let e = again.entry(id).unwrap();
+    assert_eq!(e.password, "pw-40");
+    assert!(e.custom_fields.iter().any(|f| f.key == "PIN"));
+
+    // CustomData on entry and group is carried over unchanged
+    let orig = parse(&fs::read(fixture40()).unwrap());
+    let db = parse(&fs::read(&path).unwrap());
+    assert!(bank(&orig).custom_data.contains_key("EntryKey"));
+    assert_eq!(bank(&db).custom_data, bank(&orig).custom_data);
+    let group_data = |d: &Database| {
+        let root = d.root();
+        let g = root.groups().find(|g| g.name == "Banking").unwrap();
+        g.custom_data.clone()
+    };
+    assert!(group_data(&orig).contains_key("GroupKey"));
+    assert_eq!(group_data(&db), group_data(&orig));
+}
+
+#[test]
+#[ignore = "needs KEEPASSXC_CLI"]
+fn keepassxc_reads_saved_kdbx40_file() {
+    let (_d, path) = kdbx40_copy();
+    let v = open(&path);
+    edit_password(&v, "Bank Login", "Edited 40", "changed");
+    v.save().unwrap();
+    if let Some(xml) = keepassxc_export(&path) {
+        assert!(xml.contains("Edited 40"));
+        assert!(xml.contains("EntryVal"));
+    }
+}

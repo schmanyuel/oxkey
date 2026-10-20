@@ -85,7 +85,7 @@ impl Vault {
     }
 
     /// True for KDBX 3.x (and older) databases: `save`/`to_bytes` refuse them until
-    /// `upgrade_format()` was called.
+    /// `upgrade_format()` was called. KDBX 4.0 needs no upgrade (opening bumps it to 4.1).
     pub fn needs_format_upgrade(&self) -> bool {
         !matches!(self.lock().db.config.version, DatabaseVersion::KDB4(_))
     }
@@ -265,7 +265,13 @@ impl Vault {
             key = key.with_keyfile(&mut k.as_slice())?;
         }
 
-        let db = Database::parse(&bytes, key.clone()).map_err(map_open_error)?;
+        let mut db = Database::parse(&bytes, key.clone()).map_err(map_open_error)?;
+        // The crate writes only the current KDBX 4 minor version. 4.0 files (e.g. KeePassXC with
+        // CustomData) are bumped silently: 4.x readers accept newer minors. Not dirty: the bump
+        // reaches the disk with the next real edit.
+        if matches!(db.config.version, DatabaseVersion::KDB4(_)) {
+            db.config.version = DatabaseConfig::default().version;
+        }
         let file_hash = Sha256::digest(&bytes).into();
 
         Ok(Arc::new(Vault {
@@ -457,5 +463,30 @@ mod tests {
             .custom_fields
             .iter()
             .any(|f| f.key == "PIN"));
+    }
+
+    /// `edit_tracking` + `move_to` stamps `location_changed`, which KeePass merge relies on.
+    #[test]
+    fn moving_an_entry_updates_location_changed() {
+        let v = open();
+        let id = v.root().children[1].entries[0].id.clone(); // Banking / Bank Login
+        let eid = parse_entry_id(&id).unwrap();
+        let loc = |v: &Vault| v.lock().db.entry(eid).unwrap().times.location_changed;
+        let before = loc(&v);
+        let email = v.root().children[0].id.clone();
+        let e = v.entry(id.clone()).unwrap();
+        v.save_entry(
+            email,
+            EntryDraft {
+                id: Some(id),
+                title: e.title,
+                username: e.username,
+                password: e.password,
+                url: e.url,
+                notes: e.notes,
+            },
+        )
+        .unwrap();
+        assert!(loc(&v) > before);
     }
 }
