@@ -5,7 +5,7 @@ mod model;
 mod vault;
 
 pub use error::VaultError;
-pub use model::{CustomField, EntryDetail, EntrySummary, GroupNode};
+pub use model::{CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode};
 pub use vault::Vault;
 
 uniffi::setup_scaffolding!();

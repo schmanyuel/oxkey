@@ -34,3 +34,15 @@ pub struct EntryDetail {
     pub notes: String,
     pub custom_fields: Vec<CustomField>,
 }
+
+/// Input for creating (`id: None`) or editing an entry. Custom fields and attachments of an
+/// existing entry are left untouched.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EntryDraft {
+    pub id: Option<String>,
+    pub title: String,
+    pub username: String,
+    pub password: String,
+    pub url: String,
+    pub notes: String,
+}
