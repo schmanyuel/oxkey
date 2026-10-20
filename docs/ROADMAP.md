@@ -30,6 +30,39 @@ All items below are committed follow-ups, roughly in order.
 - [ ] KeePassXC-Browser native-messaging protocol in the Mac app (reuse existing extension)
 - [ ] Own browser extension (only if KeePassXC-Browser is not enough)
 
+## Self-hosted sync server + browser extension
+
+Goal: a small Docker service on the user's own server. The browser extension (and later every
+client) can load and save the vault there, or work against a local database as Strongbox does.
+Zero-knowledge: the server only stores the encrypted `.kdbx`. Decryption only happens in clients.
+
+- [ ] **Core as bytes API** (planned in MVP Task 3): `Vault::open_bytes` / `Vault::to_bytes`, so
+  clients without a file path (WASM, Android `content://`, server sync) use the same core
+- [ ] **Core for WASM:** build `core` for `wasm32-unknown-unknown` with `wasm-bindgen`
+  (`getrandom` needs its WASM feature; file I/O behind `cfg`). Check early that it compiles.
+  Argon2 is slower in WASM but usable.
+- [ ] **Server (`server/`, Rust + `axum`, Docker image):**
+  - Stores encrypted `.kdbx` blobs only, never keys or plaintext
+  - `GET /api/vaults/{id}` returns the bytes plus `ETag`
+  - `PUT /api/vaults/{id}` with `If-Match`; on a stale ETag it returns `412 Precondition Failed`
+    (same idea as `ChangedOnDisk` in the core)
+  - Auth: per-device API tokens. HTTPS only, behind a reverse proxy such as Caddy or Traefik
+  - Volume for data, a backup of old versions (keep the last N), `docker compose` example
+- [ ] **Browser extension (WebExtension, Chrome + Firefox) with WASM core.** Vault source is one of:
+  - **Server:** fetch the `.kdbx` from the API and unlock locally. Works without the desktop app
+  - **Local via desktop app:** native messaging to the Weakbox Mac app (the Strongbox way;
+    KeePassXC-Browser protocol, see Browser section)
+  - **Local file:** File System Access API (Chromium only; Firefox has no persistent file handles)
+- [ ] Mac and Android apps can use the server as a sync source (same API)
+- [ ] Merge on conflict becomes important here (many devices write the same file); see Mac app list
+
+Security notes:
+- On untrusted devices, typing the master password risks keyloggers. Mitigations: a separate
+  smaller `.kdbx` for travel, read-only mode, short auto-lock, YubiKey or key file as second factor.
+- A web app served by the server can be swapped for malicious JavaScript if the server is
+  compromised. An installed extension is safer because its code is fixed at install time.
+  So: extension first, a hosted web vault only later and optional.
+
 ## Android
 
 - [ ] Build `core` for Android with `cargo-ndk` (arm64-v8a, armeabi-v7a, x86_64)

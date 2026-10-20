@@ -13,7 +13,8 @@ Android app and browser extension follow later (see `docs/ROADMAP.md`).
 - **Clean-room, MIT.** Strongbox (AGPL-3.0, "source available"), MacPass, KeePassium and KeePassXC
   (all GPL) are feature/UX references only. Nobody working on Weakbox reads or copies their source
   code. Allowed inputs: public docs, file-format specs, screenshots, using the shipped apps.
-  Dependencies must be MIT/Apache-2.0/BSD/ISC/Zlib-compatible.
+  Dependencies must be MIT/Apache-2.0/BSD/ISC/Zlib-compatible; MPL-2.0 is allowed for unmodified
+  dependencies (UniFFI), since its copyleft is per file.
 - **Rust core + native UI.** `core/` (Rust) owns the KDBX format, crypto, edit model and safe save.
   Bindings via UniFFI: Swift now, Kotlin for Android later. UI is native per platform (SwiftUI on Mac,
   Jetpack Compose on Android). No crypto or format logic in UI code.

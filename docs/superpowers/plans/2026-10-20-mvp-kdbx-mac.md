@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Clean-room: never open Strongbox, MacPass, KeePassium or KeePassXC source code. Use docs.rs, crate docs, the KDBX format docs, UniFFI docs, Apple docs.
-- Only MIT/Apache-2.0/BSD/ISC/Zlib dependencies. Check each new crate's license before `cargo add`.
+- Only MIT/Apache-2.0/BSD/ISC/Zlib dependencies, plus MPL-2.0 for unmodified deps (UniFFI). Check each new crate's license before `cargo add`.
 - No format, crypto or file I/O logic in Swift. Swift calls `Vault` only.
 - Never write to a user's database except through `Vault::save` (atomic). Tests write only to temp copies of fixtures.
 - macOS deployment target 14.0. No App Sandbox in MVP (atomic save needs to create a temp file next to the database; sandbox only grants the selected file). Hardened Runtime on.
@@ -108,6 +108,11 @@
 
 **Interfaces:**
 - Consumes: Task 1/2 `Vault` state (path, key, open-time SHA-256, dirty).
+- Produces (bytes API, for later WASM/Android/server clients — the path API is built on it):
+  - `#[uniffi::constructor] fn open_bytes(data: Vec<u8>, password: Option<String>, keyfile: Option<Vec<u8>>) -> Result<Arc<Vault>, VaultError>` — no path; `save()` on such a vault returns `InvalidOperation`
+  - `fn to_bytes(&self) -> Result<Vec<u8>, VaultError>` — serialized KDBX4, does not clear `dirty`
+  - `fn mark_saved(&self)` — clears `dirty`; for callers that persist `to_bytes()` themselves
+  - Refactor `Vault::open` to read the file (and key file) and delegate to the same internal constructor.
 - Produces: `fn save(&self) -> Result<(), VaultError>`. Order: re-read file, compare SHA-256 with stored hash (mismatch → `ChangedOnDisk`, nothing written); serialize KDBX4 into a `tempfile::NamedTempFile::new_in(<db dir>)`; `sync_all`; `persist` over the original (atomic rename); keep original file permissions; update stored hash; `dirty = false`.
 
 - [ ] **Step 1: Write failing tests** (each copies a fixture into a `tempfile::tempdir()`)
@@ -116,6 +121,8 @@
   - `save_refuses_when_file_changed`: open, append a byte to the file externally, edit, `save()` → `ChangedOnDisk`; file bytes still the externally-changed version
   - `failed_save_leaves_original_intact`: open, edit, `chmod 0o555` the temp dir, `save()` → `Io`; original bytes unchanged (restore perms in test cleanup)
   - `save_clears_dirty`
+  - `bytes_round_trip`: `open_bytes(fs::read(fixture))`, `create_group`, `to_bytes()`, `open_bytes` again — new group present; `is_dirty()` still true until `mark_saved()`
+  - `save_on_bytes_vault_is_invalid_operation`
   - `keepassxc_reads_saved_file` (`#[ignore]` unless env `KEEPASSXC_CLI` set): save, then `keepassxc-cli export --format xml` succeeds with the fixture password and contains the edited title
 - [ ] **Step 2: Run** `cargo test -p weakbox-core --test save` — FAIL.
 - [ ] **Step 3: Implement** `save.rs` (`fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), VaultError>`, `fn file_sha256(path: &Path) -> Result<[u8; 32], VaultError>`) and `Vault::save`.
