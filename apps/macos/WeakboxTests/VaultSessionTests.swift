@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import WeakboxKit
 @testable import Weakbox
@@ -62,5 +63,187 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .locked)
         XCTAssertNil(session.root)
         XCTAssertNil(session.errorMessage)
+    }
+
+    // MARK: Editing and saving (always on temp copies, never the committed fixtures)
+
+    private func tempCopy(of name: String = "kdbx4-password.kdbx") throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent(name)
+        try FileManager.default.copyItem(at: fixture.deletingLastPathComponent().appendingPathComponent(name), to: url)
+        return url
+    }
+
+    private func unlocked(_ url: URL) async -> VaultSession {
+        let session = VaultSession(clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))))
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.state, .unlocked)
+        return session
+    }
+
+    private func draft(_ entry: EntryDetail, title: String) -> EntryDraft {
+        EntryDraft(id: entry.id, title: title, username: entry.username, password: entry.password, url: entry.url, notes: entry.notes)
+    }
+
+    func testEditMarksDirtyAndSaveClears() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        XCTAssertFalse(session.isDirty)
+        let email = try XCTUnwrap(session.root?.children.first(where: { $0.name == "Email" }))
+        let entry = try XCTUnwrap(session.entry(id: email.entries[0].id))
+        _ = try session.saveEntry(groupId: email.id, draft: draft(entry, title: "Renamed Mail"))
+        XCTAssertTrue(session.isDirty)
+        XCTAssertTrue(session.root?.find(email.id)?.entries.contains { $0.title == "Renamed Mail" } == true)
+
+        try await session.save()
+        XCTAssertFalse(session.isDirty)
+        XCTAssertNil(session.actionError)
+
+        let reopened = await unlocked(url)
+        XCTAssertTrue(reopened.root?.find(email.id)?.entries.contains { $0.title == "Renamed Mail" } == true)
+    }
+
+    func testGroupEditsAndSelectionFollowTree() async throws {
+        let session = await unlocked(try tempCopy())
+        let root = try XCTUnwrap(session.root)
+        let email = try XCTUnwrap(root.children.first(where: { $0.name == "Email" }))
+        let banking = try XCTUnwrap(root.children.first(where: { $0.name == "Banking" }))
+
+        let newId = try session.createGroup(parentId: root.id, name: "Social")
+        try session.renameGroup(id: newId, name: "Social Media")
+        XCTAssertEqual(session.root?.find(newId)?.name, "Social Media")
+        XCTAssertTrue(session.isDirty)
+
+        // changing the group drops the entry selection
+        session.selectedGroupId = email.id
+        session.selectedEntryId = email.entries[0].id
+        session.selectedGroupId = banking.id
+        XCTAssertNil(session.selectedEntryId)
+
+        // deleting the selected entry clears the selection
+        session.selectedEntryId = banking.entries[0].id
+        try session.deleteEntry(id: banking.entries[0].id)
+        XCTAssertNil(session.selectedEntryId)
+
+        // deleting the selected group falls back to the root; the root itself cannot be deleted
+        session.selectedGroupId = banking.id
+        session.selectedEntryId = nil
+        try session.deleteGroup(id: banking.id)
+        XCTAssertEqual(session.selectedGroupId, root.id)
+        XCTAssertThrowsError(try session.deleteGroup(id: root.id))
+    }
+
+    func testLockWithUnsavedChangesNeedsConfirmation() async throws {
+        let session = await unlocked(try tempCopy())
+        let root = try XCTUnwrap(session.root)
+        _ = try session.createGroup(parentId: root.id, name: "Scratch")
+        XCTAssertFalse(session.requestLock())
+        XCTAssertTrue(session.pendingUnsavedPrompt)
+        XCTAssertEqual(session.state, .unlocked)
+
+        // Cancel keeps the edits; Discard locks and drops them
+        await session.resolveUnsavedPrompt(save: nil)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertTrue(session.isDirty)
+        XCTAssertFalse(session.requestLock())
+        await session.resolveUnsavedPrompt(save: false)
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testRequestLockWhenCleanLocksImmediately() async throws {
+        let session = await unlocked(try tempCopy())
+        XCTAssertTrue(session.requestLock())
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertFalse(session.pendingUnsavedPrompt)
+    }
+
+    func testSaveAfterExternalChangeShowsMessage() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        // another app changes the file
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([0]))
+        try handle.close()
+        let before = try Data(contentsOf: url)
+
+        do {
+            try await session.save()
+            XCTFail("expected ChangedOnDisk")
+        } catch {
+            XCTAssertEqual(error as? VaultError, .ChangedOnDisk)
+        }
+        XCTAssertEqual(session.actionError, "The database was changed by another app. Your changes were not saved.")
+        XCTAssertTrue(session.changedOnDisk)
+        XCTAssertTrue(session.isDirty)
+        XCTAssertEqual(try Data(contentsOf: url), before, "nothing may be written")
+    }
+
+    func testKdbx3NeedsUpgradeBeforeSave() async throws {
+        let url = try tempCopy(of: "kdbx3.kdbx")
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let original = try Data(contentsOf: url)
+
+        // Save asks for confirmation first; Cancel writes nothing
+        await session.saveRequested()
+        XCTAssertTrue(session.pendingUpgradePrompt)
+        await session.resolveUpgradePrompt(upgrade: false)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        XCTAssertTrue(session.isDirty)
+
+        await session.saveRequested()
+        await session.resolveUpgradePrompt(upgrade: true)
+        XCTAssertNil(session.actionError)
+        XCTAssertFalse(session.isDirty)
+        XCTAssertNotEqual(try Data(contentsOf: url), original)
+        let reopened = await unlocked(url)
+        XCTAssertTrue(reopened.root?.children.contains { $0.name == "Mine" } == true)
+    }
+
+    func testLockDuringSaveLeavesSessionLocked() async throws {
+        let session = await unlocked(try tempCopy())
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let saving = Task { try? await session.save() }
+        while !session.isSaving { await Task.yield() }
+        session.lock()
+        await saving.value
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertNil(session.root)
+        XCTAssertFalse(session.isSaving)
+        XCTAssertNil(session.actionError)
+    }
+
+    func testLockClearsClipboardWhenUnchanged() async throws {
+        let pb = NSPasteboard(name: .init(UUID().uuidString))
+        let session = VaultSession(clipboard: Clipboard(pasteboard: pb))
+        await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
+        session.clipboard.copy("secret", clearAfter: .seconds(3600))
+        XCTAssertEqual(pb.string(forType: .string), "secret")
+        session.lock()
+        XCTAssertNil(pb.string(forType: .string))
+    }
+
+    func testLockKeepsClipboardChangedByUser() async {
+        let pb = NSPasteboard(name: .init(UUID().uuidString))
+        let session = VaultSession(clipboard: Clipboard(pasteboard: pb))
+        await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
+        session.clipboard.copy("secret", clearAfter: .seconds(3600))
+        pb.clearContents()
+        pb.setString("user copied", forType: .string)
+        session.lock()
+        XCTAssertEqual(pb.string(forType: .string), "user copied")
+    }
+
+    func testFriendlyMessageForMissingFile() async {
+        let session = VaultSession()
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).kdbx")
+        await session.unlock(fileURL: missing, password: "x", keyfileURL: nil)
+        XCTAssertTrue(session.errorMessage?.hasPrefix("Could not read or write the file: ") == true, session.errorMessage ?? "nil")
+        XCTAssertFalse(session.errorMessage?.contains("VaultError") == true)
     }
 }

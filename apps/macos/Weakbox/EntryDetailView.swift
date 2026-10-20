@@ -39,7 +39,7 @@ private struct FieldRow: View {
 
     @State private var revealed = false
     @State private var copied = false
-    private let clipboard = Clipboard()
+    @Environment(VaultSession.self) private var session
 
     var body: some View {
         if !value.isEmpty || isSecret {
@@ -59,7 +59,7 @@ private struct FieldRow: View {
                         .help(revealed ? "Hide" : "Reveal")
                     }
                     Button {
-                        clipboard.copy(value)
+                        session.clipboard.copy(value)
                         copied = true
                         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                     } label: {

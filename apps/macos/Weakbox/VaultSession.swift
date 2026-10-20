@@ -1,24 +1,77 @@
+import AppKit
 import Foundation
 import Observation
 import WeakboxKit
+
+extension GroupNode {
+    func find(_ groupId: String) -> GroupNode? {
+        if id == groupId { return self }
+        for child in children {
+            if let hit = child.find(groupId) { return hit }
+        }
+        return nil
+    }
+
+    /// Entries in this group and all subgroups.
+    var totalEntryCount: Int {
+        entries.count + children.reduce(0) { $0 + $1.totalEntryCount }
+    }
+}
+
+/// Request to show the entry editor sheet: a new entry in `groupId`, or `entry` being edited.
+struct EditorRequest: Identifiable {
+    let id = UUID()
+    let groupId: String
+    let entry: EntryDetail?
+}
 
 @MainActor
 @Observable
 final class VaultSession {
     enum State { case locked, unlocking, unlocked }
+    /// What to do once unsaved edits are saved or discarded.
+    enum PendingAction { case lock, open, quit, closeWindow }
+
+    static let changedOnDiskMessage = "The database was changed by another app. Your changes were not saved."
 
     var state: State = .locked
     var root: GroupNode?
-    var selectedGroupId: String?
+    var selectedGroupId: String? {
+        didSet { if selectedGroupId != oldValue { selectedEntryId = nil } }
+    }
     var selectedEntryId: String?
     var errorMessage: String?
     var fileURL: URL?
     /// Set by the Open menu command; the unlock screen shows the file chooser.
     var openRequested = false
 
-    private var vault: Vault?
-    /// Bumped by every unlock and lock; a finished open whose token is stale is discarded.
+    /// Unsaved edits exist (updated after every edit and save).
+    private(set) var isDirty = false
+    private(set) var isSaving = false
+    /// Lock/open/quit/close was requested with unsaved edits: ask Save / Discard / Cancel.
+    var pendingUnsavedPrompt = false
+    private(set) var pendingAction: PendingAction = .lock
+    /// A KDBX 3.1 database is about to be saved: ask before upgrading it to KDBX 4.
+    var pendingUpgradePrompt = false
+    /// Message of the last failed edit/save, shown as an alert.
+    var actionError: String?
+    /// The failed save was a `ChangedOnDisk`: offer to reopen the database.
+    var changedOnDisk = false
+    var editor: EditorRequest?
+
+    @ObservationIgnored private var upgradeThen: PendingAction?
+    @ObservationIgnored let clipboard: Clipboard
+    @ObservationIgnored private var vault: Vault?
+    /// Last entry read; served while a save holds the vault's lock for the whole (slow) KDF.
+    @ObservationIgnored private var entryCache: EntryDetail?
+    /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.
     private var attempt = 0
+
+    init(clipboard: Clipboard = Clipboard()) {
+        self.clipboard = clipboard
+    }
+
+    // MARK: Unlock / lock
 
     func unlock(fileURL: URL, password: String, keyfileURL: URL?) async {
         guard state != .unlocking else { return }
@@ -38,6 +91,7 @@ final class VaultSession {
         case .success(let vault):
             self.vault = vault
             reloadTree()
+            isDirty = false
             selectedGroupId = root?.id
             selectedEntryId = nil
             state = .unlocked
@@ -47,34 +101,206 @@ final class VaultSession {
         }
     }
 
+    /// Drops the vault without asking. Use `requestLock` where unsaved edits may exist.
     func lock() {
         attempt += 1
         vault = nil
+        entryCache = nil
         root = nil
         selectedGroupId = nil
         selectedEntryId = nil
+        isDirty = false
+        isSaving = false
+        pendingUnsavedPrompt = false
+        pendingUpgradePrompt = false
+        changedOnDisk = false
+        actionError = nil
+        editor = nil
         state = .locked
+        clipboard.clearLastCopy()
     }
+
+    /// Locks and returns true, or, with unsaved edits, asks first: returns false and sets
+    /// `pendingUnsavedPrompt`. A save in flight also refuses (without a prompt).
+    @discardableResult
+    func requestLock(then action: PendingAction = .lock) -> Bool {
+        if isSaving { return false }
+        if isDirty {
+            pendingAction = action
+            pendingUnsavedPrompt = true
+            return false
+        }
+        lock()
+        return true
+    }
+
+    /// Cmd+O: back to the unlock screen with the file chooser open.
+    func requestOpen() {
+        if requestLock(then: .open) { openRequested = true }
+    }
+
+    /// Answer of the Save / Discard / Cancel prompt.
+    func resolveUnsavedPrompt(save: Bool?) async {
+        pendingUnsavedPrompt = false
+        switch save {
+        case nil: break
+        case false?: proceed(pendingAction)
+        case true?: await saveRequested(then: pendingAction)
+        }
+    }
+
+    private func proceed(_ action: PendingAction) {
+        lock()
+        switch action {
+        case .lock: break
+        case .open: openRequested = true
+        case .quit: NSApp.terminate(nil)
+        case .closeWindow: NSApp.windows.first { $0.delegate is CloseGuard }?.close()
+        }
+    }
+
+    /// Gives up unsaved edits and returns to the unlock screen (after `ChangedOnDisk`).
+    func reopen() {
+        lock()
+    }
+
+    // MARK: Reading
 
     func reloadTree() {
         root = vault?.root()
     }
 
     func entry(id: String) -> EntryDetail? {
-        try? vault?.entry(id: id)
+        if isSaving { return entryCache?.id == id ? entryCache : nil }
+        entryCache = try? vault?.entry(id: id)
+        return entryCache
     }
 
-    /// Cmd+O: back to the unlock screen with the file chooser open.
-    func requestOpen() {
-        lock()
-        openRequested = true
+    // MARK: Editing
+
+    func saveEntry(groupId: String, draft: EntryDraft) throws -> String {
+        let id = try mutate { try $0.saveEntry(groupId: groupId, draft: draft) }
+        if draft.id == nil && groupId == selectedGroupId { selectedEntryId = id }
+        return id
     }
 
-    private static func message(for error: Error) -> String {
-        switch error as? VaultError {
-        case .WrongCredentials: "Wrong password or key file"
-        case .InvalidFile: "Not a valid KeePass database"
-        default: error.localizedDescription
+    func deleteEntry(id: String) throws {
+        try mutate { try $0.deleteEntry(id: id) }
+    }
+
+    func createGroup(parentId: String, name: String) throws -> String {
+        try mutate { try $0.createGroup(parentId: parentId, name: name) }
+    }
+
+    func renameGroup(id: String, name: String) throws {
+        try mutate { try $0.renameGroup(id: id, name: name) }
+    }
+
+    func deleteGroup(id: String) throws {
+        try mutate { try $0.deleteGroup(id: id) }
+    }
+
+    private func mutate<T>(_ body: (Vault) throws -> T) throws -> T {
+        guard let vault else { throw VaultError.InvalidOperation(message: "The database is locked.") }
+        guard !isSaving else { throw VaultError.InvalidOperation(message: "The database is being saved.") }
+        let result = try body(vault)
+        reloadTree()
+        isDirty = vault.isDirty()
+        reconcileSelection()
+        return result
+    }
+
+    /// Keeps selections inside the tree: a deleted group falls back to the root, and an entry that is
+    /// not in the selected group any more is deselected.
+    private func reconcileSelection() {
+        guard let root else { return }
+        var group = selectedGroupId.flatMap { root.find($0) }
+        if group == nil {
+            selectedGroupId = root.id
+            group = root
+        }
+        if let entryId = selectedEntryId, group?.entries.contains(where: { $0.id == entryId }) != true {
+            selectedEntryId = nil
+        }
+    }
+
+    func beginNewEntry() {
+        guard state == .unlocked, let group = selectedGroupId ?? root?.id else { return }
+        editor = EditorRequest(groupId: group, entry: nil)
+    }
+
+    func beginEditSelected() {
+        guard state == .unlocked, let id = selectedEntryId, let entry = entry(id: id) else { return }
+        editor = EditorRequest(groupId: entry.groupId, entry: entry)
+    }
+
+    // MARK: Saving
+
+    /// Cmd+S and the Save button: asks first for a KDBX 3.1 database, then saves.
+    func saveRequested(then action: PendingAction? = nil) async {
+        guard state == .unlocked, !isSaving else { return }
+        if vault?.needsFormatUpgrade() == true {
+            upgradeThen = action
+            pendingUpgradePrompt = true
+            return
+        }
+        await saveReporting(then: action)
+    }
+
+    /// Answer of the KDBX 4 upgrade confirmation. Cancel writes nothing.
+    func resolveUpgradePrompt(upgrade: Bool) async {
+        pendingUpgradePrompt = false
+        defer { upgradeThen = nil }
+        guard upgrade, let vault else { return }
+        vault.upgradeFormat()
+        isDirty = vault.isDirty()
+        await saveReporting(then: upgradeThen)
+    }
+
+    private func saveReporting(then action: PendingAction?) async {
+        do {
+            try await save()
+            if let action { proceed(action) }
+        } catch {
+            // already published in actionError
+        }
+    }
+
+    /// Writes the database back to its file. Throws (and publishes `actionError`) on failure, e.g.
+    /// `ChangedOnDisk`, in which case nothing was written.
+    func save() async throws {
+        guard let vault, !isSaving else { return }
+        isSaving = true
+        let token = attempt
+        defer { if token == attempt { isSaving = false } }
+        do {
+            // save() runs the KDF: keep it off the main actor.
+            try await Task.detached { try vault.save() }.value
+        } catch {
+            guard token == attempt else { throw error }
+            actionError = Self.message(for: error)
+            changedOnDisk = (error as? VaultError) == .ChangedOnDisk
+            throw error
+        }
+        guard token == attempt else { return }
+        isDirty = vault.isDirty()
+    }
+
+    /// Shows a failed edit as an alert.
+    func report(_ error: Error) {
+        actionError = Self.message(for: error)
+        changedOnDisk = false
+    }
+
+    static func message(for error: Error) -> String {
+        guard let error = error as? VaultError else { return error.localizedDescription }
+        switch error {
+        case .WrongCredentials: return "Wrong password or key file"
+        case .InvalidFile: return "Not a valid KeePass database"
+        case .Io(let message): return "Could not read or write the file: \(message)"
+        case .NotFound: return "The item no longer exists."
+        case .InvalidOperation(let message): return message
+        case .ChangedOnDisk: return changedOnDiskMessage
         }
     }
 }

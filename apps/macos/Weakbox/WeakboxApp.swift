@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 
 @main
 struct WeakboxApp: App {
     @State private var session = VaultSession()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         WindowGroup {
@@ -14,18 +16,132 @@ struct WeakboxApp: App {
                 }
             }
             .environment(session)
+            .background(WindowGuard(session: session))
+            .modifier(SessionDialogs(session: session))
+            .onAppear { appDelegate.session = session }
         }
         .defaultSize(width: 960, height: 600)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
+                Button("New Entry") { session.beginNewEntry() }
+                    .keyboardShortcut("n")
+                    .disabled(session.state != .unlocked)
+                Button("Edit Entry") { session.beginEditSelected() }
+                    .keyboardShortcut("e")
+                    .disabled(session.state != .unlocked || session.selectedEntryId == nil)
+                Divider()
                 Button("Open…") { session.requestOpen() }
                     .keyboardShortcut("o")
-                    .disabled(session.state == .unlocking)
-                Button("Lock") { session.lock() }
+                    .disabled(session.state == .unlocking || session.isSaving)
+                Button("Save") { Task { await session.saveRequested() } }
+                    .keyboardShortcut("s")
+                    .disabled(!session.isDirty || session.isSaving)
+                Button("Lock") { session.requestLock() }
                     .keyboardShortcut("l")
-                    .disabled(session.state != .unlocked)
+                    .disabled(session.state != .unlocked || session.isSaving)
             }
         }
+    }
+}
+
+/// Quit asks about unsaved edits first.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor var session: VaultSession?
+
+    @MainActor
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let session else { return .terminateNow }
+        return session.requestLock(then: .quit) ? .terminateNow : .terminateCancel
+    }
+}
+
+/// The three alerts that can come from menu commands as well as from the browser.
+private struct SessionDialogs: ViewModifier {
+    @Bindable var session: VaultSession
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "Do you want to save the changes to \u{201C}\(session.fileURL?.lastPathComponent ?? "this database")\u{201D}?",
+                isPresented: $session.pendingUnsavedPrompt
+            ) {
+                // The actions read session.pendingAction, which dismissal does not reset.
+                Button("Save") { Task { await session.resolveUnsavedPrompt(save: true) } }
+                Button("Discard", role: .destructive) { Task { await session.resolveUnsavedPrompt(save: false) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your changes will be lost if you don\u{2019}t save them.")
+            }
+            .alert("Upgrade to KDBX 4?", isPresented: $session.pendingUpgradePrompt) {
+                Button("Upgrade and Save") { Task { await session.resolveUpgradePrompt(upgrade: true) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This database will be upgraded to KDBX 4. Very old KeePass versions (before 2.35) cannot open it afterwards.")
+            }
+            .alert(
+                session.changedOnDisk ? "Database changed on disk" : "Something went wrong",
+                isPresented: Binding(get: { session.actionError != nil }, set: { if !$0 { session.actionError = nil } })
+            ) {
+                if session.changedOnDisk {
+                    Button("Reopen Database", role: .destructive) { session.reopen() }
+                    Button("Keep Editing", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
+                }
+            } message: {
+                Text(session.actionError ?? "")
+            }
+    }
+}
+
+/// Marks the window as edited while there are unsaved changes and asks before closing it.
+private struct WindowGuard: NSViewRepresentable {
+    let session: VaultSession
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let dirty = session.isDirty
+        let coordinator = context.coordinator
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.isDocumentEdited = dirty
+            if coordinator.closeGuard == nil || window.delegate !== coordinator.closeGuard {
+                let guardian = CloseGuard(session: session, original: window.delegate)
+                coordinator.closeGuard = guardian
+                window.delegate = guardian
+            }
+        }
+    }
+
+    final class Coordinator {
+        var closeGuard: CloseGuard?
+    }
+}
+
+/// Window delegate that vetoes closing with unsaved edits and forwards everything else to SwiftUI's delegate.
+final class CloseGuard: NSObject, NSWindowDelegate {
+    private let session: VaultSession
+    private nonisolated(unsafe) let original: NSWindowDelegate?
+
+    @MainActor init(session: VaultSession, original: NSWindowDelegate?) {
+        self.session = session
+        self.original = original
+    }
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        original?.responds(to: aSelector) == true ? original : super.forwardingTarget(for: aSelector)
+    }
+
+    @MainActor
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if original?.windowShouldClose?(sender) == false { return false }
+        return session.requestLock(then: .closeWindow)
     }
 }
