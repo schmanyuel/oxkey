@@ -5,7 +5,10 @@ use std::{
 };
 
 use keepass::{
-    db::{fields, DatabaseOpenError, Entry, EntryId, EntryRef, GroupId, GroupRef, Times},
+    db::{
+        fields, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef, GroupId, GroupRef,
+        Times,
+    },
     error::{CryptographyError, DatabaseKeyError},
     Database, DatabaseKey,
 };
@@ -15,15 +18,16 @@ use uuid::Uuid;
 use crate::{
     error::VaultError,
     model::{CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode},
+    save::{file_sha256, write_atomically},
 };
 
-// ponytail: fields below are read by the save path (later task); kept here so open() records them once.
-#[allow(dead_code)]
 struct State {
     db: Database,
     key: DatabaseKey,
-    path: PathBuf,
-    /// SHA-256 of the file bytes read at open; save compares it to detect on-disk changes.
+    /// `None` for vaults opened from bytes; those cannot `save()`.
+    path: Option<PathBuf>,
+    /// SHA-256 of the file bytes read at open (or written by the last save); save compares it
+    /// to detect on-disk changes.
     file_hash: [u8; 32],
     dirty: bool,
 }
@@ -58,27 +62,53 @@ impl Vault {
         keyfile_path: Option<String>,
     ) -> Result<Arc<Vault>, VaultError> {
         let bytes = fs::read(&path)?;
+        let keyfile = keyfile_path.map(fs::read).transpose()?;
+        Self::from_bytes(bytes, password, keyfile, Some(PathBuf::from(path)))
+    }
 
-        let mut key = DatabaseKey::new();
-        if let Some(p) = &password {
-            key = key.with_password(p);
+    /// Opens a database from memory (browser extension, Android `content://`, server). Such a
+    /// vault has no path: persist `to_bytes()` yourself, then call `mark_saved()`.
+    #[uniffi::constructor]
+    pub fn open_bytes(
+        data: Vec<u8>,
+        password: Option<String>,
+        keyfile: Option<Vec<u8>>,
+    ) -> Result<Arc<Vault>, VaultError> {
+        Self::from_bytes(data, password, keyfile, None)
+    }
+
+    /// Serializes the database as KDBX 4. Does not touch `dirty`.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, VaultError> {
+        let st = self.lock();
+        serialize(&st)
+    }
+
+    /// Clears `dirty` after the caller persisted `to_bytes()` itself.
+    pub fn mark_saved(&self) {
+        self.lock().dirty = false;
+    }
+
+    /// Writes the database back to the file it was opened from, atomically (temp file in the
+    /// same directory, fsync, rename). Refuses with `ChangedOnDisk` if the file differs from
+    /// what was read at open; nothing is written then.
+    pub fn save(&self) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let path = st
+            .path
+            .clone()
+            .ok_or_else(|| VaultError::InvalidOperation {
+                message: "this vault was opened from bytes and has no file; use to_bytes()".into(),
+            })?;
+        // ponytail: check-then-rename is not atomic against another writer; a lock file or
+        // renameat2 compare-and-swap would close that window.
+        if file_sha256(&path)? != st.file_hash {
+            return Err(VaultError::ChangedOnDisk);
         }
-        if let Some(k) = &keyfile_path {
-            key = key.with_keyfile(&mut fs::File::open(k)?)?;
-        }
-
-        let db = Database::parse(&bytes, key.clone()).map_err(map_open_error)?;
-        let file_hash = Sha256::digest(&bytes).into();
-
-        Ok(Arc::new(Vault {
-            state: Mutex::new(State {
-                db,
-                key,
-                path: PathBuf::from(path),
-                file_hash,
-                dirty: false,
-            }),
-        }))
+        let bytes = serialize(&st)?;
+        write_atomically(&path, &bytes)?;
+        st.file_hash = Sha256::digest(&bytes).into();
+        st.dirty = false;
+        Ok(())
     }
 
     pub fn root(&self) -> GroupNode {
@@ -112,19 +142,27 @@ impl Vault {
             }
             Some(raw) => {
                 let eid = parse_entry_id(raw)?;
-                let mut e = st
+                let current = st
                     .db
-                    .entry_mut(eid)
+                    .entry(eid)
                     .ok_or_else(|| VaultError::NotFound { id: raw.clone() })?;
-                let moved = e.as_ref().parent().id() != gid;
+                let moved = current.parent().id() != gid;
+                // Tracking always snapshots into history, so a no-op edit must not start one.
+                if !moved && unchanged(&current, &draft) {
+                    return Ok(eid.uuid().to_string());
+                }
+                let mut e = st.db.entry_mut(eid).expect("entry checked above");
+                let mut moved_to = Ok(());
                 e.edit_tracking(|e| {
                     set_fields(e, &draft);
                     e.times.last_modification = Some(Times::now());
                     if moved {
-                        // the target group's existence was checked above
-                        let _ = e.move_to(gid);
+                        moved_to = e.move_to(gid);
                     }
                 });
+                // The fields are already edited at this point, so mark dirty before bailing out.
+                st.dirty = true;
+                moved_to.map_err(|_| VaultError::NotFound { id: group_id })?;
                 eid
             }
         };
@@ -175,10 +213,11 @@ impl Vault {
             .db
             .group_mut(parse_group_id(&id)?)
             .ok_or(VaultError::NotFound { id })?;
+        // The keepass crate's only failure here is "cannot delete the root group".
         g.track_changes()
             .remove()
-            .map_err(|_| VaultError::InvalidOperation {
-                message: "the root group cannot be deleted".into(),
+            .map_err(|e| VaultError::InvalidOperation {
+                message: e.to_string(),
             })?;
         st.dirty = true;
         Ok(())
@@ -191,12 +230,55 @@ impl Vault {
 }
 
 impl Vault {
+    fn from_bytes(
+        bytes: Vec<u8>,
+        password: Option<String>,
+        keyfile: Option<Vec<u8>>,
+        path: Option<PathBuf>,
+    ) -> Result<Arc<Vault>, VaultError> {
+        let mut key = DatabaseKey::new();
+        if let Some(p) = &password {
+            key = key.with_password(p);
+        }
+        if let Some(k) = &keyfile {
+            key = key.with_keyfile(&mut k.as_slice())?;
+        }
+
+        let db = Database::parse(&bytes, key.clone()).map_err(map_open_error)?;
+        let file_hash = Sha256::digest(&bytes).into();
+
+        Ok(Arc::new(Vault {
+            state: Mutex::new(State {
+                db,
+                key,
+                path,
+                file_hash,
+                dirty: false,
+            }),
+        }))
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         // Poisoned = a thread panicked while holding the lock, possibly mid-edit. Edits mutate
         // the keepass tree step by step, so such an edit may be half applied, but the tree itself
         // stays structurally valid. Keep serving it rather than bricking an open vault.
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+fn serialize(st: &State) -> Result<Vec<u8>, VaultError> {
+    let mut out = Vec::new();
+    st.db.save(&mut out, st.key.clone()).map_err(|e| match e {
+        DatabaseSaveError::Io(e) => e.into(),
+        DatabaseSaveError::UnsupportedVersion => VaultError::InvalidOperation {
+            message: "saving is supported for KDBX 4 only; this database uses an older format"
+                .into(),
+        },
+        other => VaultError::InvalidOperation {
+            message: other.to_string(),
+        },
+    })?;
+    Ok(out)
 }
 
 fn parse_entry_id(id: &str) -> Result<EntryId, VaultError> {
@@ -211,12 +293,33 @@ fn parse_group_id(id: &str) -> Result<GroupId, VaultError> {
         .map_err(|_| VaultError::NotFound { id: id.into() })
 }
 
+fn draft_fields(d: &EntryDraft) -> [(&'static str, &str); 5] {
+    [
+        (fields::TITLE, &d.title),
+        (fields::USERNAME, &d.username),
+        (fields::PASSWORD, &d.password),
+        (fields::URL, &d.url),
+        (fields::NOTES, &d.notes),
+    ]
+}
+
+fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
+    draft_fields(d)
+        .iter()
+        .all(|(k, v)| e.get(k).unwrap_or_default() == *v)
+}
+
+/// Writes the five standard fields. Another client may have protected e.g. Notes, so an
+/// existing field keeps its protection flag; the password is always protected.
 fn set_fields(e: &mut Entry, d: &EntryDraft) {
-    e.set_unprotected(fields::TITLE, d.title.as_str());
-    e.set_unprotected(fields::USERNAME, d.username.as_str());
-    e.set_protected(fields::PASSWORD, d.password.as_str());
-    e.set_unprotected(fields::URL, d.url.as_str());
-    e.set_unprotected(fields::NOTES, d.notes.as_str());
+    for (k, v) in draft_fields(d) {
+        let protect = k == fields::PASSWORD || e.fields.get(k).is_some_and(|f| f.is_protected());
+        if protect {
+            e.set_protected(k, v);
+        } else {
+            e.set_unprotected(k, v);
+        }
+    }
 }
 
 fn field(e: &EntryRef<'_>, name: &str) -> String {

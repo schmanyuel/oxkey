@@ -161,3 +161,95 @@ fn edits_set_dirty() {
     v.create_group(v.root().id, "G".into()).unwrap();
     assert!(v.is_dirty());
 }
+
+fn reparsed(v: &Vault) -> keepass::Database {
+    keepass::Database::parse(
+        &v.to_bytes().unwrap(),
+        keepass::DatabaseKey::new().with_password("weakbox-test"),
+    )
+    .unwrap()
+}
+
+#[test]
+fn edit_keeps_protection_flag_of_standard_fields() {
+    use keepass::db::fields;
+    // another client protected Notes
+    let mut db = keepass::Database::parse(
+        &std::fs::read(format!(
+            "{}/tests/fixtures/kdbx4-password.kdbx",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+        keepass::DatabaseKey::new().with_password("weakbox-test"),
+    )
+    .unwrap();
+    let eid =
+        keepass::db::EntryId::from_uuid("00000000-0000-0000-0000-000000000012".parse().unwrap());
+    db.entry_mut(eid)
+        .unwrap()
+        .set_protected(fields::NOTES, "secret note");
+    let mut bytes = Vec::new();
+    db.save(
+        &mut bytes,
+        keepass::DatabaseKey::new().with_password("weakbox-test"),
+    )
+    .unwrap();
+
+    let v = Vault::open_bytes(bytes, Some("weakbox-test".into()), None).unwrap();
+    let id = find_title(&v.root(), "Bank Login").unwrap();
+    let before = v.entry(id.clone()).unwrap();
+    assert_eq!(before.notes, "secret note");
+    v.save_entry(
+        before.group_id,
+        EntryDraft {
+            id: Some(id.clone()),
+            title: "Bank Login".into(),
+            username: before.username,
+            password: before.password,
+            url: before.url,
+            notes: "still secret".into(),
+        },
+    )
+    .unwrap();
+
+    let after = reparsed(&v);
+    let e = after
+        .entry(keepass::db::EntryId::from_uuid(
+            "00000000-0000-0000-0000-000000000012".parse().unwrap(),
+        ))
+        .unwrap();
+    assert_eq!(e.get(fields::NOTES), Some("still secret"));
+    assert!(e.fields[fields::NOTES].is_protected());
+    assert!(!e.fields[fields::TITLE].is_protected());
+}
+
+#[test]
+fn identical_draft_adds_no_history_and_is_not_dirty() {
+    let v = open();
+    let id = find_title(&v.root(), "Bank Login").unwrap();
+    let d = v.entry(id.clone()).unwrap();
+    let history_len = |v: &Vault| {
+        reparsed(v)
+            .entry(keepass::db::EntryId::from_uuid(
+                "00000000-0000-0000-0000-000000000012".parse().unwrap(),
+            ))
+            .unwrap()
+            .history
+            .as_ref()
+            .unwrap()
+            .get_entries()
+            .len()
+    };
+    let before = history_len(&v);
+    let same = EntryDraft {
+        id: Some(id.clone()),
+        title: d.title.clone(),
+        username: d.username.clone(),
+        password: d.password.clone(),
+        url: d.url.clone(),
+        notes: d.notes.clone(),
+    };
+    assert_eq!(v.save_entry(d.group_id.clone(), same).unwrap(), id);
+    assert!(!v.is_dirty());
+    assert_eq!(history_len(&v), before);
+}

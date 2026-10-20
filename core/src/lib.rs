@@ -2,6 +2,7 @@
 
 mod error;
 mod model;
+mod save;
 mod vault;
 
 pub use error::VaultError;
