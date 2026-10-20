@@ -41,11 +41,26 @@ final class VaultSessionTests: XCTestCase {
     func testLockDropsVault() async {
         let session = VaultSession()
         await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
-        session.selectedEntryId = "x"
+        XCTAssertEqual(session.state, .unlocked)
+        let id = session.root?.children.first?.entries.first?.id
+        XCTAssertNotNil(id)
+        XCTAssertNotNil(session.entry(id: id!))
+        session.selectedEntryId = id
         session.lock()
         XCTAssertNil(session.root)
         XCTAssertEqual(session.state, .locked)
         XCTAssertNil(session.selectedEntryId)
-        XCTAssertNil(session.entry(id: "x"))
+        XCTAssertNil(session.entry(id: id!))
+    }
+
+    func testLockDuringUnlockDiscardsResult() async {
+        let session = VaultSession()
+        let unlocking = Task { await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil) }
+        while session.state != .unlocking { await Task.yield() }
+        session.lock()
+        await unlocking.value
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertNil(session.root)
+        XCTAssertNil(session.errorMessage)
     }
 }

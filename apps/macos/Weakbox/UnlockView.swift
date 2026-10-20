@@ -5,7 +5,10 @@ struct UnlockView: View {
     @Environment(VaultSession.self) private var session
     @State private var password = ""
     @State private var keyfileURL: URL?
-    @State private var importTarget: ImportTarget?
+    // importTarget is only ever set when presenting and never cleared, so the
+    // completion handler does not depend on the order SwiftUI resets isImporting.
+    @State private var isImporting = false
+    @State private var importTarget: ImportTarget = .database
 
     private enum ImportTarget { case database, keyfile }
 
@@ -24,7 +27,7 @@ struct UnlockView: View {
                     icon: "doc.fill",
                     title: session.fileURL?.lastPathComponent ?? "Choose database…",
                     isPlaceholder: session.fileURL == nil
-                ) { importTarget = .database }
+                ) { choose(.database) }
 
                 SecureField("Master password", text: $password)
                     .textFieldStyle(.roundedBorder)
@@ -36,7 +39,7 @@ struct UnlockView: View {
                         icon: "key.fill",
                         title: keyfileURL?.lastPathComponent ?? "Key file (optional)",
                         isPlaceholder: keyfileURL == nil
-                    ) { importTarget = .keyfile }
+                    ) { choose(.keyfile) }
                     if keyfileURL != nil {
                         Button { keyfileURL = nil } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain)
@@ -69,20 +72,19 @@ struct UnlockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
         .fileImporter(
-            isPresented: Binding(get: { importTarget != nil }, set: { if !$0 { importTarget = nil } }),
+            isPresented: $isImporting,
             allowedContentTypes: [.data]
         ) { result in
             guard case .success(let url) = result else { return }
             switch importTarget {
             case .database: session.fileURL = url
             case .keyfile: keyfileURL = url
-            case nil: break
             }
         }
         .onChange(of: session.openRequested, initial: true) {
             if session.openRequested {
                 session.openRequested = false
-                importTarget = .database
+                choose(.database)
             }
         }
         .onChange(of: session.state) {
@@ -99,6 +101,11 @@ struct UnlockView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .controlSize(.large)
+    }
+
+    private func choose(_ target: ImportTarget) {
+        importTarget = target
+        isImporting = true
     }
 
     private func unlock() {

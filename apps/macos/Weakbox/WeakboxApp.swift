@@ -21,6 +21,7 @@ struct WeakboxApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { session.requestOpen() }
                     .keyboardShortcut("o")
+                    .disabled(session.state == .unlocking)
                 Button("Lock") { session.lock() }
                     .keyboardShortcut("l")
                     .disabled(session.state != .unlocked)
