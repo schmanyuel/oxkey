@@ -1,0 +1,45 @@
+# Test fixtures
+
+All fixtures are synthetic. There is no real data in them. Do not open them with anything
+that saves in place; tests copy to a temp dir before writing.
+
+Test password for every database: `weakbox-test`.
+
+| File | Format | Credentials | Notes |
+|---|---|---|---|
+| `kdbx3.kdbx` | KDBX 3.1 (AES-KDF), written by `keepassxc-cli` 2.7.12 | password | |
+| `kdbx4-password.kdbx` | KDBX 4 (Argon2d, 1 MiB / 50 rounds) | password | |
+| `kdbx4-keyfile.kdbx` | KDBX 4 | password + `test.keyx` | |
+| `test.keyx` | KeePass XML key file v2 | n/a | made by `keepassxc-cli db-create --set-key-file` |
+| `garbage.kdbx` | first 200 bytes of `kdbx4-password.kdbx` | n/a | truncated, must be `InvalidFile` |
+| `fixture.xml` | KeePass 2 XML source | n/a | hand-written, input for `make-fixtures.sh` |
+
+## Content (identical in all databases)
+
+```
+Root                       (entry: Root Note, id ...0014)
+├── Email                  (Work Mail ...0010, "Ünïcødé 🔑" ...0011)
+└── Banking                (Bank Login ...0012)
+    └── Cards              (Visa ...0013)
+```
+
+5 entries, 4 groups. IDs are `00000000-0000-0000-0000-0000000000NN`.
+
+- `Bank Login`: password `bank-pass-3`, custom fields `PIN` = `4242` (protected in the KDBX4
+  files, plain in `kdbx3.kdbx`) and `Account` = `DE00 0000 0000 0000 0000 00` (plain), attachment
+  `note.txt`, a custom icon (1x1 PNG), 2 history items.
+- `Ünïcødé 🔑`: username `ünï`, password `pässwörd-🔑`.
+
+## Regenerating
+
+`./make-fixtures.sh` (needs `keepassxc-cli` from KeePassXC, never the GUI, and cargo).
+
+Why it is not just `keepassxc-cli`: version 2.7.12 can only write KDBX 3.1 (`db-create` and
+`import` have no format option), and `import` segfaults on `Protected="True"` values. So
+`kdbx3.kdbx` is written by the CLI, and the KDBX4 files are produced from it by the `keepass`
+crate (`core/examples/to_kdbx4.rs`: Argon2 KDF, protects `PIN`). The script then checks that
+`keepassxc-cli` can read both KDBX4 files, so the keepass crate's KDBX4 writer is cross-checked
+against KeePassXC.
+
+Limitation: the KDBX4 fixtures are keepass-crate-written, not KeePassXC-written. A KDBX4 file
+written by KeePassXC itself (GUI only) would be a stronger input for save/compat tests later.
