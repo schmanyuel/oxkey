@@ -12,7 +12,7 @@ Test password for every database: `weakbox-test`.
 | `kdbx4-keyfile.kdbx` | KDBX 4 | password + `test.keyx` | |
 | `test.keyx` | KeePass XML key file v2 | n/a | made by `keepassxc-cli db-create --set-key-file` |
 | `garbage.kdbx` | first 200 bytes of `kdbx4-password.kdbx` | n/a | truncated, must be `InvalidFile` |
-| `fixture.xml` | KeePass 2 XML source | n/a | hand-written, input for `make-fixtures.sh` |
+| `fixture.xml` | KeePass 2 XML source | n/a | synthetic, input for `make-fixtures.sh` |
 
 ## Content (identical in all databases)
 
