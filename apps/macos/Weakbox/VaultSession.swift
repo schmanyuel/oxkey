@@ -33,6 +33,7 @@ final class VaultSession {
     enum PendingAction { case lock, open, quit, closeWindow }
 
     static let changedOnDiskMessage = "The database was changed by another app. Your changes were not saved."
+    static let reopenWarning = "Reopening discards your unsaved changes."
 
     var state: State = .locked
     var root: GroupNode?
@@ -121,10 +122,11 @@ final class VaultSession {
     }
 
     /// Locks and returns true, or, with unsaved edits, asks first: returns false and sets
-    /// `pendingUnsavedPrompt`. A save in flight also refuses (without a prompt).
+    /// `pendingUnsavedPrompt`. A save in flight or an open entry editor (typed text would be
+    /// lost) also refuses, without a prompt: the user finishes or cancels that first.
     @discardableResult
     func requestLock(then action: PendingAction = .lock) -> Bool {
-        if isSaving { return false }
+        if isSaving || editor != nil { return false }
         if isDirty {
             pendingAction = action
             pendingUnsavedPrompt = true
@@ -225,12 +227,12 @@ final class VaultSession {
     }
 
     func beginNewEntry() {
-        guard state == .unlocked, let group = selectedGroupId ?? root?.id else { return }
+        guard state == .unlocked, editor == nil, let group = selectedGroupId ?? root?.id else { return }
         editor = EditorRequest(groupId: group, entry: nil)
     }
 
     func beginEditSelected() {
-        guard state == .unlocked, let id = selectedEntryId, let entry = entry(id: id) else { return }
+        guard state == .unlocked, editor == nil, let id = selectedEntryId, let entry = entry(id: id) else { return }
         editor = EditorRequest(groupId: entry.groupId, entry: entry)
     }
 
@@ -240,7 +242,13 @@ final class VaultSession {
     func saveRequested(then action: PendingAction? = nil) async {
         guard state == .unlocked, !isSaving else { return }
         if vault?.needsFormatUpgrade() == true {
-            upgradeThen = action
+            // a repeated plain Save keeps the continuation of the prompt that is still pending
+            if let action { upgradeThen = action }
+            // Present only after a closing alert (the Save / Discard / Cancel prompt) is gone, and
+            // always as a false -> true change, so a stale `true` cannot swallow a repeated Cmd+S.
+            pendingUpgradePrompt = false
+            try? await Task.sleep(for: .milliseconds(300))
+            guard state == .unlocked, !isSaving else { return }
             pendingUpgradePrompt = true
             return
         }
@@ -284,6 +292,12 @@ final class VaultSession {
         }
         guard token == attempt else { return }
         isDirty = vault.isDirty()
+    }
+
+    /// Text of the error alert; after ChangedOnDisk it says that reopening drops the edits.
+    var actionAlertMessage: String {
+        guard let actionError else { return "" }
+        return changedOnDisk ? "\(actionError) \(Self.reopenWarning)" : actionError
     }
 
     /// Shows a failed edit as an alert.

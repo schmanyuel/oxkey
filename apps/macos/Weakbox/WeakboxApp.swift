@@ -26,20 +26,20 @@ struct WeakboxApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Entry") { session.beginNewEntry() }
                     .keyboardShortcut("n")
-                    .disabled(session.state != .unlocked)
+                    .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Edit Entry") { session.beginEditSelected() }
                     .keyboardShortcut("e")
-                    .disabled(session.state != .unlocked || session.selectedEntryId == nil)
+                    .disabled(session.state != .unlocked || session.selectedEntryId == nil || session.editor != nil)
                 Divider()
                 Button("Open…") { session.requestOpen() }
                     .keyboardShortcut("o")
-                    .disabled(session.state == .unlocking || session.isSaving)
+                    .disabled(session.state == .unlocking || session.isSaving || session.editor != nil)
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")
                     .disabled(!session.isDirty || session.isSaving)
                 Button("Lock") { session.requestLock() }
                     .keyboardShortcut("l")
-                    .disabled(session.state != .unlocked || session.isSaving)
+                    .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)
             }
         }
     }
@@ -90,7 +90,7 @@ private struct SessionDialogs: ViewModifier {
                     Button("OK", role: .cancel) {}
                 }
             } message: {
-                Text(session.actionError ?? "")
+                Text(session.actionAlertMessage)
             }
     }
 }

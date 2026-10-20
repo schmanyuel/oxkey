@@ -246,4 +246,83 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertTrue(session.errorMessage?.hasPrefix("Could not read or write the file: ") == true, session.errorMessage ?? "nil")
         XCTAssertFalse(session.errorMessage?.contains("VaultError") == true)
     }
+
+    // MARK: Fix round 1
+
+    func testOpenEditorBlocksLockOpenAndQuit() async throws {
+        let session = await unlocked(try tempCopy())
+        session.beginNewEntry()
+        let request = try XCTUnwrap(session.editor)
+
+        XCTAssertFalse(session.requestLock())
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertNotNil(session.editor)
+        XCTAssertFalse(session.pendingUnsavedPrompt)
+
+        session.requestOpen()
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertFalse(session.openRequested)
+
+        // Cmd+N / Cmd+E do not replace the open editor (and its typed text)
+        session.beginNewEntry()
+        session.selectedEntryId = session.root?.children.first?.entries.first?.id
+        session.beginEditSelected()
+        XCTAssertEqual(session.editor?.id, request.id)
+
+        // quit is cancelled, the editor stays visible
+        let delegate = AppDelegate()
+        delegate.session = session
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApplication.shared), .terminateCancel)
+        XCTAssertNotNil(session.editor)
+
+        // once the editor is closed, a clean session locks as before
+        session.editor = nil
+        XCTAssertTrue(session.requestLock())
+        XCTAssertEqual(session.state, .locked)
+    }
+
+    func testChangedOnDiskAlertSaysReopenDiscards() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([0]))
+        try handle.close()
+        try? await session.save()
+        XCTAssertEqual(session.actionAlertMessage,
+                       "The database was changed by another app. Your changes were not saved. Reopening discards your unsaved changes.")
+        // other errors do not get the sentence
+        session.report(VaultError.NotFound(id: "x"))
+        XCTAssertEqual(session.actionAlertMessage, "The item no longer exists.")
+    }
+
+    func testSaveFromUnsavedPromptOnKdbx3PresentsUpgradePromptAndWritesNothing() async throws {
+        let url = try tempCopy(of: "kdbx3.kdbx")
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let original = try Data(contentsOf: url)
+
+        XCTAssertFalse(session.requestLock())
+        XCTAssertTrue(session.pendingUnsavedPrompt)
+        await session.resolveUnsavedPrompt(save: true)
+        XCTAssertFalse(session.pendingUnsavedPrompt)
+        XCTAssertTrue(session.pendingUpgradePrompt)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+
+        // The alert was lost on screen: a repeated Save must change the flag again (false -> true)
+        nonisolated(unsafe) var changed = false
+        withObservationTracking { _ = session.pendingUpgradePrompt } onChange: { changed = true }
+        await session.saveRequested()
+        XCTAssertTrue(changed)
+        XCTAssertTrue(session.pendingUpgradePrompt)
+
+        // Upgrade continues the original action: save, then lock
+        await session.resolveUpgradePrompt(upgrade: true)
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertNotEqual(try Data(contentsOf: url), original)
+        let reopened = await unlocked(url)
+        XCTAssertTrue(reopened.root?.children.contains { $0.name == "Mine" } == true)
+    }
 }
