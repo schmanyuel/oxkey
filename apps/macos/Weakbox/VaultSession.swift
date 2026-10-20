@@ -106,6 +106,7 @@ final class VaultSession {
     func lock() {
         attempt += 1
         vault = nil
+        upgradeThen = nil
         entryCache = nil
         root = nil
         selectedGroupId = nil
@@ -248,7 +249,10 @@ final class VaultSession {
             // always as a false -> true change, so a stale `true` cannot swallow a repeated Cmd+S.
             pendingUpgradePrompt = false
             try? await Task.sleep(for: .milliseconds(300))
-            guard state == .unlocked, !isSaving else { return }
+            guard state == .unlocked, !isSaving else {
+                upgradeThen = nil
+                return
+            }
             pendingUpgradePrompt = true
             return
         }
@@ -267,17 +271,19 @@ final class VaultSession {
 
     private func saveReporting(then action: PendingAction?) async {
         do {
-            try await save()
-            if let action { proceed(action) }
+            // Continue (lock, quit, ...) only after a real save of the still-current session.
+            if try await save(), let action { proceed(action) }
         } catch {
             // already published in actionError
         }
     }
 
     /// Writes the database back to its file. Throws (and publishes `actionError`) on failure, e.g.
-    /// `ChangedOnDisk`, in which case nothing was written.
-    func save() async throws {
-        guard let vault, !isSaving else { return }
+    /// `ChangedOnDisk`, in which case nothing was written. Returns true only if the file was
+    /// written for the current session (false: nothing to do, or the session was locked meanwhile).
+    @discardableResult
+    func save() async throws -> Bool {
+        guard let vault, !isSaving else { return false }
         isSaving = true
         let token = attempt
         defer { if token == attempt { isSaving = false } }
@@ -290,8 +296,9 @@ final class VaultSession {
             changedOnDisk = (error as? VaultError) == .ChangedOnDisk
             throw error
         }
-        guard token == attempt else { return }
+        guard token == attempt else { return false }
         isDirty = vault.isDirty()
+        return true
     }
 
     /// Text of the error alert; after ChangedOnDisk it says that reopening drops the edits.

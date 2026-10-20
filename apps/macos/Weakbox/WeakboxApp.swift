@@ -7,7 +7,8 @@ struct WeakboxApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        // One session, one window: Window instead of WindowGroup (no "+" tab / second windows).
+        Window("Weakbox", id: "main") {
             Group {
                 if session.state == .unlocked {
                     BrowserView()
@@ -75,7 +76,7 @@ private struct SessionDialogs: ViewModifier {
             }
             .alert("Upgrade to KDBX 4?", isPresented: $session.pendingUpgradePrompt) {
                 Button("Upgrade and Save") { Task { await session.resolveUpgradePrompt(upgrade: true) } }
-                Button("Cancel", role: .cancel) {}
+                Button("Cancel", role: .cancel) { Task { await session.resolveUpgradePrompt(upgrade: false) } }
             } message: {
                 Text("This database will be upgraded to KDBX 4. Very old KeePass versions (before 2.35) cannot open it afterwards.")
             }

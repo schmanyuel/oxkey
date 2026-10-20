@@ -60,7 +60,7 @@ struct EntryEditorView: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction)
+                Button("Done", action: save).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)

@@ -208,7 +208,7 @@ final class VaultSessionTests: XCTestCase {
     func testLockDuringSaveLeavesSessionLocked() async throws {
         let session = await unlocked(try tempCopy())
         _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
-        let saving = Task { try? await session.save() }
+        let saving = Task { _ = try? await session.save() }
         while !session.isSaving { await Task.yield() }
         session.lock()
         await saving.value
@@ -289,7 +289,7 @@ final class VaultSessionTests: XCTestCase {
         try handle.seekToEnd()
         try handle.write(contentsOf: Data([0]))
         try handle.close()
-        try? await session.save()
+        _ = try? await session.save()
         XCTAssertEqual(session.actionAlertMessage,
                        "The database was changed by another app. Your changes were not saved. Reopening discards your unsaved changes.")
         // other errors do not get the sentence
@@ -324,5 +324,85 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNotEqual(try Data(contentsOf: url), original)
         let reopened = await unlocked(url)
         XCTAssertTrue(reopened.root?.children.contains { $0.name == "Mine" } == true)
+    }
+
+    // MARK: Upgrade-prompt continuation
+
+    /// Dirty KDBX 3 session sitting at the upgrade prompt that the Save button of the unsaved
+    /// prompt opened (continuation: lock).
+    private func atUpgradePromptFromUnsavedPrompt(_ url: URL) async throws -> VaultSession {
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        XCTAssertFalse(session.requestLock())
+        await session.resolveUnsavedPrompt(save: true)
+        XCTAssertTrue(session.pendingUpgradePrompt)
+        return session
+    }
+
+    func testCancelledUpgradeDoesNotLeaveStaleContinuation() async throws {
+        let url = try tempCopy(of: "kdbx3.kdbx")
+        let session = try await atUpgradePromptFromUnsavedPrompt(url)
+        // the alert's Cancel button
+        await session.resolveUpgradePrompt(upgrade: false)
+        XCTAssertFalse(session.pendingUpgradePrompt)
+        XCTAssertEqual(session.state, .unlocked)
+
+        // later: plain Cmd+S, confirm the upgrade
+        await session.saveRequested()
+        await session.resolveUpgradePrompt(upgrade: true)
+        XCTAssertEqual(session.state, .unlocked, "a plain save must not lock")
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testLockDropsPendingUpgradeContinuation() async throws {
+        let url = try tempCopy(of: "kdbx3.kdbx")
+        let session = try await atUpgradePromptFromUnsavedPrompt(url)
+        session.lock()
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Again")
+        await session.saveRequested()
+        await session.resolveUpgradePrompt(upgrade: true)
+        XCTAssertEqual(session.state, .unlocked)
+    }
+
+    func testStaleSaveDoesNotRunContinuation() async throws {
+        let session = await unlocked(try tempCopy())
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let saving = Task { await session.saveRequested(then: .open) }
+        while !session.isSaving { await Task.yield() }
+        session.lock()
+        await saving.value
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertFalse(session.openRequested, "continuation of a discarded save must not run")
+    }
+
+    // MARK: Save branch of the unsaved prompt (KDBX 4)
+
+    func testSaveFromUnsavedPromptWritesThenLocks() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Saved By Prompt")
+        XCTAssertFalse(session.requestLock())
+        await session.resolveUnsavedPrompt(save: true)
+        XCTAssertEqual(session.state, .locked)
+        let reopened = await unlocked(url)
+        XCTAssertTrue(reopened.root?.children.contains { $0.name == "Saved By Prompt" } == true)
+    }
+
+    func testSaveFromUnsavedPromptFailureStaysUnlockedAndDirty() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([0]))
+        try handle.close()
+
+        XCTAssertFalse(session.requestLock())
+        await session.resolveUnsavedPrompt(save: true)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertTrue(session.isDirty)
+        XCTAssertTrue(session.changedOnDisk)
+        XCTAssertNotNil(session.actionError)
     }
 }

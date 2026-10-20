@@ -12,7 +12,8 @@ final class Clipboard {
     }
 
     func copy(_ s: String, clearAfter: Duration = .seconds(30)) {
-        pasteboard.clearContents()
+        // currentHostOnly keeps the secret out of Universal Clipboard (other devices).
+        pasteboard.prepareForNewContents(with: .currentHostOnly)
         pasteboard.setString(s, forType: .string)
         // Hint for clipboard managers to skip this item (nspasteboard.org convention).
         pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))

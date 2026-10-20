@@ -15,6 +15,12 @@ private enum GroupDialog: Identifiable {
         case .rename(let id, _): "rename-\(id)"
         }
     }
+    var confirmLabel: String {
+        switch self {
+        case .new: "Create"
+        case .rename: "Rename"
+        }
+    }
     var title: String {
         switch self {
         case .new: "New Group"
@@ -103,7 +109,7 @@ struct BrowserView: View {
         .alert(groupDialog?.title ?? "", isPresented: $showGroupDialog) {
             TextField("Name", text: $groupName)
             Button("Cancel", role: .cancel) {}
-            Button(groupDialog?.title == "New Group" ? "Create" : "Rename") { applyGroupDialog() }
+            Button(groupDialog?.confirmLabel ?? "OK") { applyGroupDialog() }
         }
         .confirmationDialog(
             "Delete \u{201C}\(entryToDelete?.title ?? "")\u{201D}?",
@@ -111,6 +117,8 @@ struct BrowserView: View {
             presenting: entryToDelete
         ) { entry in
             Button("Delete Entry", role: .destructive) { attempt { try session.deleteEntry(id: entry.id) } }
+        } message: { _ in
+            Text("This cannot be undone.")
         }
         .confirmationDialog(
             "Delete group \u{201C}\(groupToDelete?.name ?? "")\u{201D}?",
