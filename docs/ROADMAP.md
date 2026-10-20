@@ -77,6 +77,8 @@ Security notes:
   security-scoped bookmark on the parent folder, or `NSFileCoordinator` + `replaceItemAt` with a temp
   file in the app container. Decide before first public release.
 - [ ] Hard delete in MVP — replace with recycle bin (see Mac app list).
+- [ ] History limits: the `keepass` crate ignores `HistoryMaxItems` / `HistoryMaxSize` from the
+  database metadata, so history grows without bound. Enforce both in the core on save.
 
 ## Later / maybe
 

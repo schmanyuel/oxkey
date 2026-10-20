@@ -178,6 +178,7 @@
 **Interfaces:**
 - Consumes: Task 2/3 core methods, Task 5 `VaultSession`.
 - Produces on `VaultSession`: `var isDirty: Bool`; `func saveEntry(groupId: String, draft: EntryDraft) throws -> String`, `func deleteEntry(id: String) throws`, `func createGroup(parentId: String, name: String) throws -> String`, `func renameGroup(id: String, name: String) throws`, `func deleteGroup(id: String) throws`, `func save() async throws`; `func requestLock() -> Bool` (returns `false` and sets `var pendingUnsavedPrompt = true` when dirty). On `ChangedOnDisk` show: "The database was changed by another app. Your changes were not saved." with option to reopen.
+- KDBX 3.1 databases: before the first save, if `Vault.needsFormatUpgrade()` is true, show one confirmation: "This database will be upgraded to KDBX 4. Very old KeePass versions (before 2.35) cannot open it afterwards." Upgrade → `upgradeFormat()` then save; Cancel → nothing written.
 - UI: New Entry (Cmd+N) and Edit (Cmd+E) open `EntryEditorView` sheet; delete with confirmation dialog; sidebar context menu: New Group, Rename, Delete (confirmation lists entry count); Save (Cmd+S); window title shows edited dot when dirty; lock/close/quit when dirty → "Save / Discard / Cancel".
 
 - [ ] **Step 1: Write failing tests** — `VaultSessionTests.editMarksDirtyAndSaveClears` (temp copy of fixture), `lockWithUnsavedChangesNeedsConfirmation` (`requestLock() == false`, `pendingUnsavedPrompt == true`, state still `.unlocked`), `saveAfterExternalChangeShowsMessage`.
