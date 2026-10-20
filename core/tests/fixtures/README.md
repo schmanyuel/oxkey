@@ -35,7 +35,7 @@ Root                       (entry: Root Note, id ...0014)
 
 `./make-fixtures.sh` (needs `keepassxc-cli` from KeePassXC, never the GUI, and cargo).
 
-Why it is not just `keepassxc-cli`: version 2.7.12 can only write KDBX 3.1 (`db-create` and
+Why it is not just `keepassxc-cli`: version 2.7.12 writes KDBX 3.1 (or 4.0 when the XML has CustomData; `db-create` and
 `import` have no format option), and `import` segfaults on `Protected="True"` values. So
 `kdbx3.kdbx` is written by the CLI, and the KDBX4 files are produced from it by the `keepass`
 crate (`core/examples/to_kdbx4.rs`: Argon2 KDF, protects `PIN`). The script then checks that
