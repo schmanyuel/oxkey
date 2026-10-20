@@ -37,7 +37,9 @@ client) can load and save the vault there, or work against a local database as S
 Zero-knowledge: the server only stores the encrypted `.kdbx`. Decryption only happens in clients.
 
 - [ ] **Core as bytes API** (planned in MVP Task 3): `Vault::open_bytes` / `Vault::to_bytes`, so
-  clients without a file path (WASM, Android `content://`, server sync) use the same core
+  clients without a file path (WASM, Android `content://`, server sync) use the same core.
+  `mark_saved` needs a generation token (race between `to_bytes`, a new edit and `mark_saved`)
+  before WASM/Android rely on it
 - [ ] **Core for WASM:** build `core` for `wasm32-unknown-unknown` with `wasm-bindgen`
   (`getrandom` needs its WASM feature; file I/O behind `cfg`). Check early that it compiles.
   Argon2 is slower in WASM but usable.
@@ -79,6 +81,8 @@ Security notes:
 - [ ] Hard delete in MVP — replace with recycle bin (see Mac app list).
 - [ ] History limits: the `keepass` crate ignores `HistoryMaxItems` / `HistoryMaxSize` from the
   database metadata, so history grows without bound. Enforce both in the core on save.
+- [ ] Save a copy… escape hatch for ChangedOnDisk and missing/moved files (before daily use)
+- [ ] Third-party license notices (MIT notices, MPL-2.0 source pointer for UniFFI) before distribution
 
 ## Later / maybe
 
