@@ -5,6 +5,7 @@ use std::{
 };
 
 use keepass::{
+    config::{DatabaseConfig, DatabaseVersion},
     db::{
         fields, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef, GroupId, GroupRef,
         Times,
@@ -83,6 +84,24 @@ impl Vault {
         serialize(&st)
     }
 
+    /// True for KDBX 3.x (and older) databases: `save`/`to_bytes` refuse them until
+    /// `upgrade_format()` was called.
+    pub fn needs_format_upgrade(&self) -> bool {
+        !matches!(self.lock().db.config.version, DatabaseVersion::KDB4(_))
+    }
+
+    /// Switches the in-memory database to KDBX 4 (the next save writes the new format, which
+    /// older KeePass versions cannot read). Cipher and KDF settings are kept (KDBX 4 supports
+    /// AES-KDF). No-op if already KDBX 4.
+    pub fn upgrade_format(&self) {
+        let mut st = self.lock();
+        if matches!(st.db.config.version, DatabaseVersion::KDB4(_)) {
+            return;
+        }
+        st.db.config.version = DatabaseConfig::default().version;
+        st.dirty = true;
+    }
+
     /// Clears `dirty` after the caller persisted `to_bytes()` itself.
     pub fn mark_saved(&self) {
         self.lock().dirty = false;
@@ -99,12 +118,14 @@ impl Vault {
             .ok_or_else(|| VaultError::InvalidOperation {
                 message: "this vault was opened from bytes and has no file; use to_bytes()".into(),
             })?;
-        // ponytail: check-then-rename is not atomic against another writer; a lock file or
-        // renameat2 compare-and-swap would close that window.
+        // Serialize first: it runs the slow KDF (seconds), and a sync client may write the file
+        // meanwhile. Check the file only after that, right before the rename.
+        let bytes = serialize(&st)?;
+        // ponytail: a write between this check and the rename (microseconds) is still lost; a
+        // lock file or an OS compare-and-swap rename would close that window.
         if file_sha256(&path)? != st.file_hash {
             return Err(VaultError::ChangedOnDisk);
         }
-        let bytes = serialize(&st)?;
         write_atomically(&path, &bytes)?;
         st.file_hash = Sha256::digest(&bytes).into();
         st.dirty = false;

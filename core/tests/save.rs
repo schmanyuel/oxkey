@@ -247,21 +247,68 @@ fn save_refuses_kdbx3() {
     assert_eq!(fs::read(&path).unwrap(), before);
 }
 
+fn kdbx3_copy() -> (tempfile::TempDir, String) {
+    let (d, path) = temp_copy();
+    let p3 = format!("{}/tests/fixtures/kdbx3.kdbx", env!("CARGO_MANIFEST_DIR"));
+    fs::copy(p3, &path).unwrap();
+    (d, path)
+}
+
 #[test]
-#[ignore = "needs KEEPASSXC_CLI"]
-fn keepassxc_reads_saved_file() {
-    let Ok(cli) = std::env::var("KEEPASSXC_CLI") else {
-        eprintln!("KEEPASSXC_CLI not set");
-        return;
-    };
-    let (_d, path) = temp_copy();
+fn kdbx3_needs_upgrade() {
+    let (_d, path) = kdbx3_copy();
+    assert!(open(&path).needs_format_upgrade());
+    let (_d4, path4) = temp_copy();
+    assert!(!open(&path4).needs_format_upgrade());
+}
+
+#[test]
+fn kdbx3_upgrade_then_save_round_trips() {
+    let (_d, path) = kdbx3_copy();
+    let before = parse(&fs::read(&path).unwrap());
     let v = open(&path);
-    edit_password(&v, "Bank Login", "Edited By Weakbox", "changed");
+    assert!(!v.is_dirty());
+    v.upgrade_format();
+    assert!(v.is_dirty());
+    assert!(!v.needs_format_upgrade());
     v.save().unwrap();
 
+    let again = open(&path);
+    assert!(!again.needs_format_upgrade());
+    let after = parse(&fs::read(&path).unwrap());
+    assert_eq!(group_count(after.root()), group_count(before.root()));
+    let (b, a) = (bank(&before), bank(&after));
+    assert_eq!(
+        a.history.as_ref().unwrap().get_entries().len(),
+        b.history.as_ref().unwrap().get_entries().len()
+    );
+    let atts = |e: &EntryRef<'_>| {
+        e.attachments_named()
+            .map(|(n, att)| (n.to_string(), att.data.get().clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(atts(&a), atts(&b));
+    assert_eq!(atts(&a)[0].0, "note.txt");
+    assert_eq!(a.get("PIN"), Some("4242"));
+    assert_eq!(a.get(fields::PASSWORD), b.get(fields::PASSWORD));
+}
+
+#[test]
+fn upgrade_is_noop_on_kdbx4() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    v.upgrade_format();
+    assert!(!v.is_dirty());
+}
+
+fn keepassxc_export(path: &str) -> Option<String> {
     use std::io::Write;
+    let Ok(cli) = std::env::var("KEEPASSXC_CLI") else {
+        eprintln!("KEEPASSXC_CLI not set");
+        return None;
+    };
     let mut child = Command::new(cli)
-        .args(["export", "--format", "xml", &path])
+        .args(["export", "--format", "xml", path])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -279,5 +326,30 @@ fn keepassxc_reads_saved_file() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stdout).contains("Edited By Weakbox"));
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[test]
+#[ignore = "needs KEEPASSXC_CLI"]
+fn keepassxc_reads_upgraded_file() {
+    let (_d, path) = kdbx3_copy();
+    let v = open(&path);
+    v.upgrade_format();
+    edit_password(&v, "Bank Login", "Upgraded By Weakbox", "changed");
+    v.save().unwrap();
+    if let Some(xml) = keepassxc_export(&path) {
+        assert!(xml.contains("Upgraded By Weakbox"));
+    }
+}
+
+#[test]
+#[ignore = "needs KEEPASSXC_CLI"]
+fn keepassxc_reads_saved_file() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    edit_password(&v, "Bank Login", "Edited By Weakbox", "changed");
+    v.save().unwrap();
+    if let Some(xml) = keepassxc_export(&path) {
+        assert!(xml.contains("Edited By Weakbox"));
+    }
 }
