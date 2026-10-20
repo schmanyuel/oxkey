@@ -1,0 +1,51 @@
+name: Weakbox
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  WeakboxKit:
+    path: WeakboxKit
+targets:
+  Weakbox:
+    type: application
+    platform: macOS
+    sources: [Weakbox]
+    dependencies:
+      - package: WeakboxKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.weakbox.Weakbox
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Weakbox
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+  WeakboxTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [WeakboxTests]
+    dependencies:
+      - target: Weakbox
+      - package: WeakboxKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.weakbox.WeakboxTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Weakbox.app/Contents/MacOS/Weakbox"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Weakbox:
+    build:
+      targets:
+        Weakbox: all
+    test:
+      targets: [WeakboxTests]
