@@ -1,19 +1,61 @@
 # Weakbox
 
-> Reverse Engineer Strongbox, a Mac and iPhone Client for KeepassXC. 
+A native KeePass (KDBX) password manager for macOS, inspired by the UX of apps like Strongbox. Clean-room, MIT-licensed.
 
-For this project, the target is a Mac app, which is designwise leaned on Strongbox and Apples Premium, minimal, but not too minimal, Design.
-An Android App, as well as a Browser extension are also in the project scope.
+Weakbox opens, edits and saves standard `.kdbx` databases, so the same file keeps working in KeePassXC and other KeePass clients. The macOS app comes first. An Android app and a browser extension are on the [roadmap](docs/ROADMAP.md).
 
-## Build (macOS app)
+## Status
+
+Early MVP, not audited. Do not trust it with real passwords unless you have backups of your database. Work on a copy while you evaluate it.
+
+## Features
+
+- Open KDBX 3.1 and 4.x databases with a password, a key file, or both.
+- Browse groups and entries; copy username and password.
+- The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
+- Create, edit and delete entries and groups. Edits keep entry history. Delete is permanent for now; there is no recycle bin yet.
+- Atomic save that preserves attachments, history, custom fields and custom icons.
+- Save refuses if another app changed the file since you opened it.
+- A KDBX 3.1 database is upgraded to KDBX 4 only after you confirm.
+- Lock with Cmd+L to drop the decrypted database from memory.
+- Save/Discard prompt on lock, close and quit when there are unsaved changes.
+
+Not in the MVP: search, password generator, TOTP, Touch ID, AutoFill, creating new databases, sync. See the roadmap.
+
+## Architecture
+
+```
+SwiftUI app (apps/macos/Weakbox)
+        |
+WeakboxKit  Swift package + XCFramework (apps/macos/WeakboxKit)
+        |   UniFFI-generated bindings
+weakbox-core  Rust (core/)  ->  keepass crate
+```
+
+The Rust core owns the KDBX format, crypto, the edit model and the atomic save. It wraps the MIT-licensed [`keepass`](https://crates.io/crates/keepass) crate. UniFFI generates the Swift bindings today and Kotlin bindings for Android later. The UI contains no crypto or format logic.
+
+## Requirements
+
+- macOS 14 or later, Apple Silicon or Intel
+- [Rust](https://rustup.rs) (stable) and both macOS targets:
+  ```sh
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin
+  ```
+- Xcode (with command line tools)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
+- Optional, for regenerating fixtures and the compatibility tests: `brew install --cask keepassxc`
+
+## Build
+
+Run these from the repo root:
 
 ```sh
-rustup target add aarch64-apple-darwin x86_64-apple-darwin   # once
-scripts/build-xcframework.sh        # Rust core -> WeakboxKit xcframework + Swift bindings
-brew install xcodegen
-cd apps/macos && xcodegen           # generates Weakbox.xcodeproj
-open Weakbox.xcodeproj
+scripts/build-xcframework.sh          # Rust core -> WeakboxKit XCFramework + Swift bindings
+(cd apps/macos && xcodegen)           # generates apps/macos/Weakbox.xcodeproj
+open apps/macos/Weakbox.xcodeproj
 ```
+
+Then run the `Weakbox` scheme in Xcode. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
 
 ## Tests
 
@@ -25,4 +67,45 @@ swift test --package-path apps/macos/WeakboxKit
 xcodebuild test -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -destination 'platform=macOS'
 ```
 
-See the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md) and the [roadmap](docs/ROADMAP.md).
+The last two need the XCFramework and the Xcode project from the Build step.
+
+To also run the tests that check files against KeePassXC itself:
+
+```sh
+KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p weakbox-core -- --include-ignored
+```
+
+The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tests/fixtures/README.md).
+
+## Repository layout
+
+```
+core/                 Rust core (crate weakbox-core) and its tests and fixtures
+uniffi-bindgen/       Binding generator used by the build script
+scripts/              build-xcframework.sh
+apps/macos/
+  project.yml         XcodeGen spec for the app
+  Weakbox/            SwiftUI app
+  WeakboxKit/         Swift package around the XCFramework
+  WeakboxTests/       App tests
+docs/                 MVP spec and roadmap
+```
+
+## Roadmap
+
+[docs/ROADMAP.md](docs/ROADMAP.md) lists what comes next. The headline items:
+
+- Search, password generator, TOTP and Touch ID unlock
+- Recycle bin, attachments and entry history UI
+- Self-hosted sync server (stores only the encrypted `.kdbx`) and a browser extension built on a WASM build of the core
+- Android app using the same core through Kotlin bindings
+
+The MVP scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
+
+## Clean-room development
+
+Strongbox, MacPass, KeePassium and KeePassXC are references for features and UX only. No code from them is read or copied. Weakbox is an independent project and does not use Strongbox's name, icons or artwork.
+
+## License
+
+[MIT](LICENSE), Copyright (c) 2026 schmanyuel. Dependencies are MIT, Apache-2.0 or BSD licensed, plus MPL-2.0 for the unmodified UniFFI.
