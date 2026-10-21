@@ -227,3 +227,59 @@ fn read_import_tells_csv_from_json_and_refuses_encrypted_exports() {
         Err(VaultError::InvalidOperation { .. })
     ));
 }
+
+fn import_xml_and_check(v: &Vault, xml: String) {
+    let table = read_import(xml).unwrap();
+    let r = v.import_csv(v.root().id, "XML".into(), table).unwrap();
+    assert_eq!(r.entries, 5);
+    let top = find_group(&v.root(), "XML").unwrap();
+    let banking = top.children.iter().find(|g| g.name == "Banking").unwrap();
+    let bank = v.entry(banking.entries[0].id.clone()).unwrap();
+    assert_eq!(
+        (bank.title.as_str(), bank.password.as_str()),
+        ("Bank Login", "bank-pass-3")
+    );
+    assert!(bank
+        .custom_fields
+        .iter()
+        .any(|f| f.key == "PIN" && f.value == "4242"));
+    assert_eq!(banking.children[0].entries[0].title, "Visa");
+}
+
+#[test]
+fn imports_keepass_xml() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let xml = fs::read_to_string(format!(
+        "{}/tests/fixtures/fixture.xml",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    import_xml_and_check(&v, xml);
+}
+
+#[test]
+#[ignore = "needs KEEPASSXC_CLI"]
+fn imports_keepassxc_xml_export() {
+    use std::{io::Write, process::Command};
+    let Ok(cli) = std::env::var("KEEPASSXC_CLI") else {
+        eprintln!("KEEPASSXC_CLI not set");
+        return;
+    };
+    let (_d, path) = temp_copy();
+    let mut child = Command::new(cli)
+        .args(["export", "-q", "--format", "xml", &path])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{PASSWORD}\n").as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    import_xml_and_check(&open(&path), String::from_utf8(out.stdout).unwrap());
+}

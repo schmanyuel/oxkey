@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WeakboxKit
 
-/// File > Import…: pick a CSV or Bitwarden JSON export, review the columns, import.
+/// File > Import…: pick a CSV, Bitwarden JSON or KeePass XML export, review the columns, import.
 struct ImportFlow: ViewModifier {
     @Bindable var session: VaultSession
 
@@ -12,7 +12,7 @@ struct ImportFlow: ViewModifier {
         content
             .fileImporter(
                 isPresented: $session.importRequested,
-                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .json, .plainText]
+                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .json, .xml, .plainText]
             ) { result in
                 do {
                     let url = try result.get()
@@ -85,10 +85,13 @@ private struct ImportView: View {
                 .padding(.vertical, 4)
             }
             .frame(minHeight: 160, maxHeight: 340)
+            ForEach(table.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "info.circle.fill").foregroundStyle(.secondary)
+            }
             LabeledContent("Into new group") {
                 TextField("Group", text: $groupName).labelsHidden()
             }
-            Label("The CSV file holds your passwords in plain text. Delete it once the import worked.", systemImage: "exclamationmark.triangle.fill")
+            Label("The exported file holds your passwords in plain text. Delete it once the import worked.", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .font(.callout)
             HStack {

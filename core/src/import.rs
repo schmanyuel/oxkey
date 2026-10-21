@@ -44,6 +44,8 @@ pub struct CsvTable {
     pub rows: Vec<Vec<String>>,
     /// One per header: what the column becomes. Guessed by `read_csv`, changeable by the user.
     pub mapping: Vec<ImportField>,
+    /// What the export holds but the import leaves out, to show before importing.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -52,12 +54,15 @@ pub struct ImportResult {
     pub entries: u32,
 }
 
-/// Reads an export for review: a Bitwarden JSON export (unencrypted) or CSV with a header row.
+/// Reads an export for review: Bitwarden JSON (unencrypted), KeePass 2 XML, or CSV with a header
+/// row.
 #[uniffi::export]
 pub fn read_import(text: String) -> Result<CsvTable, VaultError> {
     let body = text.trim_start_matches('\u{feff}').trim_start();
     if body.starts_with('{') {
         crate::bitwarden::read(body)
+    } else if body.starts_with('<') {
+        crate::keepass_xml::read(body)
     } else {
         read_csv(text)
     }
@@ -84,7 +89,73 @@ pub fn read_csv(text: String) -> Result<CsvTable, VaultError> {
         headers,
         rows,
         mapping,
+        warnings: vec![],
     })
+}
+
+/// Builds a `CsvTable` from records with named values (JSON and XML exports). A column is created
+/// when a value first needs it, so empty ones never show up.
+#[derive(Default)]
+pub(crate) struct TableBuilder {
+    headers: Vec<String>,
+    mapping: Vec<ImportField>,
+    rows: Vec<HashMap<usize, String>>,
+    row: HashMap<usize, String>,
+    warnings: Vec<String>,
+}
+
+impl TableBuilder {
+    /// Puts `value` into column `name` of the current row; empty values are skipped. A column
+    /// that is protected in any record stays protected for all.
+    pub(crate) fn set(&mut self, name: &str, field: ImportField, value: &str) {
+        if value.trim().is_empty() {
+            return;
+        }
+        let name = if name.trim().is_empty() {
+            "Field"
+        } else {
+            name
+        };
+        let i = match self.headers.iter().position(|h| h == name) {
+            Some(i) => i,
+            None => {
+                self.headers.push(name.into());
+                self.mapping.push(field);
+                self.headers.len() - 1
+            }
+        };
+        if field == ImportField::ProtectedCustom && self.mapping[i] == ImportField::Custom {
+            self.mapping[i] = field;
+        }
+        self.row.insert(i, value.into());
+    }
+
+    pub(crate) fn end_row(&mut self) {
+        self.rows.push(std::mem::take(&mut self.row));
+    }
+
+    pub(crate) fn warn(&mut self, message: String) {
+        self.warnings.push(message);
+    }
+
+    pub(crate) fn finish(self) -> CsvTable {
+        let width = self.headers.len();
+        let rows = self
+            .rows
+            .into_iter()
+            .map(|mut r| {
+                (0..width)
+                    .map(|i| r.remove(&i).unwrap_or_default())
+                    .collect()
+            })
+            .collect();
+        CsvTable {
+            headers: self.headers,
+            rows,
+            mapping: self.mapping,
+            warnings: self.warnings,
+        }
+    }
 }
 
 fn invalid(message: &str) -> VaultError {

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::{
     error::VaultError,
-    import::{CsvTable, ImportField},
+    import::{CsvTable, ImportField, TableBuilder},
 };
 
 /// Values that stay hidden until revealed, by their key in the item's `card`, `identity` or
@@ -44,11 +44,18 @@ pub(crate) fn read(text: &str) -> Result<CsvTable, VaultError> {
         .filter_map(|f| Some((f["id"].as_str()?, f["name"].as_str()?)))
         .collect();
 
-    let mut table = Table::default();
+    let mut table = TableBuilder::default();
+    let mut with_history = 0;
     for item in items {
-        let mut row = HashMap::new();
-        let mut set =
-            |name: &str, field: ImportField, value: &Value| table.set(&mut row, name, field, value);
+        let mut set = |name: &str, field: ImportField, value: &Value| {
+            let text = match value {
+                Value::String(s) => s.clone(),
+                Value::Bool(b) => b.to_string(),
+                Value::Number(n) => n.to_string(),
+                _ => return,
+            };
+            table.set(name, field, &text);
+        };
         let folder = item["folderId"].as_str().and_then(|id| folders.get(id));
         set(
             "Folder",
@@ -90,73 +97,21 @@ pub(crate) fn read(text: &str) -> Result<CsvTable, VaultError> {
             };
             set(name, field, &f["value"]);
         }
-        table.rows.push(row);
+        if item["passwordHistory"]
+            .as_array()
+            .is_some_and(|h| !h.is_empty())
+        {
+            with_history += 1;
+        }
+        table.end_row();
+    }
+    if with_history > 0 {
+        table.warn(format!(
+            "The Bitwarden password history of {with_history} {} is not imported.",
+            if with_history == 1 { "item" } else { "items" }
+        ));
     }
     Ok(table.finish())
-}
-
-/// Columns are created when a value first needs them, so empty ones never show up.
-#[derive(Default)]
-struct Table {
-    headers: Vec<String>,
-    mapping: Vec<ImportField>,
-    rows: Vec<HashMap<usize, String>>,
-}
-
-impl Table {
-    fn set(
-        &mut self,
-        row: &mut HashMap<usize, String>,
-        name: &str,
-        field: ImportField,
-        value: &Value,
-    ) {
-        let value = match value {
-            Value::String(s) => s.clone(),
-            Value::Bool(b) => b.to_string(),
-            Value::Number(n) => n.to_string(),
-            _ => return,
-        };
-        if value.trim().is_empty() {
-            return;
-        }
-        let name = if name.trim().is_empty() {
-            "Field"
-        } else {
-            name
-        };
-        let i = match self.headers.iter().position(|h| h == name) {
-            Some(i) => i,
-            None => {
-                self.headers.push(name.into());
-                self.mapping.push(field);
-                self.headers.len() - 1
-            }
-        };
-        // a field that is hidden in any item stays hidden in all
-        if field == ImportField::ProtectedCustom && self.mapping[i] == ImportField::Custom {
-            self.mapping[i] = field;
-        }
-        row.insert(i, value);
-    }
-
-    fn finish(self) -> CsvTable {
-        let width = self.headers.len();
-        let rows = self
-            .rows
-            .into_iter()
-            .map(|mut r| {
-                (0..width)
-                    .map(|i| r.remove(&i).unwrap_or_default())
-                    .collect()
-            })
-            .collect();
-        CsvTable {
-            headers: self.headers,
-            rows,
-            mapping: self.mapping,
-        }
-    }
 }
 
 /// "cardholderName" -> "Cardholder Name", "address1" -> "Address 1".

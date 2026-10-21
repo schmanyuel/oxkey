@@ -408,7 +408,7 @@ final class VaultSession {
     /// Set by the Import menu command; the import flow asks for a file.
     var importRequested = false
 
-    /// Reads an export for review: Bitwarden JSON or CSV, as UTF-8 or Windows Latin-1 (older
+    /// Reads an export for review: Bitwarden JSON, KeePass XML or CSV, as UTF-8 or Windows Latin-1 (older
     /// spreadsheet exports).
     static func readImport(at url: URL) throws -> CsvTable {
         let data = try Data(contentsOf: url)

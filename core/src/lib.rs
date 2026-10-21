@@ -4,6 +4,7 @@ mod bitwarden;
 mod error;
 mod generator;
 mod import;
+mod keepass_xml;
 mod model;
 mod save;
 mod totp;
