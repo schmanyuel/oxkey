@@ -54,9 +54,18 @@ The Rust core owns the KDBX format, crypto, the edit model and the atomic save. 
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - Optional, for regenerating fixtures and the compatibility tests: `brew install --cask keepassxc`
 
-## Build
+## Build and install
 
-Run these from the repo root:
+From the repo root:
+
+```sh
+make install    # builds the app and copies it to /Applications
+make test       # Rust, Swift package and app tests
+```
+
+`make build` only builds. The Rust core and the Xcode project are rebuilt only when their inputs changed. Free-team builds stop launching after 7 days; run `make install` again then.
+
+The steps behind it, also from the repo root:
 
 ```sh
 scripts/build-xcframework.sh          # Rust core -> WeakboxKit XCFramework + Swift bindings
