@@ -61,6 +61,8 @@ final class VaultSession {
     /// Unsaved edits exist (updated after every edit and save).
     private(set) var isDirty = false
     private(set) var isSaving = false
+    /// Time of the last successful save of this session, for the "Saved" confirmation.
+    private(set) var lastSaved: Date?
     /// Lock/open/quit/close was requested with unsaved edits: ask Save / Discard / Cancel.
     var pendingUnsavedPrompt = false
     private(set) var pendingAction: PendingAction = .lock
@@ -75,15 +77,18 @@ final class VaultSession {
     @ObservationIgnored private var upgradeThen: PendingAction?
     @ObservationIgnored let clipboard: Clipboard
     @ObservationIgnored let touchID: TouchIDStore
+    @ObservationIgnored let defaults: UserDefaults
+    /// Lock/open/quit/close requested while a save was running: done once it finished.
+    @ObservationIgnored private var afterSave: PendingAction?
     @ObservationIgnored private var vault: Vault?
-    /// Last entry read; served while a save holds the vault's lock for the whole (slow) KDF.
-    @ObservationIgnored private var entryCache: EntryDetail?
     /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.
     private var attempt = 0
 
-    init(clipboard: Clipboard = Clipboard(), touchID: TouchIDStore = TouchIDStore()) {
+    init(clipboard: Clipboard = Clipboard(), touchID: TouchIDStore = TouchIDStore(), defaults: UserDefaults = .standard) {
         self.clipboard = clipboard
         self.touchID = touchID
+        self.defaults = defaults
+        Preferences.register(in: defaults)
     }
 
     // MARK: Unlock / lock
@@ -195,7 +200,8 @@ final class VaultSession {
         attempt += 1
         vault = nil
         upgradeThen = nil
-        entryCache = nil
+        afterSave = nil
+        lastSaved = nil
         root = nil
         searchText = ""
         searchResults = []
@@ -212,19 +218,37 @@ final class VaultSession {
         clipboard.clearLastCopy()
     }
 
-    /// Locks and returns true, or, with unsaved edits, asks first: returns false and sets
-    /// `pendingUnsavedPrompt`. A save in flight or an open entry editor (typed text would be
-    /// lost) also refuses, without a prompt: the user finishes or cancels that first.
+    /// Locks and returns true. Otherwise returns false and does `action` later: after a running
+    /// save, after an auto-save of unsaved edits, or after the Save / Discard / Cancel prompt
+    /// (`pendingUnsavedPrompt`) when auto-save is off. An open entry editor refuses without a
+    /// prompt (typed text would be lost): the user finishes or cancels it first.
     @discardableResult
     func requestLock(then action: PendingAction = .lock) -> Bool {
-        if isSaving || editor != nil { return false }
+        if editor != nil { return false }
+        if isSaving {
+            afterSave = action
+            return false
+        }
         if isDirty {
-            pendingAction = action
-            pendingUnsavedPrompt = true
+            if canAutoSave {
+                Task { await saveReporting(then: action) }
+            } else {
+                pendingAction = action
+                pendingUnsavedPrompt = true
+            }
             return false
         }
         lock()
         return true
+    }
+
+    /// Inactivity, sleep or screen lock. An open editor's draft is discarded (locking matters more),
+    /// unsaved edits are saved first when auto-save is on; otherwise the unsaved prompt shows and the
+    /// database stays open. Skipped while an error alert waits, so a failing save is not retried.
+    func autoLock() {
+        guard state == .unlocked, actionError == nil else { return }
+        editor = nil
+        requestLock()
     }
 
     /// Cmd+O: back to the unlock screen with the file chooser open.
@@ -277,9 +301,7 @@ final class VaultSession {
         return selectedGroupId.flatMap { root?.find($0) }?.entries ?? []
     }
 
-    /// A save holds the vault's lock for the whole KDF, so results stay as they are until it ends.
     private func updateSearch() {
-        guard !isSaving else { return }
         searchResults = isSearching ? vault?.search(query: searchText) ?? [] : []
         if let id = selectedEntryId, !visibleEntries.contains(where: { $0.id == id }) {
             selectedEntryId = nil
@@ -287,9 +309,7 @@ final class VaultSession {
     }
 
     func entry(id: String) -> EntryDetail? {
-        if isSaving { return entryCache?.id == id ? entryCache : nil }
-        entryCache = try? vault?.entry(id: id)
-        return entryCache
+        try? vault?.entry(id: id)
     }
 
     // MARK: Editing
@@ -318,12 +338,13 @@ final class VaultSession {
 
     private func mutate<T>(_ body: (Vault) throws -> T) throws -> T {
         guard let vault else { throw VaultError.InvalidOperation(message: "The database is locked.") }
-        guard !isSaving else { throw VaultError.InvalidOperation(message: "The database is being saved.") }
+        // edits are fine during a save: the core saves a snapshot and stays dirty for the next one
         let result = try body(vault)
         reloadTree()
         isDirty = vault.isDirty()
         reconcileSelection()
         updateSearch()
+        autoSave()
         return result
     }
 
@@ -378,13 +399,40 @@ final class VaultSession {
         await saveReporting(then: upgradeThen)
     }
 
+    // MARK: Auto-save
+
+    private var canAutoSave: Bool {
+        defaults.bool(forKey: Preferences.autoSave) && state == .unlocked && vault?.needsFormatUpgrade() == false
+    }
+
+    /// After every edit. A save already running picks the edit up when it finishes.
+    private func autoSave() {
+        guard canAutoSave, !isSaving else { return }
+        Task { await saveReporting(then: nil) }
+    }
+
     private func saveReporting(then action: PendingAction?) async {
         do {
-            // Continue (lock, quit, ...) only after a real save of the still-current session.
-            if try await save(), let action { proceed(action) }
+            // Continue only after a real save of the still-current session.
+            guard try await save() else { return }
         } catch {
-            // already published in actionError
+            // already published in actionError; the user decides what happens next
+            afterSave = nil
+            return
         }
+        let next = action ?? afterSave
+        afterSave = nil
+        if isDirty {
+            // edited while the save ran: save again, or ask, before continuing
+            if canAutoSave {
+                await saveReporting(then: next)
+            } else if let next {
+                pendingAction = next
+                pendingUnsavedPrompt = true
+            }
+            return
+        }
+        if let next { proceed(next) }
     }
 
     /// Writes the database back to its file. Throws (and publishes `actionError`) on failure, e.g.
@@ -395,12 +443,7 @@ final class VaultSession {
         guard let vault, !isSaving else { return false }
         isSaving = true
         let token = attempt
-        defer {
-            if token == attempt {
-                isSaving = false
-                updateSearch()
-            }
-        }
+        defer { if token == attempt { isSaving = false } }
         do {
             // save() runs the KDF: keep it off the main actor.
             try await Task.detached { try vault.save() }.value
@@ -412,6 +455,7 @@ final class VaultSession {
         }
         guard token == attempt else { return false }
         isDirty = vault.isDirty()
+        lastSaved = .now
         return true
     }
 

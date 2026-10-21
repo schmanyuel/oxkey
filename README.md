@@ -19,6 +19,8 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
 - Create, edit and delete entries and groups. Edits keep entry history. Delete is permanent for now; there is no recycle bin yet.
 - Atomic save that preserves attachments, history, custom fields and custom icons.
+- Saves automatically after every edit (can be turned off in Settings), and shows "Saved" when it did. Editing continues while a save runs.
+- Locks itself after 5 minutes without input (configurable) and when the Mac sleeps or the screen locks. Unsaved changes are saved first.
 - Save refuses if another app changed the file since you opened it.
 - A KDBX 3.1 database is upgraded to KDBX 4 only after you confirm.
 - Lock with Cmd+L to drop the decrypted database from memory.
@@ -106,7 +108,7 @@ docs/                 MVP spec and roadmap
 
 [docs/ROADMAP.md](docs/ROADMAP.md) lists what comes next. The headline items:
 
-- Auto-lock, recycle bin, import
+- Recycle bin, import
 - Recycle bin, attachments and entry history UI
 - Self-hosted sync server (stores only the encrypted `.kdbx`) and a browser extension built on a WASM build of the core
 - Android app using the same core through Kotlin bindings

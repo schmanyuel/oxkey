@@ -46,12 +46,17 @@ struct WeakboxApp: App {
                     .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)
             }
         }
+
+        Settings { SettingsView() }
     }
 }
 
-/// Quit asks about unsaved edits first.
+/// Quit asks about unsaved edits first. Owns the auto-lock monitor for the app's lifetime.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    @MainActor var session: VaultSession?
+    @MainActor var session: VaultSession? {
+        didSet { autoLock = session.map(AutoLockMonitor.init) }
+    }
+    @MainActor private var autoLock: AutoLockMonitor?
 
     @MainActor
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

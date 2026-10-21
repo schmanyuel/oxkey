@@ -88,3 +88,48 @@ fn create_refuses_empty_password_and_writes_nothing() {
     ));
     assert!(!path.exists());
 }
+
+/// Edits during a save neither wait for its KDF nor get lost: the save writes its snapshot,
+/// the vault stays dirty, and the next save writes the edit.
+#[test]
+fn edits_during_save_do_not_block_and_stay_dirty() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("busy.kdbx").to_str().unwrap().to_string();
+    let v = Vault::create(p.clone(), PASSWORD.into(), None).unwrap();
+    let root = v.root().id;
+    let draft = |title: &str| EntryDraft {
+        id: None,
+        title: title.into(),
+        username: String::new(),
+        password: String::new(),
+        url: String::new(),
+        notes: String::new(),
+    };
+    v.save_entry(root.clone(), draft("before")).unwrap();
+
+    let saving = {
+        let v = v.clone();
+        std::thread::spawn(move || v.save())
+    };
+    std::thread::sleep(std::time::Duration::from_millis(50)); // let the save take its snapshot
+    let start = Instant::now();
+    v.save_entry(root, draft("during")).unwrap();
+    let waited = start.elapsed();
+    saving.join().unwrap().unwrap();
+
+    assert!(
+        waited.as_millis() < 50,
+        "edit waited {waited:?} for the save"
+    );
+    assert!(v.is_dirty());
+    let titles = |p: &str| {
+        let r = Vault::open(p.into(), Some(PASSWORD.into()), None)
+            .unwrap()
+            .root();
+        r.entries.into_iter().map(|e| e.title).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(&p), ["before"]);
+    v.save().unwrap();
+    assert!(!v.is_dirty());
+    assert_eq!(titles(&p), ["before", "during"]);
+}

@@ -20,7 +20,8 @@ All items below are committed follow-ups, roughly in order.
 - [ ] Import from other password managers into a new or open database: browser CSV (Chrome,
   Firefox, Safari), Bitwarden JSON, 1Password 1PUX, KeePass XML. Parsing lives in the core, so
   Android reuses it; preview and map columns before writing anything
-- [ ] Auto-lock on idle / sleep / screen lock
+- [x] Auto-lock on idle / sleep / screen lock
+- [x] Auto-save after every edit (core saves a snapshot, so edits continue during the KDF)
 - [ ] Tags, custom icons, favicons
 - [ ] Merge on external change (instead of refusing save)
 - [ ] macOS Password AutoFill extension (ASCredentialProviderViewController)

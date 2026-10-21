@@ -31,11 +31,23 @@ struct State {
     /// to detect on-disk changes.
     file_hash: [u8; 32],
     dirty: bool,
+    /// Bumped by every edit; a save clears `dirty` only if no edit happened while it ran.
+    generation: u64,
+}
+
+impl State {
+    fn touch(&mut self) {
+        self.dirty = true;
+        self.generation += 1;
+    }
 }
 
 #[derive(uniffi::Object)]
 pub struct Vault {
     state: Mutex<State>,
+    /// Held for a whole save, so saves run one at a time and an older snapshot never replaces a
+    /// newer file. `state` itself is only held briefly, so edits continue during the slow KDF.
+    save_lock: Mutex<()>,
 }
 
 fn map_open_error(e: DatabaseOpenError) -> VaultError {
@@ -102,12 +114,14 @@ impl Vault {
             path: Some(path.clone()),
             file_hash: [0; 32],
             dirty: false,
+            generation: 0,
         };
-        let bytes = serialize(&st)?;
+        let bytes = serialize(&st.db, st.key.clone())?;
         write_atomically(&path, &bytes)?;
         st.file_hash = Sha256::digest(&bytes).into();
         Ok(Arc::new(Vault {
             state: Mutex::new(st),
+            save_lock: Mutex::new(()),
         }))
     }
 
@@ -122,10 +136,13 @@ impl Vault {
         Self::from_bytes(data, password, keyfile, None)
     }
 
-    /// Serializes the database as KDBX 4. Does not touch `dirty`.
+    /// Serializes the database as KDBX 4. Does not touch `dirty`. Edits may continue meanwhile.
     pub fn to_bytes(&self) -> Result<Vec<u8>, VaultError> {
-        let st = self.lock();
-        serialize(&st)
+        let (db, key) = {
+            let st = self.lock();
+            (st.db.clone(), st.key.clone())
+        };
+        serialize(&db, key)
     }
 
     /// True for KDBX 3.x (and older) databases: `save`/`to_bytes` refuse them until
@@ -143,7 +160,7 @@ impl Vault {
             return;
         }
         st.db.config.version = DatabaseConfig::default().version;
-        st.dirty = true;
+        st.touch();
     }
 
     /// Clears `dirty` after the caller persisted `to_bytes()` itself.
@@ -153,26 +170,41 @@ impl Vault {
 
     /// Writes the database back to the file it was opened from, atomically (temp file in the
     /// same directory, fsync, rename). Refuses with `ChangedOnDisk` if the file differs from
-    /// what was read at open; nothing is written then.
+    /// what was read at open; nothing is written then. Writes a snapshot taken at the start, so
+    /// edits made during the save keep the vault dirty for the next one.
     pub fn save(&self) -> Result<(), VaultError> {
-        let mut st = self.lock();
-        let path = st
-            .path
-            .clone()
-            .ok_or_else(|| VaultError::InvalidOperation {
-                message: "this vault was opened from bytes and has no file; use to_bytes()".into(),
-            })?;
+        let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let (db, key, path, file_hash, generation) = {
+            let st = self.lock();
+            let path = st
+                .path
+                .clone()
+                .ok_or_else(|| VaultError::InvalidOperation {
+                    message: "this vault was opened from bytes and has no file; use to_bytes()"
+                        .into(),
+                })?;
+            (
+                st.db.clone(),
+                st.key.clone(),
+                path,
+                st.file_hash,
+                st.generation,
+            )
+        };
         // Serialize first: it runs the slow KDF (seconds), and a sync client may write the file
         // meanwhile. Check the file only after that, right before the rename.
-        let bytes = serialize(&st)?;
+        let bytes = serialize(&db, key)?;
         // ponytail: a write between this check and the rename (microseconds) is still lost; a
         // lock file or an OS compare-and-swap rename would close that window.
-        if file_sha256(&path)? != st.file_hash {
+        if file_sha256(&path)? != file_hash {
             return Err(VaultError::ChangedOnDisk);
         }
         write_atomically(&path, &bytes)?;
+        let mut st = self.lock();
         st.file_hash = Sha256::digest(&bytes).into();
-        st.dirty = false;
+        if st.generation == generation {
+            st.dirty = false;
+        }
         Ok(())
     }
 
@@ -241,12 +273,12 @@ impl Vault {
                     }
                 });
                 // The fields are already edited at this point, so mark dirty before bailing out.
-                st.dirty = true;
+                st.touch();
                 moved_to.map_err(|_| VaultError::NotFound { id: group_id })?;
                 eid
             }
         };
-        st.dirty = true;
+        st.touch();
         Ok(id.uuid().to_string())
     }
 
@@ -258,7 +290,7 @@ impl Vault {
             .entry_mut(parse_entry_id(&id)?)
             .ok_or(VaultError::NotFound { id })?;
         e.track_changes().remove();
-        st.dirty = true;
+        st.touch();
         Ok(())
     }
 
@@ -271,7 +303,7 @@ impl Vault {
         let mut g = parent.add_group();
         g.name = name;
         let id = g.id().uuid().to_string();
-        st.dirty = true;
+        st.touch();
         Ok(id)
     }
 
@@ -282,7 +314,7 @@ impl Vault {
             .group_mut(parse_group_id(&id)?)
             .ok_or(VaultError::NotFound { id })?;
         g.track_changes().edit(|g| g.name = name);
-        st.dirty = true;
+        st.touch();
         Ok(())
     }
 
@@ -299,7 +331,7 @@ impl Vault {
             .map_err(|e| VaultError::InvalidOperation {
                 message: e.to_string(),
             })?;
-        st.dirty = true;
+        st.touch();
         Ok(())
     }
 
@@ -340,7 +372,9 @@ impl Vault {
                 path,
                 file_hash,
                 dirty: false,
+                generation: 0,
             }),
+            save_lock: Mutex::new(()),
         }))
     }
 
@@ -367,9 +401,9 @@ fn new_database_config() -> DatabaseConfig {
     config
 }
 
-fn serialize(st: &State) -> Result<Vec<u8>, VaultError> {
+fn serialize(db: &Database, key: DatabaseKey) -> Result<Vec<u8>, VaultError> {
     let mut out = Vec::new();
-    st.db.save(&mut out, st.key.clone()).map_err(|e| match e {
+    db.save(&mut out, key).map_err(|e| match e {
         DatabaseSaveError::Io(e) => e.into(),
         DatabaseSaveError::UnsupportedVersion => VaultError::InvalidOperation {
             message: "saving is supported for KDBX 4 only; this database uses an older format"

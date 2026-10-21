@@ -37,6 +37,7 @@ struct BrowserView: View {
     @State private var groupName = ""
     @State private var entryToDelete: EntrySummary?
     @State private var groupToDelete: GroupNode?
+    @State private var showSaved = false
 
     var body: some View {
         @Bindable var session = session
@@ -87,6 +88,30 @@ struct BrowserView: View {
             }
         }
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
+        .navigationSubtitle(saveStatus)
+        .overlay(alignment: .bottom) {
+            if showSaved {
+                Label("Saved", systemImage: "checkmark.circle.fill")
+                    .font(.callout.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 4, y: 2)
+                    .padding(.bottom, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .onChange(of: session.lastSaved) {
+            guard session.lastSaved != nil else { return }
+            withAnimation(.snappy) { showSaved = true }
+            let shown = session.lastSaved
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                // a newer save keeps the confirmation up a little longer
+                if session.lastSaved == shown { withAnimation(.snappy) { showSaved = false } }
+            }
+        }
         .navigationTitle(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Weakbox")
         .toolbar {
             ToolbarItemGroup {
@@ -136,6 +161,14 @@ struct BrowserView: View {
             Text("This also deletes \(n) \(n == 1 ? "entry" : "entries") in it and its subgroups.")
         }
         .frame(minWidth: 820, minHeight: 480)
+    }
+
+    /// Window subtitle: what happened to the edits.
+    private var saveStatus: String {
+        if session.isSaving { return "Saving…" }
+        if session.isDirty { return "Unsaved changes" }
+        if let saved = session.lastSaved { return "Saved \(saved.formatted(date: .omitted, time: .shortened))" }
+        return ""
     }
 
     @ViewBuilder

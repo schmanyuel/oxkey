@@ -171,8 +171,20 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertFalse(session.hasTouchID(for: url))
     }
 
-    private func unlocked(_ url: URL) async -> VaultSession {
-        let session = VaultSession(clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))))
+    /// Own defaults domain per test, so the user's settings never leak in. Auto-save is off unless asked.
+    private func testDefaults(autoSave: Bool = false) -> UserDefaults {
+        let name = "weakbox.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
+        defaults.set(autoSave, forKey: Preferences.autoSave)
+        return defaults
+    }
+
+    private func unlocked(_ url: URL, autoSave: Bool = false) async -> VaultSession {
+        let session = VaultSession(
+            clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))),
+            defaults: testDefaults(autoSave: autoSave)
+        )
         await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
         XCTAssertEqual(session.state, .unlocked)
         return session
@@ -298,6 +310,98 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNotEqual(try Data(contentsOf: url), original)
         let reopened = await unlocked(url)
         XCTAssertTrue(reopened.root?.children.contains { $0.name == "Mine" } == true)
+    }
+
+    // MARK: Auto-save, saving while editing, auto-lock
+
+    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date.now.addingTimeInterval(10)
+        while !condition() && Date.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(condition(), "timed out", file: file, line: line)
+    }
+
+    private func groupNames(_ url: URL) async -> [String] {
+        let s = await unlocked(url)
+        return s.root?.children.map(\.name) ?? []
+    }
+
+    func testEditDuringSaveIsAllowedAndNotLost() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        let root = try XCTUnwrap(session.root).id
+        _ = try session.createGroup(parentId: root, name: "First")
+        let saving = Task { try await session.save() }
+        while !session.isSaving { await Task.yield() }
+        _ = try session.createGroup(parentId: root, name: "During") // no "being saved" refusal
+        _ = try await saving.value
+        XCTAssertNotNil(session.lastSaved)
+        // the snapshot may or may not include "During" (timing); either way it is not lost:
+        // the session stays dirty until a save wrote it (deterministic version: core/tests/create.rs)
+        if session.isDirty { try await session.save() }
+        XCTAssertFalse(session.isDirty)
+        let names = await groupNames(url)
+        XCTAssertTrue(names.contains("First") && names.contains("During"), "\(names)")
+    }
+
+    func testAutoSaveWritesEveryEdit() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url, autoSave: true)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Auto")
+        await waitUntil { !session.isDirty && !session.isSaving && session.lastSaved != nil }
+        let names = await groupNames(url)
+        XCTAssertTrue(names.contains("Auto"))
+    }
+
+    func testAutoSaveSkipsKdbx3() async throws {
+        let session = await unlocked(try tempCopy(of: "kdbx3.kdbx"), autoSave: true)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(session.isDirty)
+        XCTAssertFalse(session.isSaving)
+        XCTAssertFalse(session.pendingUpgradePrompt)
+    }
+
+    func testLockRequestedDuringSaveLocksWhenSaveEnds() async throws {
+        let session = await unlocked(try tempCopy())
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        let saving = Task { await session.saveRequested() }
+        while !session.isSaving { await Task.yield() }
+        XCTAssertFalse(session.requestLock())
+        XCTAssertFalse(session.pendingUnsavedPrompt)
+        await saving.value
+        XCTAssertEqual(session.state, .locked)
+    }
+
+    func testRequestLockWithAutoSaveSavesThenLocks() async throws {
+        let url = try tempCopy()
+        let defaults = testDefaults(autoSave: false)
+        let session = VaultSession(defaults: defaults)
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Before Lock")
+        defaults.set(true, forKey: Preferences.autoSave) // turned on with unsaved edits
+        XCTAssertFalse(session.requestLock())
+        XCTAssertFalse(session.pendingUnsavedPrompt)
+        await waitUntil { session.state == .locked }
+        let names = await groupNames(url)
+        XCTAssertTrue(names.contains("Before Lock"))
+    }
+
+    func testAutoLockClosesEditorAndPromptsWithoutAutoSave() async throws {
+        let session = await unlocked(try tempCopy())
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        session.beginNewEntry()
+        XCTAssertNotNil(session.editor)
+        session.autoLock()
+        XCTAssertNil(session.editor)
+        XCTAssertTrue(session.pendingUnsavedPrompt)
+        XCTAssertEqual(session.state, .unlocked)
+    }
+
+    func testAutoLockWithoutEditsLocks() async throws {
+        let session = await unlocked(try tempCopy())
+        session.beginNewEntry()
+        session.autoLock()
+        XCTAssertEqual(session.state, .locked)
     }
 
     func testLockDuringSaveLeavesSessionLocked() async throws {
