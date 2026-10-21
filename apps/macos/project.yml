@@ -17,7 +17,13 @@ targets:
   Weakbox:
     type: application
     platform: macOS
-    sources: [Weakbox]
+    sources:
+      - path: Weakbox
+        excludes: ["AppIcon.icon/**"]
+      # Icon Composer icon (light, dark, tinted); added whole so actool compiles it
+      - path: Weakbox/AppIcon.icon
+        type: file
+        buildPhase: resources
     dependencies:
       - package: WeakboxKit
     settings:
