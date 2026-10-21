@@ -138,7 +138,7 @@ struct EntryEditorView: View {
         .help("Change Icon")
         .accessibilityLabel("Change Icon")
         .popover(isPresented: $showIconPicker, arrowEdge: .bottom) {
-            IconPickerView(current: shownIcon) { choice in
+            IconPickerView(current: shownIcon, url: url) { choice in
                 iconChoice = choice
                 showIconPicker = false
             }

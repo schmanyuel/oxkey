@@ -58,12 +58,15 @@ enum IconChoice {
     case image(png: Data)
 }
 
-/// Grid of the built-in icons plus "Choose Image…".
+/// Grid of the built-in icons plus "Choose Image…" and "Download Favicon".
 struct IconPickerView: View {
     let current: EntryIcon
+    /// The URL field's text; the favicon is fetched from this site.
+    let url: String
     let choose: (IconChoice) -> Void
 
     @State private var error: String?
+    @State private var downloading = false
 
     private let columns = Array(repeating: GridItem(.fixed(34), spacing: 4), count: 8)
 
@@ -76,6 +79,10 @@ struct IconPickerView: View {
             }
             HStack {
                 Button("Choose Image…", action: chooseImage)
+                Button("Download Favicon", action: downloadFavicon)
+                    .disabled(siteURL == nil || downloading)
+                    .help("Contacts the website to fetch its icon")
+                if downloading { ProgressView().controlSize(.small) }
                 if let error { Text(error).font(.callout).foregroundStyle(.red) }
             }
         }
@@ -90,6 +97,29 @@ struct IconPickerView: View {
                             in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.borderless)
+    }
+
+    /// The URL field as an http(s) URL, if it is one.
+    private var siteURL: URL? {
+        guard let url = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
+        return url
+    }
+
+    private func downloadFavicon() {
+        guard let siteURL else { return }
+        error = nil
+        downloading = true
+        Task {
+            defer { downloading = false }
+            do {
+                choose(.image(png: try await Favicon.fetch(for: siteURL)))
+            } catch let failure as Favicon.NotFound {
+                error = failure.localizedDescription
+            } catch {
+                self.error = "Could not reach \(siteURL.host() ?? "the website")."
+            }
+        }
     }
 
     private func chooseImage() {
