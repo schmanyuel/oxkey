@@ -41,7 +41,7 @@ ctx.restoreGState()
 }
 
 // isometric cube
-let s: CGFloat = 270                       // edge length
+let s: CGFloat = 330                       // edge length
 let w = s * cos(.pi / 6), a = s / 2
 // front vertical edge, top point; the cube spans c.y - s ... c.y + s, so c.y = 512 centres it
 let c = CGPoint(x: 512, y: 512)
