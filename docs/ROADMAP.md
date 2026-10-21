@@ -23,7 +23,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Import from CSV into a new group of the open database: Chrome, Edge, Firefox, Safari,
   Bitwarden, 1Password and KeePassXC CSV or any CSV with a header row. Parsing lives in the core,
   so Android reuses it; columns are reviewed and mapped before anything is written
-- [ ] Import Bitwarden JSON, 1Password 1PUX and KeePass XML (same flow as CSV)
+- [x] Import Bitwarden JSON (unencrypted): logins, notes, cards, identities, SSH keys, custom fields
+- [ ] Import 1Password 1PUX and KeePass XML (same flow as CSV)
 - [x] Auto-lock on idle / sleep / screen lock
 - [x] Auto-save after every edit (core saves a snapshot, so edits continue during the KDF)
 - [ ] Tags, custom icons, favicons

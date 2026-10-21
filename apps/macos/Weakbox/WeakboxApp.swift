@@ -47,7 +47,7 @@ struct WeakboxApp: App {
                 Button("Open…") { session.requestOpen() }
                     .keyboardShortcut("o")
                     .disabled(session.state == .unlocking || session.isSaving || session.editor != nil)
-                Button("Import from CSV…") { session.importRequested = true }
+                Button("Import…") { session.importRequested = true }
                     .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")

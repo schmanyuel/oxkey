@@ -1,5 +1,6 @@
 //! Weakbox core: KDBX open/browse/edit/save, exposed to native UIs via UniFFI.
 
+mod bitwarden;
 mod error;
 mod generator;
 mod import;
@@ -10,7 +11,7 @@ mod vault;
 
 pub use error::VaultError;
 pub use generator::{generate_passphrase, generate_password, GeneratedPassword, PasswordOptions};
-pub use import::{read_csv, CsvTable, ImportField, ImportResult};
+pub use import::{read_csv, read_import, CsvTable, ImportField, ImportResult};
 pub use model::{
     AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode, HistoryVersion,
 };

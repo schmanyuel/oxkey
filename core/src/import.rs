@@ -33,6 +33,8 @@ pub enum ImportField {
     Tags,
     /// A custom field named after the column.
     Custom,
+    /// A protected custom field named after the column (hidden until revealed).
+    ProtectedCustom,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -48,6 +50,17 @@ pub struct CsvTable {
 pub struct ImportResult {
     pub group_id: String,
     pub entries: u32,
+}
+
+/// Reads an export for review: a Bitwarden JSON export (unencrypted) or CSV with a header row.
+#[uniffi::export]
+pub fn read_import(text: String) -> Result<CsvTable, VaultError> {
+    let body = text.trim_start_matches('\u{feff}').trim_start();
+    if body.starts_with('{') {
+        crate::bitwarden::read(body)
+    } else {
+        read_csv(text)
+    }
 }
 
 /// Reads CSV text with a header row and guesses the meaning of each column.
@@ -224,8 +237,13 @@ pub(crate) fn import_rows(
 
         let mut custom = Vec::new();
         for (i, header) in table.headers.iter().enumerate() {
-            if table.mapping[i] == ImportField::Custom && !row[i].trim().is_empty() {
-                push_custom(&mut custom, header, &row[i]);
+            let protected = match table.mapping[i] {
+                ImportField::Custom => false,
+                ImportField::ProtectedCustom => true,
+                _ => continue,
+            };
+            if !row[i].trim().is_empty() {
+                push_custom(&mut custom, header, &row[i], protected);
             }
         }
         let otp = value(ImportField::Otp);
@@ -243,6 +261,7 @@ pub(crate) fn import_rows(
                     &mut custom,
                     &table.headers[column(ImportField::Otp).expect("value came from it")],
                     otp,
+                    true,
                 ),
             }
         }
@@ -322,7 +341,12 @@ fn group_for(
 }
 
 /// Adds a custom field named after the column, made unique and kept off the standard names.
-fn push_custom(custom: &mut Vec<CustomField>, header: &str, value: &str) {
+pub(crate) fn push_custom(
+    custom: &mut Vec<CustomField>,
+    header: &str,
+    value: &str,
+    protected: bool,
+) {
     let base = match header.trim() {
         "" => "Field",
         h => h,
@@ -337,7 +361,7 @@ fn push_custom(custom: &mut Vec<CustomField>, header: &str, value: &str) {
     custom.push(CustomField {
         key,
         value: value.to_string(),
-        protected: false,
+        protected,
     });
 }
 
@@ -440,10 +464,11 @@ mod tests {
     #[test]
     fn custom_field_names_stay_unique_and_off_standard_names() {
         let mut c = Vec::new();
-        push_custom(&mut c, "Password", "a");
-        push_custom(&mut c, "Password", "b");
-        push_custom(&mut c, " ", "c");
+        push_custom(&mut c, "Password", "a", false);
+        push_custom(&mut c, "Password", "b", true);
+        push_custom(&mut c, " ", "c", false);
         let keys: Vec<_> = c.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(keys, ["Password 2", "Password 3", "Field"]);
+        assert!(c[1].protected && !c[0].protected);
     }
 }

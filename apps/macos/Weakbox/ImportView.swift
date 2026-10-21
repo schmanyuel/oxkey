@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WeakboxKit
 
-/// File > Import from CSV…: pick the file, review the columns, import.
+/// File > Import…: pick a CSV or Bitwarden JSON export, review the columns, import.
 struct ImportFlow: ViewModifier {
     @Bindable var session: VaultSession
 
@@ -12,11 +12,11 @@ struct ImportFlow: ViewModifier {
         content
             .fileImporter(
                 isPresented: $session.importRequested,
-                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .plainText]
+                allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .json, .plainText]
             ) { result in
                 do {
                     let url = try result.get()
-                    pending = PendingImport(table: try VaultSession.readCSV(at: url), fileName: url.lastPathComponent)
+                    pending = PendingImport(table: try VaultSession.readImport(at: url), fileName: url.lastPathComponent)
                 } catch {
                     session.report(error)
                 }
@@ -31,7 +31,7 @@ private struct PendingImport: Identifiable {
     let fileName: String
 }
 
-/// Shows each CSV column with an example value and what it becomes. Nothing is written before
+/// Shows each column of the export with an example value and what it becomes. Nothing is written before
 /// Import.
 private struct ImportView: View {
     let fileName: String
@@ -44,7 +44,7 @@ private struct ImportView: View {
     private static let fields: [(ImportField, String)] = [
         (.ignore, "Ignore"), (.title, "Title"), (.username, "Username"), (.password, "Password"),
         (.url, "URL"), (.notes, "Notes"), (.otp, "One-Time Code"), (.group, "Group"),
-        (.tags, "Tags"), (.custom, "Custom Field"),
+        (.tags, "Tags"), (.custom, "Custom Field"), (.protectedCustom, "Protected Field"),
     ]
 
     init(table: CsvTable, fileName: String) {
@@ -110,9 +110,9 @@ private struct ImportView: View {
         .frame(width: 620)
     }
 
-    /// The first value of the column; hidden for passwords and one-time codes.
+    /// The first value of the column; hidden for passwords, one-time codes and protected fields.
     private func example(column: Int) -> String {
         guard let value = table.rows.lazy.map({ $0[column] }).first(where: { !$0.isEmpty }) else { return "—" }
-        return [.password, .otp].contains(table.mapping[column]) ? "••••••••" : value.replacingOccurrences(of: "\n", with: " ")
+        return [.password, .otp, .protectedCustom].contains(table.mapping[column]) ? "••••••••" : value.replacingOccurrences(of: "\n", with: " ")
     }
 }

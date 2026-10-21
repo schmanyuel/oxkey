@@ -1,6 +1,6 @@
 use std::{fs, sync::Arc};
 
-use weakbox_core::{read_csv, totp, GroupNode, ImportField, Vault, VaultError};
+use weakbox_core::{read_csv, read_import, totp, GroupNode, ImportField, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 
@@ -139,4 +139,91 @@ fn import_errors_change_nothing() {
         Err(VaultError::InvalidOperation { .. })
     ));
     assert!(!v.is_dirty());
+}
+
+/// Synthetic export in the shape of Bitwarden's unencrypted `.json`.
+const BITWARDEN_JSON: &str = r#"{
+  "encrypted": false,
+  "folders": [{"id": "f1", "name": "Work/Mail"}],
+  "items": [
+    {"id": "1", "folderId": "f1", "type": 1, "name": "Mail", "notes": "n", "favorite": false,
+     "fields": [{"name": "PIN", "value": "1234", "type": 1}, {"name": "Plan", "value": "pro", "type": 0}],
+     "login": {"uris": [{"match": null, "uri": "https://mail.example"}, {"match": null, "uri": "https://webmail.example"}],
+               "username": "alice", "password": "mail-secret", "totp": "JBSWY3DPEHPK3PXP"}},
+    {"id": "2", "folderId": null, "type": 3, "name": "Visa", "notes": null,
+     "card": {"cardholderName": "Alice Example", "brand": "Visa", "number": "4111111111111111",
+              "expMonth": "12", "expYear": "2030", "code": "123"}},
+    {"id": "3", "folderId": null, "type": 4, "name": "Me",
+     "identity": {"firstName": "Alice", "lastName": "Example", "email": "alice@example.org", "ssn": "000-00-0000"}},
+    {"id": "4", "folderId": null, "type": 2, "name": "Note", "notes": "just text", "secureNote": {"type": 0}}
+  ]
+}"#;
+
+#[test]
+fn imports_bitwarden_json_with_cards_identities_and_hidden_fields() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let table = read_import(format!("\u{feff}{BITWARDEN_JSON}")).unwrap();
+    let mapping = |h: &str| table.mapping[table.headers.iter().position(|x| x == h).unwrap()];
+    assert_eq!(mapping("Folder"), ImportField::Group);
+    assert_eq!(mapping("Card Number"), ImportField::ProtectedCustom);
+    assert_eq!(mapping("Card Brand"), ImportField::Custom);
+    assert_eq!(mapping("PIN"), ImportField::ProtectedCustom);
+    assert_eq!(mapping("Ssn"), ImportField::ProtectedCustom);
+
+    let r = v
+        .import_csv(v.root().id, "Bitwarden".into(), table)
+        .unwrap();
+    assert_eq!(r.entries, 4);
+    v.save().unwrap();
+
+    let v = open(&path);
+    let top = find_group(&v.root(), "Bitwarden").unwrap();
+    let mail_id = find_group(&top, "Mail").unwrap().entries[0].id.clone();
+    let mail = v.entry(mail_id).unwrap();
+    assert_eq!(
+        (mail.url.as_str(), mail.password.as_str()),
+        ("https://mail.example", "mail-secret")
+    );
+    let field = |e: &weakbox_core::EntryDetail, k: &str| {
+        e.custom_fields
+            .iter()
+            .find(|f| f.key == k)
+            .cloned()
+            .unwrap()
+    };
+    assert!(field(&mail, "PIN").protected);
+    assert!(!field(&mail, "Plan").protected);
+    assert_eq!(field(&mail, "Other URLs").value, "https://webmail.example");
+    assert!(totp(mail.custom_fields.clone(), 59).unwrap().is_some());
+
+    let title = |t: &str| {
+        top.entries
+            .iter()
+            .find(|e| e.title == t)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let visa = v.entry(title("Visa")).unwrap();
+    assert_eq!(field(&visa, "Card Number").value, "4111111111111111");
+    assert!(field(&visa, "Card Code").protected);
+    let me = v.entry(title("Me")).unwrap();
+    assert_eq!(field(&me, "First Name").value, "Alice");
+    assert!(field(&me, "Ssn").protected);
+    assert_eq!(v.entry(title("Note")).unwrap().notes, "just text");
+}
+
+#[test]
+fn read_import_tells_csv_from_json_and_refuses_encrypted_exports() {
+    assert_eq!(
+        read_import("name,password\nA,B\n".into()).unwrap().mapping,
+        [ImportField::Title, ImportField::Password]
+    );
+    assert!(matches!(
+        read_import(
+            r#"{"encrypted": true, "encKeyValidation_DO_NOT_EDIT": "x", "items": "x"}"#.into()
+        ),
+        Err(VaultError::InvalidOperation { .. })
+    ));
 }

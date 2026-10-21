@@ -375,7 +375,7 @@ final class VaultSessionTests: XCTestCase {
             .write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
 
-        let table = try VaultSession.readCSV(at: file)
+        let table = try VaultSession.readImport(at: file)
         XCTAssertEqual(table.mapping, [.title, .url, .username, .password])
         let result = try session.importCSV(table, groupName: "Chrome")
         XCTAssertEqual(result.entries, 1)
