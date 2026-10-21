@@ -29,10 +29,14 @@ struct Config {
     algorithm: Algorithm,
     digits: u32,
     period: u64,
+    /// Steam Guard: five characters from `STEAM_CHARS` instead of digits.
+    steam: bool,
 }
 
+const STEAM_CHARS: &[u8] = b"23456789BCDFGHJKMNPQRTVWXY";
+
 /// The current code for `fields`, or `None` if the entry has no TOTP. Fails on TOTP settings
-/// that are present but unusable (bad secret, Steam codes, ...).
+/// that are present but unusable (bad secret, unknown algorithm, ...).
 #[uniffi::export]
 pub fn totp(fields: Vec<CustomField>, unix_time: u64) -> Result<Option<TotpCode>, VaultError> {
     let Some(c) = config(&fields)? else {
@@ -47,9 +51,21 @@ pub fn totp(fields: Vec<CustomField>, unix_time: u64) -> Result<Option<TotpCode>
     // dynamic truncation, RFC 4226 section 5.3
     let offset = (mac[mac.len() - 1] & 0x0f) as usize;
     let bin = u32::from_be_bytes(mac[offset..offset + 4].try_into().unwrap()) & 0x7fff_ffff;
-    let code = u64::from(bin) % 10u64.pow(c.digits);
+    let code = if c.steam {
+        let mut rest = bin as usize;
+        (0..5)
+            .map(|_| {
+                let ch = STEAM_CHARS[rest % STEAM_CHARS.len()] as char;
+                rest /= STEAM_CHARS.len();
+                ch
+            })
+            .collect()
+    } else {
+        let code = u64::from(bin) % 10u64.pow(c.digits);
+        format!("{code:0width$}", width = c.digits as usize)
+    };
     Ok(Some(TotpCode {
-        code: format!("{code:0width$}", width = c.digits as usize),
+        code,
         period: c.period as u32,
         remaining: (c.period - unix_time % c.period) as u32,
     }))
@@ -162,19 +178,19 @@ fn config(fields: &[CustomField]) -> Result<Option<Config>, VaultError> {
             },
             digits: number(get("TimeOtp-Length"), 6)?,
             period: number(get("TimeOtp-Period"), 30)?.into(),
+            steam: false,
         }
     } else if let Some(seed) = get("TOTP Seed") {
         // "TOTP Settings" is "period;digits", where digits "S" means Steam
         let settings = get("TOTP Settings").unwrap_or("30;6");
         let (period, digits) = settings.split_once(';').unwrap_or((settings, "6"));
-        if digits == "S" {
-            return Err(bad("Steam codes are not supported yet"));
-        }
+        let steam = digits == "S";
         Config {
             secret: base32(seed)?,
             algorithm: Algorithm::Sha1,
-            digits: number(Some(digits), 6)?,
+            digits: if steam { 5 } else { number(Some(digits), 6)? },
             period: number(Some(period), 30)?.into(),
+            steam,
         }
     } else {
         return Ok(None);
@@ -200,6 +216,7 @@ fn from_uri(uri: &str) -> Result<Config, VaultError> {
         algorithm: Algorithm::Sha1,
         digits: 6,
         period: 30,
+        steam: false,
     };
     for pair in query.split('&') {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -216,9 +233,7 @@ fn from_uri(uri: &str) -> Result<Config, VaultError> {
             }
             "digits" => c.digits = number(Some(&v), 6)?,
             "period" => c.period = number(Some(&v), 30)?.into(),
-            "encoder" if v.eq_ignore_ascii_case("steam") => {
-                return Err(bad("Steam codes are not supported yet"))
-            }
+            "encoder" => c.steam = v.eq_ignore_ascii_case("steam"),
             _ => {}
         }
     }
@@ -389,11 +404,21 @@ mod tests {
             field("TOTP Settings", "30;8"),
         ];
         assert_eq!(code(f, 59), "94287082");
-        let f = vec![
-            field("TOTP Seed", SHA1_SECRET),
-            field("TOTP Settings", "30;S"),
-        ];
-        assert!(totp(f, 59).is_err());
+    }
+
+    /// Vectors from KeePassXC's tests (tests/TestTotp.cpp), taken there from the Steam app.
+    #[test]
+    fn steam_codes() {
+        const SECRET: &str = "63BEDWCQZKTQWPESARIERL5DTTQFCJTK";
+        let uri = vec![field(
+            "otp",
+            &format!("otpauth://totp/Steam:x?secret={SECRET}&period=30&digits=5&issuer=Steam&encoder=steam"),
+        )];
+        let legacy = vec![field("TOTP Seed", SECRET), field("TOTP Settings", "30;S")];
+        for f in [uri, legacy] {
+            assert_eq!(code(f.clone(), 1511200518), "FR8RV");
+            assert_eq!(code(f, 1511200714), "9P3VP");
+        }
     }
 
     #[test]
@@ -448,7 +473,6 @@ mod tests {
             "otpauth://totp/x?secret=not+base32!",
             "otpauth://totp/x?digits=6",
             "otpauth://totp/x?secret=GEZA&period=0",
-            "otpauth://totp/x?secret=GEZA&encoder=steam",
             "otpauth://totp/x?secret=GEZA&digits=%E2%82",
         ] {
             assert!(totp(vec![field("otp", bad)], 59).is_err(), "{bad}");
