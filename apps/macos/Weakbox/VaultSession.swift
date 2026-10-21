@@ -83,12 +83,17 @@ final class VaultSession {
     @ObservationIgnored private var vault: Vault?
     /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.
     private var attempt = 0
+    @ObservationIgnored private var offeredLaunchTouchID = false
 
     init(clipboard: Clipboard = Clipboard(), touchID: TouchIDStore = TouchIDStore(), defaults: UserDefaults = .standard) {
         self.clipboard = clipboard
         self.touchID = touchID
         self.defaults = defaults
         Preferences.register(in: defaults)
+        // a database that was moved, deleted or sits on an unmounted volume is not chosen
+        if let path = defaults.string(forKey: Preferences.lastDatabase), FileManager.default.fileExists(atPath: path) {
+            fileURL = URL(fileURLWithPath: path)
+        }
     }
 
     // MARK: Unlock / lock
@@ -125,6 +130,15 @@ final class VaultSession {
     /// Touch ID is set up for this database (checked without showing Touch ID).
     func hasTouchID(for fileURL: URL) -> Bool {
         TouchIDStore.isAvailable && touchID.hasCredential(for: fileURL)
+    }
+
+    /// Once per app run, when the unlock screen first shows: asks for Touch ID right away if it is
+    /// set up for the last database. Later unlock screens (after locking) wait for the button.
+    func offerTouchIDAtLaunch() async {
+        guard !offeredLaunchTouchID else { return }
+        offeredLaunchTouchID = true
+        guard state == .locked, let fileURL, hasTouchID(for: fileURL) else { return }
+        await unlockWithTouchID(fileURL: fileURL)
     }
 
     /// Asks for Touch ID and unlocks with the stored credentials. Cancelling does nothing. Stored
@@ -177,6 +191,7 @@ final class VaultSession {
             selectedGroupId = root?.id
             selectedEntryId = nil
             state = .unlocked
+            defaults.set(fileURL.path, forKey: Preferences.lastDatabase)
             switch remember {
             case .none: break
             case .some(.none): touchID.remove(for: fileURL)

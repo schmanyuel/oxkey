@@ -12,7 +12,7 @@ All items below are committed follow-ups, roughly in order.
 - [x] TOTP display and copy (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy `TOTP Seed`)
 - [ ] TOTP setup in the editor (paste otpauth URI, scan QR code), Steam codes, custom field editing
 - [x] Touch ID unlock (master password in the data protection keychain, `.biometryCurrentSet`)
-- [ ] Remember the last opened database and offer Touch ID right at launch
+- [x] Remember the last opened database and offer Touch ID right at launch
 - [ ] Recycle bin (KeePass-compatible) instead of hard delete
 - [ ] Attachments: view, add, export
 - [ ] Entry history: view and restore
@@ -84,7 +84,8 @@ Security notes:
 - [ ] **App Sandbox:** MVP runs without sandbox, because atomic save writes a temp file next to the
   database and the sandbox only grants access to the selected file. Needed for Mac App Store. Options:
   security-scoped bookmark on the parent folder, or `NSFileCoordinator` + `replaceItemAt` with a temp
-  file in the app container. Decide before first public release.
+  file in the app container. Decide before first public release. The remembered last database is
+  a plain path today; with the sandbox it needs a security-scoped bookmark.
 - [ ] Hard delete in MVP — replace with recycle bin (see Mac app list).
 - [ ] History limits: the `keepass` crate ignores `HistoryMaxItems` / `HistoryMaxSize` from the
   database metadata, so history grows without bound. Enforce both in the core on save.

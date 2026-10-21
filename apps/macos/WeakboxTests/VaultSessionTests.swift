@@ -13,7 +13,7 @@ final class VaultSessionTests: XCTestCase {
     }
 
     func testUnlockWithFixtureLoadsTree() async {
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
         XCTAssertEqual(session.state, .unlocked)
         XCTAssertNil(session.errorMessage)
@@ -25,7 +25,7 @@ final class VaultSessionTests: XCTestCase {
     }
 
     func testWrongPasswordSetsMessage() async {
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         await session.unlock(fileURL: fixture, password: "wrong", keyfileURL: nil)
         XCTAssertEqual(session.state, .locked)
         XCTAssertEqual(session.errorMessage, "Wrong password or key file")
@@ -34,13 +34,13 @@ final class VaultSessionTests: XCTestCase {
 
     func testInvalidFileSetsMessage() async {
         let garbage = fixture.deletingLastPathComponent().appendingPathComponent("garbage.kdbx")
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         await session.unlock(fileURL: garbage, password: "weakbox-test", keyfileURL: nil)
         XCTAssertEqual(session.errorMessage, "Not a valid KeePass database")
     }
 
     func testLockDropsVault() async {
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
         XCTAssertEqual(session.state, .unlocked)
         let id = session.root?.children.first?.entries.first?.id
@@ -55,7 +55,7 @@ final class VaultSessionTests: XCTestCase {
     }
 
     func testLockDuringUnlockDiscardsResult() async {
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         let unlocking = Task { await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil) }
         while session.state != .unlocking { await Task.yield() }
         session.lock()
@@ -71,7 +71,7 @@ final class VaultSessionTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("Family.kdbx")
 
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         await session.create(fileURL: url, password: "", keyfileURL: nil)
         XCTAssertEqual(session.state, .locked)
         XCTAssertNotNil(session.errorMessage)
@@ -154,7 +154,7 @@ final class VaultSessionTests: XCTestCase {
         let url = try tempCopy()
         let store = testTouchIDStore()
         addTeardownBlock { store.remove(for: url) }
-        let session = VaultSession(touchID: store)
+        let session = VaultSession(touchID: store, defaults: testDefaults())
 
         await session.unlock(fileURL: url, password: "wrong", keyfileURL: nil, rememberTouchID: true)
         XCTAssertFalse(session.hasTouchID(for: url)) // only a successful unlock stores
@@ -188,6 +188,27 @@ final class VaultSessionTests: XCTestCase {
         await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
         XCTAssertEqual(session.state, .unlocked)
         return session
+    }
+
+    func testRemembersLastDatabaseForNextLaunch() async throws {
+        let url = try tempCopy()
+        let defaults = testDefaults()
+        XCTAssertNil(VaultSession(defaults: defaults).fileURL)
+
+        let session = VaultSession(defaults: defaults)
+        await session.unlock(fileURL: fixture, password: "wrong", keyfileURL: nil)
+        XCTAssertNil(VaultSession(defaults: defaults).fileURL) // only a successful open is remembered
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(VaultSession(defaults: defaults).fileURL?.path, url.path)
+
+        // no Touch ID set up: the launch offer does nothing
+        let next = VaultSession(touchID: testTouchIDStore(), defaults: defaults)
+        await next.offerTouchIDAtLaunch()
+        XCTAssertEqual(next.state, .locked)
+        XCTAssertNil(next.errorMessage)
+
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(VaultSession(defaults: defaults).fileURL)
     }
 
     private func draft(_ entry: EntryDetail, title: String) -> EntryDraft {
@@ -419,7 +440,7 @@ final class VaultSessionTests: XCTestCase {
 
     func testLockClearsClipboardWhenUnchanged() async throws {
         let pb = NSPasteboard(name: .init(UUID().uuidString))
-        let session = VaultSession(clipboard: Clipboard(pasteboard: pb))
+        let session = VaultSession(clipboard: Clipboard(pasteboard: pb), defaults: testDefaults())
         await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
         session.clipboard.copy("secret", clearAfter: .seconds(3600))
         XCTAssertEqual(pb.string(forType: .string), "secret")
@@ -429,7 +450,7 @@ final class VaultSessionTests: XCTestCase {
 
     func testLockKeepsClipboardChangedByUser() async {
         let pb = NSPasteboard(name: .init(UUID().uuidString))
-        let session = VaultSession(clipboard: Clipboard(pasteboard: pb))
+        let session = VaultSession(clipboard: Clipboard(pasteboard: pb), defaults: testDefaults())
         await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
         session.clipboard.copy("secret", clearAfter: .seconds(3600))
         pb.clearContents()
@@ -439,7 +460,7 @@ final class VaultSessionTests: XCTestCase {
     }
 
     func testFriendlyMessageForMissingFile() async {
-        let session = VaultSession()
+        let session = VaultSession(defaults: testDefaults())
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).kdbx")
         await session.unlock(fileURL: missing, password: "x", keyfileURL: nil)
         XCTAssertTrue(session.errorMessage?.hasPrefix("Could not read or write the file: ") == true, session.errorMessage ?? "nil")

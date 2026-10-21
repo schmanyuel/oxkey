@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// UserDefaults keys of the settings window, read by `VaultSession` and `AutoLockMonitor`.
+/// UserDefaults keys of the settings window (read by `VaultSession` and `AutoLockMonitor`) and app state.
 enum Preferences {
     /// Bool: save after every edit.
     static let autoSave = "autoSave"
@@ -8,6 +8,8 @@ enum Preferences {
     static let autoLockMinutes = "autoLockMinutes"
     /// Bool: lock when the Mac sleeps, the screen locks or the screen saver starts.
     static let lockOnSleep = "lockOnSleep"
+    /// String: path of the database opened or created last, chosen again at launch.
+    static let lastDatabase = "lastDatabase"
 
     static func register(in defaults: UserDefaults) {
         defaults.register(defaults: [autoSave: true, autoLockMinutes: 5, lockOnSleep: true])

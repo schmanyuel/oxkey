@@ -147,6 +147,7 @@ struct UnlockView: View {
                 chooseNewFile()
             }
         }
+        .task { await session.offerTouchIDAtLaunch() }
         .onChange(of: session.fileURL, initial: true) { refreshTouchID() }
         .onChange(of: newFileURL) { refreshTouchID() }
         .onChange(of: session.state) {
