@@ -15,6 +15,9 @@ All items below are committed follow-ups, roughly in order.
 - [ ] Attachments: view, add, export
 - [ ] Entry history: view and restore
 - [x] Create new database (KDBX 4, Argon2id, sane defaults)
+- [ ] Import from other password managers into a new or open database: browser CSV (Chrome,
+  Firefox, Safari), Bitwarden JSON, 1Password 1PUX, KeePass XML. Parsing lives in the core, so
+  Android reuses it; preview and map columns before writing anything
 - [ ] Auto-lock on idle / sleep / screen lock
 - [ ] Tags, custom icons, favicons
 - [ ] Merge on external change (instead of refusing save)
