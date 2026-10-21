@@ -29,6 +29,41 @@ private enum GroupDialog: Identifiable {
     }
 }
 
+/// Sidebar row: the group's icon, or the trash symbol for the recycle bin.
+private struct GroupLabel: View {
+    let group: GroupNode
+    let isRecycleBin: Bool
+
+    var body: some View {
+        Label {
+            Text(group.name)
+        } icon: {
+            if isRecycleBin {
+                Image(systemName: "trash")
+            } else {
+                EntryIconView(icon: group.icon)
+            }
+        }
+    }
+}
+
+private struct EntryRow: View {
+    let entry: EntrySummary
+
+    var body: some View {
+        HStack(spacing: 8) {
+            EntryIconView(icon: entry.icon, size: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title).font(.headline)
+                if !entry.username.isEmpty {
+                    Text(entry.username).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 3)
+    }
+}
+
 struct BrowserView: View {
     @Environment(VaultSession.self) private var session
     // groupDialog is never cleared, so the alert actions do not depend on the order SwiftUI resets the flag.
@@ -47,7 +82,7 @@ struct BrowserView: View {
             if let root = session.root {
                 List(selection: $session.selectedGroupId) {
                     OutlineGroup([root], id: \.id, children: \.outlineChildren) { group in
-                        Label(group.name, systemImage: group.id == session.recycleBinId ? "trash" : "folder")
+                        GroupLabel(group: group, isRecycleBin: group.id == session.recycleBinId)
                             .tag(group.id)
                             .contextMenu { groupMenu(group, isRoot: group.id == root.id) }
                     }
@@ -57,13 +92,7 @@ struct BrowserView: View {
         } content: {
             let entries = session.visibleEntries
             List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title).font(.headline)
-                    if !entry.username.isEmpty {
-                        Text(entry.username).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 3)
+                EntryRow(entry: entry)
                 .contextMenu {
                     Button("Edit…") { session.selectedEntryId = entry.id; session.beginEditSelected() }
                     if showsBinContents {

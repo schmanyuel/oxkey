@@ -13,7 +13,10 @@ struct EntryDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(entry.title).font(.largeTitle.weight(.semibold))
+                    HStack(spacing: 12) {
+                        EntryIconView(icon: entry.icon, size: 36)
+                        Text(entry.title).font(.largeTitle.weight(.semibold))
+                    }
                     TagChips(tags: entry.tags)
                 }
 

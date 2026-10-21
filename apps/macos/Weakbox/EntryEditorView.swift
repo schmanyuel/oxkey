@@ -17,6 +17,8 @@ struct EntryEditorView: View {
     @State private var revealed = false
     @State private var showGenerator = false
     @State private var showTotpSetup = false
+    @State private var iconChoice: IconChoice?
+    @State private var showIconPicker = false
     @State private var error: String?
 
     /// The Tags field as prefilled; only a change is sent, so tags other apps wrote stay untouched.
@@ -37,7 +39,10 @@ struct EntryEditorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(request.entry == nil ? "New Entry" : "Edit Entry").font(.title2.weight(.semibold))
+            HStack(spacing: 12) {
+                iconButton
+                Text(request.entry == nil ? "New Entry" : "Edit Entry").font(.title2.weight(.semibold))
+            }
 
             Form {
                 TextField("Title", text: $title)
@@ -117,6 +122,35 @@ struct EntryEditorView: View {
         .frame(width: 440)
     }
 
+    private var iconButton: some View {
+        Button { showIconPicker = true } label: {
+            Group {
+                if case .image(let png) = iconChoice, let image = NSImage(data: png) {
+                    Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width: 28, height: 28)
+                } else {
+                    EntryIconView(icon: shownIcon, size: 28)
+                }
+            }
+            .padding(4)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .help("Change Icon")
+        .accessibilityLabel("Change Icon")
+        .popover(isPresented: $showIconPicker, arrowEdge: .bottom) {
+            IconPickerView(current: shownIcon) { choice in
+                iconChoice = choice
+                showIconPicker = false
+            }
+        }
+    }
+
+    /// The built-in or stored icon to show while no new image is chosen.
+    private var shownIcon: EntryIcon {
+        if case .builtin(let index) = iconChoice { return .builtin(index: index) }
+        return request.entry?.icon ?? .builtin(index: 0)
+    }
+
     /// Custom fields as saved: rows left completely empty are dropped, names lose surrounding spaces.
     private var customFieldList: [CustomField] {
         customFields
@@ -148,10 +182,28 @@ struct EntryEditorView: View {
                                url: url, notes: notes, customFields: customFieldList,
                                tags: tags == initialTags ? nil : [tags])
         do {
-            _ = try session.saveEntry(groupId: request.groupId, draft: draft)
+            let id = try session.saveEntry(groupId: request.groupId, draft: draft)
             dismiss()
+            // The entry is saved by now; a failed icon change is reported, not retried here (a
+            // second Done on a new entry would create a duplicate).
+            applyIcon(to: id)
         } catch {
             self.error = VaultSession.message(for: error)
+        }
+    }
+}
+
+extension EntryEditorView {
+    /// Only an icon the user picked in this editor is sent, so history gets no pointless version.
+    private func applyIcon(to id: String) {
+        do {
+            switch iconChoice {
+            case nil: break
+            case .builtin(let index): try session.setEntryIcon(entryId: id, icon: .builtin(index: index))
+            case .image(let png): try session.setEntryIconImage(entryId: id, png: png)
+            }
+        } catch {
+            session.report(error)
         }
     }
 }

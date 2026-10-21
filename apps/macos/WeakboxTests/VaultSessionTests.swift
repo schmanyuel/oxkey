@@ -773,4 +773,49 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertTrue(session.changedOnDisk)
         XCTAssertNotNil(session.actionError)
     }
+
+    // MARK: Icons
+
+    private func samplePNG() throws -> Data {
+        let image = NSImage(size: NSSize(width: 200, height: 100), flipped: false) { rect in
+            NSColor.red.setFill()
+            rect.fill()
+            return true
+        }
+        return try XCTUnwrap(IconImage.png64(from: image))
+    }
+
+    func testIconSymbolsCoverAll69BuiltInIcons() {
+        XCTAssertEqual(EntryIconView.symbols.count, 69)
+        for name in EntryIconView.symbols {
+            XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+        }
+    }
+
+    func testPng64IsSquareWithTransparentPadding() throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: try samplePNG()))
+        XCTAssertEqual(rep.pixelsWide, 64)
+        XCTAssertEqual(rep.pixelsHigh, 64)
+        // 2:1 image: opaque in the middle, transparent bands above and below
+        XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: 32, y: 32)).alphaComponent, 1, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: 32, y: 2)).alphaComponent, 0, accuracy: 0.01)
+    }
+
+    func testSetEntryIconShowsInEntry() async throws {
+        let session = await unlocked(try tempCopy())
+        let hit = try XCTUnwrap(session.root?.children.first?.entries.first)
+        try session.setEntryIcon(entryId: hit.id, icon: .builtin(index: 19))
+        XCTAssertEqual(session.entry(id: hit.id)?.icon, .builtin(index: 19))
+    }
+
+    func testSetEntryIconImageCachesAndLockClears() async throws {
+        let session = await unlocked(try tempCopy())
+        let hit = try XCTUnwrap(session.root?.children.first?.entries.first)
+        let id = try session.setEntryIconImage(entryId: hit.id, png: try samplePNG())
+        XCTAssertEqual(session.entry(id: hit.id)?.icon, .custom(id: id))
+        XCTAssertNotNil(session.iconImage(id: id))
+        XCTAssertFalse(session.iconCache.isEmpty)
+        session.lock()
+        XCTAssertTrue(session.iconCache.isEmpty)
+    }
 }

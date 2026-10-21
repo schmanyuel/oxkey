@@ -162,10 +162,13 @@ struct QuickSearchView: View {
             .padding(16)
             Divider()
             List(results, id: \.id, selection: $selection) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title).font(.headline)
-                    if !entry.username.isEmpty {
-                        Text(entry.username).font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    EntryIconView(icon: entry.icon, size: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title).font(.headline)
+                        if !entry.username.isEmpty {
+                            Text(entry.username).font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding(.vertical, 2)

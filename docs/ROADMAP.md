@@ -28,7 +28,7 @@ All items below are committed follow-ups, roughly in order.
 - [ ] Import 1Password 1PUX (same flow as CSV; needs a zip reader)
 - [x] Auto-lock on idle / sleep / screen lock
 - [x] Auto-save after every edit (core saves a snapshot, so edits continue during the KDF)
-- [ ] Tags, custom icons, favicons
+- [ ] Tags, custom icons, favicons (tags and icons done; favicons open)
 - [ ] Merge on external change (instead of refusing save)
 - [ ] macOS Password AutoFill extension (ASCredentialProviderViewController)
 - [ ] Passkeys

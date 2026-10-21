@@ -1,0 +1,132 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import WeakboxKit
+
+/// An entry or group icon: a KeePass built-in icon drawn as an SF Symbol, or the custom PNG
+/// stored in the database.
+struct EntryIconView: View {
+    let icon: EntryIcon
+    var size: CGFloat = 16
+
+    @Environment(VaultSession.self) private var session
+
+    var body: some View {
+        Group {
+            switch icon {
+            case .builtin(let index):
+                Image(systemName: Self.symbol(for: index))
+                    .font(.system(size: size * 0.85))
+            case .custom(let id):
+                if let image = session.iconImage(id: id) {
+                    Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+                } else {
+                    Image(systemName: Self.symbols[0]).font(.system(size: size * 0.85))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    static func symbol(for index: UInt32) -> String {
+        symbols.indices.contains(Int(index)) ? symbols[Int(index)] : symbols[0]
+    }
+
+    /// The 69 KeePass built-in icons in index order, as the closest SF Symbols on macOS 14.
+    static let symbols: [String] = [
+        "key", "globe", "exclamationmark.triangle", "server.rack", "bookmark",                  // 0-4
+        "person.2", "puzzlepiece", "square.and.pencil", "network", "person.crop.rectangle",     // 5-9
+        "doc.text", "camera", "antenna.radiowaves.left.and.right", "key.fill", "bolt",          // 10-14
+        "doc.viewfinder", "star.circle", "opticaldisc", "display", "envelope",                  // 15-19
+        "gearshape", "doc.on.clipboard", "doc.badge.plus", "tv", "bolt.fill",                   // 20-24
+        "tray", "internaldrive", "externaldrive", "questionmark.circle", "lock.rectangle",      // 25-29
+        "terminal", "printer", "square.grid.2x2", "play", "slider.horizontal.3",                // 30-34
+        "desktopcomputer", "archivebox", "creditcard", "internaldrive.fill", "clock",           // 35-39
+        "envelope.open", "flag", "memorychip", "trash", "note.text",                            // 40-44
+        "hourglass", "info.circle", "shippingbox", "folder", "folder.fill",                     // 45-49
+        "folder.badge.plus", "lock.open", "lock.square", "checkmark.circle", "pencil",          // 50-54
+        "photo", "book", "list.bullet", "person.crop.circle.badge.checkmark", "wrench",         // 55-59
+        "house", "star", "pawprint", "leaf", "apple.logo",                                      // 60-64
+        "text.book.closed", "dollarsign.circle", "checkmark.seal", "iphone",                    // 65-68
+    ]
+}
+
+/// What the user picked in the entry editor, applied on Save.
+enum IconChoice {
+    case builtin(UInt32)
+    case image(png: Data)
+}
+
+/// Grid of the built-in icons plus "Choose Image…".
+struct IconPickerView: View {
+    let current: EntryIcon
+    let choose: (IconChoice) -> Void
+
+    @State private var error: String?
+
+    private let columns = Array(repeating: GridItem(.fixed(34), spacing: 4), count: 8)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(0..<UInt32(EntryIconView.symbols.count), id: \.self) { index in
+                    cell(index)
+                }
+            }
+            HStack {
+                Button("Choose Image…", action: chooseImage)
+                if let error { Text(error).font(.callout).foregroundStyle(.red) }
+            }
+        }
+        .padding(14)
+    }
+
+    private func cell(_ index: UInt32) -> some View {
+        Button { choose(.builtin(index)) } label: {
+            EntryIconView(icon: .builtin(index: index), size: 22)
+                .frame(width: 32, height: 32)
+                .background(current == .builtin(index: index) ? Color.accentColor.opacity(0.25) : .clear,
+                            in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if let image = NSImage(contentsOf: url), let png = IconImage.png64(from: image) {
+            error = nil
+            choose(.image(png: png))
+        } else {
+            error = "Not a readable image."
+        }
+    }
+}
+
+enum IconImage {
+    /// A 64×64 PNG of the image: scaled to fit with its aspect ratio kept, centered on a
+    /// transparent background.
+    static func png64(from image: NSImage) -> Data? {
+        let side = 64
+        let size = image.size
+        guard size.width > 0, size.height > 0,
+              let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep)
+        else { return nil }
+        let scale = min(CGFloat(side) / size.width, CGFloat(side) / size.height)
+        let w = size.width * scale, h = size.height * scale
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        image.draw(in: NSRect(x: (CGFloat(side) - w) / 2, y: (CGFloat(side) - h) / 2, width: w, height: h),
+                   from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .png, properties: [:])
+    }
+}

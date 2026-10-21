@@ -83,6 +83,8 @@ final class VaultSession {
     /// Lock/open/quit/close requested while a save was running: done once it finished.
     @ObservationIgnored private var afterSave: PendingAction?
     @ObservationIgnored private var vault: Vault?
+    /// Decoded custom icons by id; read on every row draw, so not observed. Dropped on lock.
+    @ObservationIgnored private(set) var iconCache: [String: NSImage] = [:]
     /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.
     private var attempt = 0
     @ObservationIgnored private var offeredLaunchTouchID = false
@@ -218,6 +220,7 @@ final class VaultSession {
     func lock() {
         attempt += 1
         vault = nil
+        iconCache = [:]
         upgradeThen = nil
         afterSave = nil
         lastSaved = nil
@@ -371,6 +374,24 @@ final class VaultSession {
         let id = try mutate { try $0.saveEntry(groupId: groupId, draft: draft) }
         if draft.id == nil && groupId == selectedGroupId { selectedEntryId = id }
         return id
+    }
+
+    func setEntryIcon(entryId: String, icon: EntryIcon) throws {
+        try mutate { try $0.setEntryIcon(entryId: entryId, icon: icon) }
+    }
+
+    /// Gives the entry a custom icon from PNG data; returns the icon id.
+    @discardableResult
+    func setEntryIconImage(entryId: String, png: Data) throws -> String {
+        try mutate { try $0.setEntryIconImage(entryId: entryId, png: png) }
+    }
+
+    /// The image of a custom icon, nil when the id is unknown or the data is no image.
+    func iconImage(id: String) -> NSImage? {
+        if let cached = iconCache[id] { return cached }
+        guard let data = try? vault?.customIcon(id: id), let image = NSImage(data: data) else { return nil }
+        iconCache[id] = image
+        return image
     }
 
     /// Moves the entry to the recycle bin, or deletes it for good (see `deletesPermanently`).
