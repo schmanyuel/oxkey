@@ -1,17 +1,32 @@
 //! Plain data crossing the FFI boundary. IDs are KeePass UUIDs, lowercase hyphenated.
 
+/// An entry's or group's icon: one of KeePass' 69 built-in icons or an image stored in the
+/// database (fetch the bytes with `Vault::custom_icon`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum EntryIcon {
+    Builtin {
+        index: u32,
+    },
+    /// `id` is a lowercase hyphenated UUID.
+    Custom {
+        id: String,
+    },
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntrySummary {
     pub id: String,
     pub title: String,
     pub username: String,
     pub url: String,
+    pub icon: EntryIcon,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GroupNode {
     pub id: String,
     pub name: String,
+    pub icon: EntryIcon,
     pub children: Vec<GroupNode>,
     pub entries: Vec<EntrySummary>,
 }
@@ -41,6 +56,7 @@ pub struct EntryDetail {
     pub notes: String,
     pub custom_fields: Vec<CustomField>,
     pub tags: Vec<String>,
+    pub icon: EntryIcon,
     /// Sorted by name.
     pub attachments: Vec<AttachmentInfo>,
 }

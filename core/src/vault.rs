@@ -8,8 +8,8 @@ use std::{
 use keepass::{
     config::{DatabaseConfig, DatabaseVersion, KdfConfig},
     db::{
-        fields, AttachmentId, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef,
-        GroupId, GroupRef, History, Times, Value,
+        fields, AttachmentId, CustomIconId, DatabaseOpenError, DatabaseSaveError, Entry, EntryId,
+        EntryRef, GroupId, GroupRef, History, Icon, Times, Value,
     },
     error::{CryptographyError, DatabaseKeyError},
     Database, DatabaseKey,
@@ -21,7 +21,7 @@ use crate::{
     error::VaultError,
     import::{import_rows, CsvTable, ImportResult},
     model::{
-        AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode,
+        AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntryIcon, EntrySummary, GroupNode,
         HistoryVersion,
     },
     save::{file_sha256, write_atomically},
@@ -351,6 +351,87 @@ impl Vault {
         detach_attachment(&mut st.db, eid, &name);
         st.touch();
         Ok(())
+    }
+
+    /// The image bytes of a custom icon (`EntryIcon::Custom`).
+    pub fn custom_icon(&self, id: String) -> Result<Vec<u8>, VaultError> {
+        let st = self.lock();
+        find_custom_icon(&st.db, &id)
+            .and_then(|cid| st.db.custom_icon(cid).map(|i| i.data.clone()))
+            .ok_or(VaultError::NotFound { id })
+    }
+
+    /// Sets the entry's icon. The previous version of the entry goes into the history; setting
+    /// the icon it already has changes nothing.
+    pub fn set_entry_icon(&self, entry_id: String, icon: EntryIcon) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        let current = icon_of(
+            st.db
+                .entry(eid)
+                .ok_or(VaultError::NotFound { id: entry_id })?
+                .icon(),
+            DEFAULT_ENTRY_ICON,
+        );
+        if current == icon {
+            return Ok(());
+        }
+        let new = match &icon {
+            EntryIcon::Builtin { index } if *index >= BUILTIN_ICON_COUNT => {
+                return Err(VaultError::InvalidOperation {
+                    message: "That icon does not exist.".into(),
+                });
+            }
+            EntryIcon::Builtin { index } => Icon::BuiltIn(*index as usize),
+            EntryIcon::Custom { id } => Icon::Custom(
+                find_custom_icon(&st.db, id)
+                    .ok_or_else(|| VaultError::NotFound { id: id.clone() })?,
+            ),
+        };
+        snapshot_into_history(&mut st.db, eid);
+        let mut e = st.db.entry_mut(eid).expect("entry checked above");
+        match new {
+            Icon::BuiltIn(i) => e.set_icon_builtin(i),
+            Icon::Custom(cid) => e.set_icon_custom(cid).expect("icon checked above"),
+        }
+        st.touch();
+        Ok(())
+    }
+
+    /// Uses a PNG (at most 256 KB) as the entry's icon and returns its custom icon id. An
+    /// identical image already in the database is reused. The previous version of the entry goes
+    /// into the history.
+    pub fn set_entry_icon_image(
+        &self,
+        entry_id: String,
+        png: Vec<u8>,
+    ) -> Result<String, VaultError> {
+        if !png.starts_with(&PNG_SIGNATURE) || png.len() > MAX_ICON_BYTES {
+            return Err(VaultError::InvalidOperation {
+                message: "The icon must be a PNG image of at most 256 KB.".into(),
+            });
+        }
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        if st.db.entry(eid).is_none() {
+            return Err(VaultError::NotFound { id: entry_id });
+        }
+        let existing = st
+            .db
+            .iter_all_custom_icons()
+            .find(|i| i.data == png)
+            .map(|i| i.id());
+        snapshot_into_history(&mut st.db, eid);
+        let mut e = st.db.entry_mut(eid).expect("entry checked above");
+        let id = match existing {
+            Some(cid) => {
+                e.set_icon_custom(cid).expect("icon exists");
+                cid
+            }
+            None => e.set_icon_custom_new(png).id(),
+        };
+        st.touch();
+        Ok(id.uuid().to_string())
     }
 
     /// Imports the rows of a CSV file (from `read_csv`, mapping reviewed by the user) into a new
@@ -921,12 +1002,38 @@ fn field(e: &EntryRef<'_>, name: &str) -> String {
     e.get(name).unwrap_or_default().to_string()
 }
 
+/// KeePass' defaults when a file names no icon: key for entries, folder for groups.
+const DEFAULT_ENTRY_ICON: u32 = 0;
+const DEFAULT_GROUP_ICON: u32 = 48;
+/// KeePass ships 69 built-in icons, indices 0 to 68.
+const BUILTIN_ICON_COUNT: u32 = 69;
+const MAX_ICON_BYTES: usize = 256 * 1024;
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+fn icon_of(icon: Option<&Icon>, default: u32) -> EntryIcon {
+    match icon {
+        Some(Icon::BuiltIn(i)) => EntryIcon::Builtin { index: *i as u32 },
+        Some(Icon::Custom(id)) => EntryIcon::Custom {
+            id: id.uuid().to_string(),
+        },
+        None => EntryIcon::Builtin { index: default },
+    }
+}
+
+fn find_custom_icon(db: &Database, id: &str) -> Option<CustomIconId> {
+    let uuid = Uuid::parse_str(id).ok()?;
+    db.iter_all_custom_icons()
+        .map(|i| i.id())
+        .find(|i| i.uuid() == uuid)
+}
+
 fn entry_summary(e: &EntryRef<'_>) -> EntrySummary {
     EntrySummary {
         id: e.id().uuid().to_string(),
         title: field(e, fields::TITLE),
         username: field(e, fields::USERNAME),
         url: field(e, fields::URL),
+        icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
     }
 }
 
@@ -934,6 +1041,7 @@ fn group_node(g: GroupRef<'_>) -> GroupNode {
     GroupNode {
         id: g.id().uuid().to_string(),
         name: g.name.clone(),
+        icon: icon_of(g.icon(), DEFAULT_GROUP_ICON),
         children: g.groups().map(group_node).collect(),
         entries: g.entries().map(|e| entry_summary(&e)).collect(),
     }
@@ -996,6 +1104,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         notes: field(e, fields::NOTES),
         custom_fields,
         tags: e.tags.clone(),
+        icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
         attachments,
     }
 }
