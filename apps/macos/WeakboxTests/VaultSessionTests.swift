@@ -367,6 +367,23 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.history(entryId: "nope"), [])
     }
 
+    func testImportCSVSelectsTheNewGroup() async throws {
+        let session = await unlocked(try tempCopy())
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).csv")
+        // Windows Latin-1, as older spreadsheet exports write it: "Café" with é = 0xE9
+        try Data("name,url,username,password\nCaf\u{E9},https://cafe.example,u,p\n".unicodeScalars.map { UInt8($0.value) })
+            .write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+
+        let table = try VaultSession.readCSV(at: file)
+        XCTAssertEqual(table.mapping, [.title, .url, .username, .password])
+        let result = try session.importCSV(table, groupName: "Chrome")
+        XCTAssertEqual(result.entries, 1)
+        XCTAssertEqual(session.selectedGroupId, result.groupId)
+        XCTAssertEqual(session.visibleEntries.map(\.title), ["Café"])
+        XCTAssertTrue(session.isDirty)
+    }
+
     func testAttachmentFileNamesStayInTheirFolder() {
         XCTAssertEqual(VaultSession.fileName(for: "../../etc/passwd"), "passwd")
         XCTAssertEqual(VaultSession.fileName(for: ".."), "Attachment")

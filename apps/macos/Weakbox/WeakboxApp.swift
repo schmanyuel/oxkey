@@ -27,6 +27,7 @@ struct WeakboxApp: App {
             .background(WindowGuard(session: session))
             .background(MainWindowOpener(quickSearch: quickSearch))
             .modifier(SessionDialogs(session: session))
+            .modifier(ImportFlow(session: session))
             .onAppear { appDelegate.session = session }
         }
         .defaultSize(width: 960, height: 600)
@@ -46,6 +47,8 @@ struct WeakboxApp: App {
                 Button("Open…") { session.requestOpen() }
                     .keyboardShortcut("o")
                     .disabled(session.state == .unlocking || session.isSaving || session.editor != nil)
+                Button("Import from CSV…") { session.importRequested = true }
+                    .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")
                     .disabled(!session.isDirty || session.isSaving)

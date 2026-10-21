@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::{
     error::VaultError,
+    import::{import_rows, CsvTable, ImportResult},
     model::{
         AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode,
         HistoryVersion,
@@ -350,6 +351,21 @@ impl Vault {
         detach_attachment(&mut st.db, eid, &name);
         st.touch();
         Ok(())
+    }
+
+    /// Imports the rows of a CSV file (from `read_csv`, mapping reviewed by the user) into a new
+    /// group `group_name` inside `parent_id`. Rows without any mapped value are skipped.
+    pub fn import_csv(
+        &self,
+        parent_id: String,
+        group_name: String,
+        table: CsvTable,
+    ) -> Result<ImportResult, VaultError> {
+        let mut st = self.lock();
+        let parent = parse_group_id(&parent_id)?;
+        let result = import_rows(&mut st.db, parent, &group_name, &table)?;
+        st.touch();
+        Ok(result)
     }
 
     /// The entry's older versions, oldest first.
@@ -833,7 +849,7 @@ fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
     standard && custom
 }
 
-fn is_standard(key: &str) -> bool {
+pub(crate) fn is_standard(key: &str) -> bool {
     fields::KNOWN_FIELDS.contains(&key)
 }
 
@@ -860,7 +876,7 @@ fn check_custom_fields(list: &[CustomField]) -> Result<(), VaultError> {
 /// Writes the five standard fields and, if given, the custom fields. Another client may have
 /// protected e.g. Notes, so an existing standard field keeps its protection flag; the password
 /// is always protected. Custom fields take the flag from the draft.
-fn set_fields(e: &mut Entry, d: &EntryDraft) {
+pub(crate) fn set_fields(e: &mut Entry, d: &EntryDraft) {
     for (k, v) in draft_fields(d) {
         let protect = k == fields::PASSWORD || e.fields.get(k).is_some_and(|f| f.is_protected());
         if protect {

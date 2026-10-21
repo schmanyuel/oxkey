@@ -403,6 +403,29 @@ final class VaultSession {
         if selectedInside { selectedGroupId = root?.id }
     }
 
+    // MARK: Import
+
+    /// Set by the Import menu command; the import flow asks for a file.
+    var importRequested = false
+
+    /// Reads a CSV export: UTF-8, or Windows Latin-1 as older spreadsheet exports use.
+    static func readCSV(at url: URL) throws -> CsvTable {
+        let data = try Data(contentsOf: url)
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
+            throw VaultError.InvalidOperation(message: "The file is not text.")
+        }
+        return try readCsv(text: text)
+    }
+
+    /// Imports into a new group below the root and selects that group.
+    @discardableResult
+    func importCSV(_ table: CsvTable, groupName: String) throws -> ImportResult {
+        guard let rootId = root?.id else { throw VaultError.InvalidOperation(message: "The database is locked.") }
+        let result = try mutate { try $0.importCsv(parentId: rootId, groupName: groupName, table: table) }
+        selectedGroupId = result.groupId
+        return result
+    }
+
     // MARK: History
 
     /// The entry's older versions, oldest first; empty for a locked database or a missing entry.
