@@ -15,6 +15,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Browse groups and entries; copy username and password.
 - Search entries by title, username, URL, notes and tags (all words must match; passwords are not searched).
 - Password generator in the entry editor: character sets with length, or Diceware passphrases from the EFF wordlist, with a strength estimate.
+- One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries. Setting up TOTP in Weakbox is not possible yet.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
 - Create, edit and delete entries and groups. Edits keep entry history. Delete is permanent for now; there is no recycle bin yet.
 - Atomic save that preserves attachments, history, custom fields and custom icons.
@@ -23,7 +24,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Lock with Cmd+L to drop the decrypted database from memory.
 - Save/Discard prompt on lock, close and quit when there are unsaved changes.
 
-Not in the MVP: TOTP, Touch ID, AutoFill, sync. See the roadmap.
+Not in the MVP: Touch ID, AutoFill, sync. See the roadmap.
 
 ## Architecture
 
@@ -98,7 +99,7 @@ docs/                 MVP spec and roadmap
 
 [docs/ROADMAP.md](docs/ROADMAP.md) lists what comes next. The headline items:
 
-- TOTP and Touch ID unlock
+- Touch ID unlock
 - Recycle bin, attachments and entry history UI
 - Self-hosted sync server (stores only the encrypted `.kdbx`) and a browser extension built on a WASM build of the core
 - Android app using the same core through Kotlin bindings

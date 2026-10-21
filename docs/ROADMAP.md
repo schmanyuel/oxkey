@@ -9,7 +9,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Search (title, username, URL, notes, tags)
 - [ ] Quick Search window (global shortcut)
 - [x] Password generator (character sets + diceware)
-- [ ] TOTP display and copy
+- [x] TOTP display and copy (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy `TOTP Seed`)
+- [ ] TOTP setup in the editor (paste otpauth URI, scan QR code), Steam codes, custom field editing
 - [ ] Touch ID unlock (key material in Keychain, biometric-gated)
 - [ ] Recycle bin (KeePass-compatible) instead of hard delete
 - [ ] Attachments: view, add, export

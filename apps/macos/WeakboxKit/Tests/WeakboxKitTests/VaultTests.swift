@@ -23,4 +23,12 @@ final class VaultTests: XCTestCase {
             }
         }
     }
+
+    func testFreeFunctionsCrossTheBridge() throws {
+        // RFC 6238 SHA-1 vector at t = 59
+        let fields = [CustomField(key: "otp", value: "otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", protected: true)]
+        XCTAssertEqual(try totp(fields: fields, unixTime: 59)?.code, "287082")
+        XCTAssertNil(try totp(fields: [], unixTime: 59))
+        XCTAssertEqual(try generatePassphrase(words: 4, separator: " ").password.split(separator: " ").count, 4)
+    }
 }
