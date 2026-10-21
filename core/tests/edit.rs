@@ -107,13 +107,99 @@ fn save_entry_into_unknown_group_is_not_found() {
     assert!(!v.is_dirty());
 }
 
+fn bin(v: &Vault) -> GroupNode {
+    let id = v.recycle_bin_id().unwrap();
+    v.root().children.into_iter().find(|g| g.id == id).unwrap()
+}
+
 #[test]
-fn delete_entry_removes_it() {
+fn delete_entry_moves_it_to_the_bin_then_removes_it() {
     let v = open();
+    assert_eq!(v.recycle_bin_id(), None);
     let id = find_title(&v.root(), "Bank Login").unwrap();
+    let banking = v.entry(id.clone()).unwrap().group_id;
+    assert!(!v.deletes_permanently(id.clone()));
+
+    v.delete_entry(id.clone()).unwrap();
+    let b = bin(&v);
+    assert_eq!(b.name, "Recycle Bin");
+    assert_eq!(v.entry(id.clone()).unwrap().group_id, b.id);
+    assert!(v.search("bank login".into()).is_empty());
+    assert!(v.deletes_permanently(id.clone()));
+
+    // the bin is a real KeePass recycle bin in the saved file
+    let db = reparsed(&v);
+    let saved = db.recycle_bin().unwrap();
+    assert_eq!(saved.id().uuid().to_string(), b.id);
+    assert_eq!(saved.enable_searching, Some(false));
+
+    // restore puts it back where it was
+    assert_eq!(v.restore(id.clone()).unwrap(), banking);
+    assert_eq!(v.entry(id.clone()).unwrap().group_id, banking);
+
+    v.delete_entry(id.clone()).unwrap();
     v.delete_entry(id.clone()).unwrap();
     assert!(matches!(v.entry(id), Err(VaultError::NotFound { .. })));
     assert!(find_title(&v.root(), "Bank Login").is_none());
+}
+
+#[test]
+fn deleted_groups_go_to_the_bin_and_empty_bin_removes_all() {
+    let v = open();
+    let banking = find_group(&v.root(), "Banking").unwrap();
+    let mail = find_title(&v.root(), "Work Mail").unwrap();
+    v.delete_group(banking.id.clone()).unwrap();
+    v.delete_entry(mail.clone()).unwrap();
+    let b = bin(&v);
+    assert_eq!(b.children.len(), 1);
+    assert_eq!(b.children[0].children[0].name, "Cards"); // subgroups go along
+    assert_eq!(b.entries.len(), 1);
+    // groups in the bin, and the bin itself, are deleted for good
+    assert!(v.deletes_permanently(banking.id.clone()));
+    assert!(v.deletes_permanently(b.id.clone()));
+    assert!(!v.deletes_permanently(v.root().children[0].id.clone()));
+
+    // a restored group comes back under the root, its old parent
+    assert_eq!(v.restore(banking.id.clone()).unwrap(), v.root().id);
+    assert!(find_group(&v.root(), "Banking").is_some());
+    assert!(v.restore(b.id.clone()).is_err());
+    v.delete_group(banking.id.clone()).unwrap();
+
+    v.empty_recycle_bin().unwrap();
+    let b = bin(&v);
+    assert!(b.children.is_empty() && b.entries.is_empty());
+    assert!(find_title(&v.root(), "Visa").is_none());
+    assert!(matches!(v.entry(mail), Err(VaultError::NotFound { .. })));
+}
+
+#[test]
+fn delete_is_permanent_when_the_bin_is_off_or_inside() {
+    // bin turned off in another client
+    let mut db = reparsed(&open());
+    db.meta.recyclebin_enabled = Some(false);
+    let key = || keepass::DatabaseKey::new().with_password("weakbox-test");
+    let mut bytes = Vec::new();
+    db.save(&mut bytes, key()).unwrap();
+    let v = Vault::open_bytes(bytes, Some("weakbox-test".into()), None).unwrap();
+    let id = find_title(&v.root(), "Visa").unwrap();
+    assert!(v.deletes_permanently(id.clone()));
+    v.delete_entry(id.clone()).unwrap();
+    assert!(v.entry(id).is_err());
+    assert_eq!(v.recycle_bin_id(), None);
+
+    // a group that contains the bin cannot move into it
+    let v = open();
+    let banking = find_group(&v.root(), "Banking").unwrap();
+    let cards = find_group(&v.root(), "Cards").unwrap();
+    let mut db = reparsed(&v);
+    db.meta.recyclebin_uuid = Some(cards.id.parse().unwrap());
+    let mut bytes = Vec::new();
+    db.save(&mut bytes, key()).unwrap();
+    let v = Vault::open_bytes(bytes, Some("weakbox-test".into()), None).unwrap();
+    assert!(v.deletes_permanently(banking.id.clone()));
+    v.delete_group(banking.id).unwrap();
+    assert!(find_group(&v.root(), "Banking").is_none());
+    assert_eq!(v.recycle_bin_id(), None);
 }
 
 #[test]
@@ -135,10 +221,11 @@ fn create_rename_delete_group() {
     assert!(find_group(&v.root(), "Work").is_none());
     let office = find_group(&v.root(), "Office").unwrap();
     assert_eq!(office.id, gid);
-    // deleting a group takes its entries with it
+    // deleting a group for good takes its entries with it
     let eid = v
         .save_entry(gid.clone(), draft(None, "In office", "p"))
         .unwrap();
+    v.delete_group(gid.clone()).unwrap();
     v.delete_group(gid).unwrap();
     assert!(find_group(&v.root(), "Office").is_none());
     assert!(matches!(v.entry(eid), Err(VaultError::NotFound { .. })));

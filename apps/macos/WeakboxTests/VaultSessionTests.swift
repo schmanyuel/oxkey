@@ -297,6 +297,28 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertThrowsError(try session.deleteGroup(id: root.id))
     }
 
+    func testRecycleBin() async throws {
+        let session = await unlocked(try tempCopy())
+        let visa = try XCTUnwrap(session.search("visa").first)
+        XCTAssertNil(session.recycleBinId)
+        XCTAssertFalse(session.deletesPermanently(id: visa.id))
+
+        try session.deleteEntry(id: visa.id)
+        let bin = try XCTUnwrap(session.recycleBinId)
+        XCTAssertEqual(session.root?.find(bin)?.entries.map(\.id), [visa.id])
+        XCTAssertTrue(session.isInRecycleBin(groupId: bin))
+        XCTAssertFalse(session.isInRecycleBin(groupId: try XCTUnwrap(session.root?.id)))
+        XCTAssertTrue(session.deletesPermanently(id: visa.id))
+
+        try session.restore(id: visa.id)
+        XCTAssertEqual(session.entry(id: visa.id)?.title, "Visa")
+        XCTAssertEqual(session.root?.find(bin)?.entries.count, 0)
+
+        try session.deleteEntry(id: visa.id)
+        try session.emptyRecycleBin()
+        XCTAssertNil(session.entry(id: visa.id))
+    }
+
     func testLockWithUnsavedChangesNeedsConfirmation() async throws {
         let session = await unlocked(try tempCopy())
         let root = try XCTUnwrap(session.root)

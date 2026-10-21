@@ -37,6 +37,8 @@ final class VaultSession {
 
     var state: State = .locked
     var root: GroupNode?
+    /// Group id of the KeePass recycle bin, if the database has one.
+    private(set) var recycleBinId: String?
     var selectedGroupId: String? {
         didSet {
             guard selectedGroupId != oldValue else { return }
@@ -218,6 +220,7 @@ final class VaultSession {
         afterSave = nil
         lastSaved = nil
         root = nil
+        recycleBinId = nil
         searchText = ""
         searchResults = []
         selectedGroupId = nil
@@ -306,6 +309,17 @@ final class VaultSession {
 
     func reloadTree() {
         root = vault?.root()
+        recycleBinId = vault?.recycleBinId()
+    }
+
+    /// The group is the recycle bin or inside it.
+    func isInRecycleBin(groupId: String) -> Bool {
+        recycleBinId.flatMap { root?.find($0) }?.find(groupId) != nil
+    }
+
+    /// Deleting this entry or group removes it for good instead of moving it to the recycle bin.
+    func deletesPermanently(id: String) -> Bool {
+        vault?.deletesPermanently(id: id) ?? true
     }
 
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -356,8 +370,18 @@ final class VaultSession {
         return id
     }
 
+    /// Moves the entry to the recycle bin, or deletes it for good (see `deletesPermanently`).
     func deleteEntry(id: String) throws {
         try mutate { try $0.deleteEntry(id: id) }
+    }
+
+    /// Moves an entry or group out of the recycle bin to where it was deleted from.
+    func restore(id: String) throws {
+        try mutate { _ = try $0.restore(id: id) }
+    }
+
+    func emptyRecycleBin() throws {
+        try mutate { try $0.emptyRecycleBin() }
     }
 
     func createGroup(parentId: String, name: String) throws -> String {
@@ -368,8 +392,12 @@ final class VaultSession {
         try mutate { try $0.renameGroup(id: id, name: name) }
     }
 
+    /// Like `deleteEntry`. A selected group that went to the recycle bin (or one inside it) is
+    /// left for the root, the same as after a permanent delete.
     func deleteGroup(id: String) throws {
+        let selectedInside = selectedGroupId.map { root?.find(id)?.find($0) != nil } == true
         try mutate { try $0.deleteGroup(id: id) }
+        if selectedInside { selectedGroupId = root?.id }
     }
 
     private func mutate<T>(_ body: (Vault) throws -> T) throws -> T {

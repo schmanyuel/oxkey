@@ -18,7 +18,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Password generator in the entry editor: character sets with length, or Diceware passphrases from the EFF wordlist, with a strength estimate.
 - One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries, including Steam Guard codes. Set up TOTP in the entry editor from a secret key, an `otpauth://` URI or a QR code image (pasted screenshot or file); it is stored in the KeePassXC format.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
-- Create, edit and delete entries and groups, including custom fields (add, rename, remove, protect). Edits keep entry history. Delete is permanent for now; there is no recycle bin yet.
+- Create, edit and delete entries and groups, including custom fields (add, rename, remove, protect). Edits keep entry history. Delete moves to a KeePass-compatible Recycle Bin, with Restore and Empty Recycle Bin; deleting inside the bin is permanent and asks first.
 - Atomic save that preserves attachments, history, custom fields and custom icons.
 - Saves automatically after every edit (can be turned off in Settings), and shows "Saved" when it did. Editing continues while a save runs.
 - Locks itself after 5 minutes without input (configurable) and when the Mac sleeps or the screen locks. Unsaved changes are saved first.

@@ -35,8 +35,10 @@ struct BrowserView: View {
     @State private var groupDialog: GroupDialog?
     @State private var showGroupDialog = false
     @State private var groupName = ""
+    /// Set only for deletes that are permanent; moving to the recycle bin needs no confirmation.
     @State private var entryToDelete: EntrySummary?
     @State private var groupToDelete: GroupNode?
+    @State private var confirmEmptyBin = false
     @State private var showSaved = false
 
     var body: some View {
@@ -45,7 +47,7 @@ struct BrowserView: View {
             if let root = session.root {
                 List(selection: $session.selectedGroupId) {
                     OutlineGroup([root], id: \.id, children: \.outlineChildren) { group in
-                        Label(group.name, systemImage: "folder")
+                        Label(group.name, systemImage: group.id == session.recycleBinId ? "trash" : "folder")
                             .tag(group.id)
                             .contextMenu { groupMenu(group, isRoot: group.id == root.id) }
                     }
@@ -64,7 +66,11 @@ struct BrowserView: View {
                 .padding(.vertical, 3)
                 .contextMenu {
                     Button("Edit…") { session.selectedEntryId = entry.id; session.beginEditSelected() }
-                    Button("Delete…", role: .destructive) { entryToDelete = entry }
+                    if showsBinContents {
+                        Button("Restore") { attempt { try session.restore(id: entry.id) } }
+                    }
+                    Button(session.deletesPermanently(id: entry.id) ? "Delete Permanently…" : "Move to Recycle Bin",
+                           role: .destructive) { delete(entry) }
                 }
             }
             .overlay {
@@ -121,7 +127,9 @@ struct BrowserView: View {
                     .help("Edit Entry (⌘E)")
                     .disabled(session.selectedEntryId == nil)
                 Button {
-                    entryToDelete = session.selectedEntryId.flatMap { id in session.visibleEntries.first { $0.id == id } }
+                    if let entry = session.selectedEntryId.flatMap({ id in session.visibleEntries.first { $0.id == id } }) {
+                        delete(entry)
+                    }
                 } label: { Label("Delete", systemImage: "trash") }
                     .help("Delete Entry")
                     .disabled(session.selectedEntryId == nil)
@@ -146,7 +154,7 @@ struct BrowserView: View {
             isPresented: Binding(get: { entryToDelete != nil }, set: { if !$0 { entryToDelete = nil } }),
             presenting: entryToDelete
         ) { entry in
-            Button("Delete Entry", role: .destructive) { attempt { try session.deleteEntry(id: entry.id) } }
+            Button("Delete Permanently", role: .destructive) { attempt { try session.deleteEntry(id: entry.id) } }
         } message: { _ in
             Text("This cannot be undone.")
         }
@@ -155,10 +163,15 @@ struct BrowserView: View {
             isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }),
             presenting: groupToDelete
         ) { group in
-            Button("Delete Group", role: .destructive) { attempt { try session.deleteGroup(id: group.id) } }
+            Button("Delete Permanently", role: .destructive) { attempt { try session.deleteGroup(id: group.id) } }
         } message: { group in
             let n = group.totalEntryCount
-            Text("This also deletes \(n) \(n == 1 ? "entry" : "entries") in it and its subgroups.")
+            Text("This also deletes \(n) \(n == 1 ? "entry" : "entries") in it and its subgroups. This cannot be undone.")
+        }
+        .confirmationDialog("Empty the Recycle Bin?", isPresented: $confirmEmptyBin) {
+            Button("Empty Recycle Bin", role: .destructive) { attempt { try session.emptyRecycleBin() } }
+        } message: {
+            Text("Everything in the Recycle Bin is deleted permanently. This cannot be undone.")
         }
         .frame(minWidth: 820, minHeight: 480)
     }
@@ -175,9 +188,37 @@ struct BrowserView: View {
     private func groupMenu(_ group: GroupNode, isRoot: Bool) -> some View {
         Button("New Group…") { groupName = ""; groupDialog = .new(parentId: group.id); showGroupDialog = true }
         Button("Rename…") { groupName = group.name; groupDialog = .rename(id: group.id, name: group.name); showGroupDialog = true }
-        if !isRoot {
+        if group.id == session.recycleBinId {
             Divider()
-            Button("Delete…", role: .destructive) { groupToDelete = group }
+            Button("Empty Recycle Bin…", role: .destructive) { confirmEmptyBin = true }
+                .disabled(group.children.isEmpty && group.entries.isEmpty)
+        } else if !isRoot {
+            if session.isInRecycleBin(groupId: group.id) {
+                Button("Restore") { attempt { try session.restore(id: group.id) } }
+            }
+            Divider()
+            let permanent = session.deletesPermanently(id: group.id)
+            Button(permanent ? "Delete Permanently…" : "Move to Recycle Bin", role: .destructive) {
+                if permanent {
+                    groupToDelete = group
+                } else {
+                    attempt { try session.deleteGroup(id: group.id) }
+                }
+            }
+        }
+    }
+
+    /// The entry list shows a group in the recycle bin (search results never come from there).
+    private var showsBinContents: Bool {
+        !session.isSearching && session.selectedGroupId.map { session.isInRecycleBin(groupId: $0) } == true
+    }
+
+    /// Moves to the recycle bin right away; a permanent delete asks first.
+    private func delete(_ entry: EntrySummary) {
+        if session.deletesPermanently(id: entry.id) {
+            entryToDelete = entry
+        } else {
+            attempt { try session.deleteEntry(id: entry.id) }
         }
     }
 

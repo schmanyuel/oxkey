@@ -286,14 +286,119 @@ impl Vault {
         Ok(id.uuid().to_string())
     }
 
-    /// Hard delete; the recycle bin is on the roadmap.
+    /// Moves the entry to the recycle bin, which is created on first use. An entry already in the
+    /// bin, or in a database whose bin is turned off, is deleted for good (`deletes_permanently`).
     pub fn delete_entry(&self, id: String) -> Result<(), VaultError> {
         let mut st = self.lock();
-        let mut e = st
+        let eid = parse_entry_id(&id)?;
+        let parent = st
             .db
-            .entry_mut(parse_entry_id(&id)?)
-            .ok_or(VaultError::NotFound { id })?;
-        e.track_changes().remove();
+            .entry(eid)
+            .ok_or(VaultError::NotFound { id })?
+            .parent()
+            .id();
+        let target = recycle_target(&mut st.db, parent, None);
+        let mut e = st.db.entry_mut(eid).expect("entry checked above");
+        match target {
+            Some(bin) => e.track_changes().move_to(bin).expect("the bin exists"),
+            None => e.track_changes().remove(),
+        }
+        st.touch();
+        Ok(())
+    }
+
+    /// True if deleting this entry or group removes it for good instead of moving it to the
+    /// recycle bin.
+    pub fn deletes_permanently(&self, id: String) -> bool {
+        let st = self.lock();
+        let Ok(uuid) = Uuid::parse_str(&id) else {
+            return false;
+        };
+        let db = &st.db;
+        let (group, deleted) = match db.entry(EntryId::from_uuid(uuid)) {
+            Some(e) => (e.parent().id(), None),
+            None => (GroupId::from_uuid(uuid), Some(GroupId::from_uuid(uuid))),
+        };
+        !bin_enabled(db)
+            || db
+                .recycle_bin()
+                .is_some_and(|bin| bin_blocks(db, bin.id(), group, deleted))
+    }
+
+    /// Id of the recycle bin group, if the database has one.
+    pub fn recycle_bin_id(&self) -> Option<String> {
+        self.lock()
+            .db
+            .recycle_bin()
+            .map(|g| g.id().uuid().to_string())
+    }
+
+    /// Moves an entry or group out of the recycle bin, back to where it was deleted from (or to
+    /// the root group if that place is gone or itself in the bin). Returns the group it is now in.
+    pub fn restore(&self, id: String) -> Result<String, VaultError> {
+        let mut st = self.lock();
+        let uuid = Uuid::parse_str(&id).map_err(|_| VaultError::NotFound { id: id.clone() })?;
+        let db = &mut st.db;
+        let bin = db.recycle_bin().map(|g| g.id());
+        let back = |db: &Database, previous: Option<GroupId>| {
+            previous
+                .filter(|p| bin.is_none_or(|bin| !within(db, *p, bin)))
+                .unwrap_or_else(|| db.root().id())
+        };
+        let target = if let Some(e) = db.entry(EntryId::from_uuid(uuid)) {
+            let target = back(db, e.previous_parent().map(|g| g.id()));
+            let mut e = db
+                .entry_mut(EntryId::from_uuid(uuid))
+                .expect("entry checked above");
+            e.track_changes().move_to(target).expect("target exists");
+            target
+        } else if let Some(g) = db.group(GroupId::from_uuid(uuid)) {
+            if Some(g.id()) == bin || g.parent().is_none() {
+                return Err(VaultError::InvalidOperation {
+                    message: "This group cannot be restored.".into(),
+                });
+            }
+            let target = back(db, g.previous_parent().map(|g| g.id()));
+            let mut g = db
+                .group_mut(GroupId::from_uuid(uuid))
+                .expect("group checked above");
+            g.track_changes()
+                .move_to(target)
+                .expect("target is outside the group");
+            target
+        } else {
+            return Err(VaultError::NotFound { id });
+        };
+        st.touch();
+        Ok(target.uuid().to_string())
+    }
+
+    /// Deletes everything in the recycle bin for good. The bin itself stays.
+    pub fn empty_recycle_bin(&self) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let Some(bin) = st.db.recycle_bin() else {
+            return Ok(());
+        };
+        let entries: Vec<EntryId> = bin.entries().map(|e| e.id()).collect();
+        let groups: Vec<GroupId> = bin.groups().map(|g| g.id()).collect();
+        if entries.is_empty() && groups.is_empty() {
+            return Ok(());
+        }
+        for id in entries {
+            st.db
+                .entry_mut(id)
+                .expect("child of the bin")
+                .track_changes()
+                .remove();
+        }
+        for id in groups {
+            st.db
+                .group_mut(id)
+                .expect("child of the bin")
+                .track_changes()
+                .remove()
+                .expect("not the root group");
+        }
         st.touch();
         Ok(())
     }
@@ -323,18 +428,35 @@ impl Vault {
     }
 
     /// Removes the group with all subgroups and entries. The root group cannot be deleted.
+    /// Moves the group with everything in it to the recycle bin, like `delete_entry`. The bin
+    /// itself, groups in it, and a group that contains the bin are deleted for good.
     pub fn delete_group(&self, id: String) -> Result<(), VaultError> {
         let mut st = self.lock();
-        let mut g = st
-            .db
-            .group_mut(parse_group_id(&id)?)
-            .ok_or(VaultError::NotFound { id })?;
-        // The keepass crate's only failure here is "cannot delete the root group".
-        g.track_changes()
-            .remove()
-            .map_err(|e| VaultError::InvalidOperation {
-                message: e.to_string(),
-            })?;
+        let gid = parse_group_id(&id)?;
+        match st.db.group(gid) {
+            None => return Err(VaultError::NotFound { id }),
+            Some(g) if g.parent().is_none() => {
+                return Err(VaultError::InvalidOperation {
+                    message: "The root group cannot be deleted.".into(),
+                })
+            }
+            Some(_) => {}
+        }
+        let target = recycle_target(&mut st.db, gid, Some(gid));
+        let mut g = st.db.group_mut(gid).expect("group checked above");
+        match target {
+            Some(bin) => g
+                .track_changes()
+                .move_to(bin)
+                .expect("the bin is outside the group"),
+            // the keepass crate only fails for the root group, which is refused above
+            None => g
+                .track_changes()
+                .remove()
+                .map_err(|e| VaultError::InvalidOperation {
+                    message: e.to_string(),
+                })?,
+        }
         st.touch();
         Ok(())
     }
@@ -424,6 +546,54 @@ fn parse_entry_id(id: &str) -> Result<EntryId, VaultError> {
     Uuid::parse_str(id)
         .map(EntryId::from_uuid)
         .map_err(|_| VaultError::NotFound { id: id.into() })
+}
+
+/// KeePass turns the recycle bin on unless the database says otherwise.
+fn bin_enabled(db: &Database) -> bool {
+    db.meta.recyclebin_enabled != Some(false)
+}
+
+/// `group` is `ancestor` or inside it.
+fn within(db: &Database, group: GroupId, ancestor: GroupId) -> bool {
+    let mut current = Some(group);
+    while let Some(id) = current {
+        if id == ancestor {
+            return true;
+        }
+        current = db.group(id).and_then(|g| g.parent().map(|p| p.id()));
+    }
+    false
+}
+
+/// Deleting from `group` (or deleting the group `deleted`) cannot use `bin`: it already is in the
+/// bin, or the deleted group contains the bin.
+fn bin_blocks(db: &Database, bin: GroupId, group: GroupId, deleted: Option<GroupId>) -> bool {
+    within(db, group, bin) || deleted.is_some_and(|d| within(db, bin, d))
+}
+
+/// Where a deletion from `group` goes: the recycle bin (created if missing), or `None` for a
+/// permanent delete. `deleted` is the group being deleted, if it is a group.
+fn recycle_target(db: &mut Database, group: GroupId, deleted: Option<GroupId>) -> Option<GroupId> {
+    if !bin_enabled(db) {
+        return None;
+    }
+    if let Some(bin) = db.recycle_bin().map(|g| g.id()) {
+        return (!bin_blocks(db, bin, group, deleted)).then_some(bin);
+    }
+    // a group cannot contain a bin that does not exist yet
+    let id = {
+        let mut root = db.root_mut();
+        let mut bin = root.add_group();
+        // the same as KeePass: trash icon, left out of search and auto-type
+        bin.name = "Recycle Bin".into();
+        bin.set_icon_builtin(43);
+        bin.enable_autotype = Some(false);
+        bin.enable_searching = Some(false);
+        bin.id()
+    };
+    db.meta.recyclebin_uuid = Some(id.uuid());
+    db.meta.recyclebin_changed = Some(Times::now());
+    Some(id)
 }
 
 fn parse_group_id(id: &str) -> Result<GroupId, VaultError> {

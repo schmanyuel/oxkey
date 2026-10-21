@@ -16,7 +16,7 @@ All items below are committed follow-ups, roughly in order.
 - [x] Steam codes
 - [x] Touch ID unlock (master password in the data protection keychain, `.biometryCurrentSet`)
 - [x] Remember the last opened database and offer Touch ID right at launch
-- [ ] Recycle bin (KeePass-compatible) instead of hard delete
+- [x] Recycle bin (KeePass-compatible) instead of hard delete
 - [ ] Attachments: view, add, export
 - [ ] Entry history: view and restore
 - [x] Create new database (KDBX 4, Argon2id, sane defaults)
@@ -89,7 +89,6 @@ Security notes:
   security-scoped bookmark on the parent folder, or `NSFileCoordinator` + `replaceItemAt` with a temp
   file in the app container. Decide before first public release. The remembered last database is
   a plain path today; with the sandbox it needs a security-scoped bookmark.
-- [ ] Hard delete in MVP — replace with recycle bin (see Mac app list).
 - [ ] History limits: the `keepass` crate ignores `HistoryMaxItems` / `HistoryMaxSize` from the
   database metadata, so history grows without bound. Enforce both in the core on save.
 - [ ] Save a copy… escape hatch for ChangedOnDisk and missing/moved files (before daily use)
