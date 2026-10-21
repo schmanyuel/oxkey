@@ -192,6 +192,8 @@ struct QuickSearchView: View {
         }
         .frame(width: 560, height: 380)
         .background(.regularMaterial)
+        // the hidden title bar still reserves space at the top
+        .ignoresSafeArea()
         .onAppear { focused = true }
         .onChange(of: query) {
             results = session.search(query)
