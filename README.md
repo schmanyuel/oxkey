@@ -22,9 +22,10 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Save refuses if another app changed the file since you opened it.
 - A KDBX 3.1 database is upgraded to KDBX 4 only after you confirm.
 - Lock with Cmd+L to drop the decrypted database from memory.
+- Touch ID unlock per database (opt-in checkbox). The master password is kept in the data protection keychain, readable only after Touch ID, on this Mac only, and invalidated when fingerprints change.
 - Save/Discard prompt on lock, close and quit when there are unsaved changes.
 
-Not in the MVP: Touch ID, AutoFill, sync. See the roadmap.
+Not in the MVP: AutoFill, sync. See the roadmap.
 
 ## Architecture
 
@@ -45,7 +46,7 @@ The Rust core owns the KDBX format, crypto, the edit model and the atomic save. 
   ```sh
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   ```
-- Xcode (with command line tools)
+- Xcode (with command line tools), signed in with an Apple ID (Xcode > Settings > Accounts). A free personal team is enough. Touch ID needs a team-signed build for its keychain access group; set `DEVELOPMENT_TEAM` in `apps/macos/project.yml` to your own team ID. Free-team builds expire after 7 days, then build again.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - Optional, for regenerating fixtures and the compatibility tests: `brew install --cask keepassxc`
 
@@ -59,7 +60,13 @@ scripts/build-xcframework.sh          # Rust core -> WeakboxKit XCFramework + Sw
 open apps/macos/Weakbox.xcodeproj
 ```
 
-Then run the `Weakbox` scheme in Xcode. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
+Then run the `Weakbox` scheme in Xcode, or build from the command line (`-allowProvisioningUpdates` lets Xcode create the signing certificate and profile):
+
+```sh
+xcodebuild -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -configuration Release -derivedDataPath target/xcode -allowProvisioningUpdates build
+```
+
+The app lands in `target/xcode/Build/Products/Release/Weakbox.app`. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
 
 ## Tests
 
@@ -68,7 +75,7 @@ From the repo root:
 ```sh
 cargo test -p weakbox-core
 swift test --package-path apps/macos/WeakboxKit
-xcodebuild test -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -destination 'platform=macOS'
+xcodebuild test -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -destination 'platform=macOS' -allowProvisioningUpdates
 ```
 
 The last two need the XCFramework and the Xcode project from the Build step.
@@ -99,7 +106,7 @@ docs/                 MVP spec and roadmap
 
 [docs/ROADMAP.md](docs/ROADMAP.md) lists what comes next. The headline items:
 
-- Touch ID unlock
+- Auto-lock, recycle bin, import
 - Recycle bin, attachments and entry history UI
 - Self-hosted sync server (stores only the encrypted `.kdbx`) and a browser extension built on a WASM build of the core
 - Android app using the same core through Kotlin bindings

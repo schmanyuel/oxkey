@@ -13,6 +13,10 @@ struct UnlockView: View {
     /// Set while creating a new database: the file chosen in the save panel.
     @State private var newFileURL: URL?
     @State private var confirmPassword = ""
+    /// Touch ID is set up for the chosen database.
+    @State private var hasTouchID = false
+    /// Checkbox: store the credentials for Touch ID after unlocking (or creating).
+    @State private var rememberTouchID = false
 
     private enum ImportTarget { case database, keyfile }
 
@@ -72,6 +76,12 @@ struct UnlockView: View {
                 }
             }
 
+            if TouchIDStore.isAvailable {
+                Toggle("Unlock with Touch ID next time", isOn: $rememberTouchID)
+                    .toggleStyle(.checkbox)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             if passwordsMismatch {
                 Label("The passwords do not match.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
@@ -93,6 +103,16 @@ struct UnlockView: View {
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSubmit)
+
+            if hasTouchID && !isCreating, let url = session.fileURL {
+                Button {
+                    Task { await session.unlockWithTouchID(fileURL: url) }
+                } label: {
+                    Label("Unlock with Touch ID", systemImage: "touchid").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .disabled(isUnlocking)
+            }
 
             Button(isCreating ? "Open Existing Database Instead" : "New Database…") {
                 if isCreating { leaveCreate() } else { chooseNewFile() }
@@ -127,7 +147,11 @@ struct UnlockView: View {
                 chooseNewFile()
             }
         }
+        .onChange(of: session.fileURL, initial: true) { refreshTouchID() }
+        .onChange(of: newFileURL) { refreshTouchID() }
         .onChange(of: session.state) {
+            // Touch ID may have been set up or removed by the last unlock
+            if session.state == .locked { refreshTouchID() }
             if session.state == .locked && session.errorMessage == nil { password = "" }
         }
     }
@@ -160,6 +184,11 @@ struct UnlockView: View {
         session.errorMessage = nil
     }
 
+    private func refreshTouchID() {
+        hasTouchID = newFileURL == nil && session.fileURL.map(session.hasTouchID(for:)) == true
+        rememberTouchID = hasTouchID
+    }
+
     private func leaveCreate() {
         newFileURL = nil
         confirmPassword = ""
@@ -170,11 +199,13 @@ struct UnlockView: View {
         let pw = password
         let key = keyfileURL
         let newURL = newFileURL
+        // without Touch ID hardware the checkbox is hidden: leave stored credentials alone
+        let remember: Bool? = TouchIDStore.isAvailable ? rememberTouchID : nil
         Task {
             if let newURL {
-                await session.create(fileURL: newURL, password: pw, keyfileURL: key)
+                await session.create(fileURL: newURL, password: pw, keyfileURL: key, rememberTouchID: remember ?? false)
             } else if let url = session.fileURL {
-                await session.unlock(fileURL: url, password: pw, keyfileURL: key)
+                await session.unlock(fileURL: url, password: pw, keyfileURL: key, rememberTouchID: remember)
             }
             if session.state == .unlocked {
                 password = ""

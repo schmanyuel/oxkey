@@ -74,35 +74,88 @@ final class VaultSession {
 
     @ObservationIgnored private var upgradeThen: PendingAction?
     @ObservationIgnored let clipboard: Clipboard
+    @ObservationIgnored let touchID: TouchIDStore
     @ObservationIgnored private var vault: Vault?
     /// Last entry read; served while a save holds the vault's lock for the whole (slow) KDF.
     @ObservationIgnored private var entryCache: EntryDetail?
     /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.
     private var attempt = 0
 
-    init(clipboard: Clipboard = Clipboard()) {
+    init(clipboard: Clipboard = Clipboard(), touchID: TouchIDStore = TouchIDStore()) {
         self.clipboard = clipboard
+        self.touchID = touchID
     }
 
     // MARK: Unlock / lock
 
-    func unlock(fileURL: URL, password: String, keyfileURL: URL?) async {
+    /// `rememberTouchID`: after a successful unlock, store (true) or forget (false) the credentials
+    /// for Touch ID; nil leaves Touch ID as it is.
+    func unlock(fileURL: URL, password: String, keyfileURL: URL?, rememberTouchID: Bool? = nil) async {
+        await unlock(fileURL: fileURL, password: password, keyfilePath: keyfileURL?.path, rememberTouchID: rememberTouchID)
+    }
+
+    @discardableResult
+    private func unlock(fileURL: URL, password: String, keyfilePath: String?, rememberTouchID: Bool?) async -> Error? {
         let path = fileURL.path
-        let keyPath = keyfileURL?.path
-        await load(fileURL) {
-            try Vault.open(path: path, password: password.isEmpty ? nil : password, keyfilePath: keyPath)
+        let credential = TouchIDStore.Credential(password: password, keyfilePath: keyfilePath)
+        return await load(fileURL, remember: rememberTouchID.map { $0 ? credential : nil }) {
+            try Vault.open(path: path, password: password.isEmpty ? nil : password, keyfilePath: keyfilePath)
         }
     }
 
     /// Writes a new, empty database to `fileURL` (replacing a file the save panel confirmed) and opens it.
-    func create(fileURL: URL, password: String, keyfileURL: URL?) async {
+    func create(fileURL: URL, password: String, keyfileURL: URL?, rememberTouchID: Bool = false) async {
         let path = fileURL.path
         let keyPath = keyfileURL?.path
-        await load(fileURL) { try Vault.create(path: path, password: password, keyfilePath: keyPath) }
+        let credential = TouchIDStore.Credential(password: password, keyfilePath: keyPath)
+        await load(fileURL, remember: rememberTouchID ? credential : nil) {
+            try Vault.create(path: path, password: password, keyfilePath: keyPath)
+        }
     }
 
-    private func load(_ fileURL: URL, _ makeVault: @escaping @Sendable () throws -> Vault) async {
+    // MARK: Touch ID
+
+    static let touchIDOutdatedMessage = "The password changed since Touch ID was set up. Unlock with the password to set it up again."
+
+    /// Touch ID is set up for this database (checked without showing Touch ID).
+    func hasTouchID(for fileURL: URL) -> Bool {
+        TouchIDStore.isAvailable && touchID.hasCredential(for: fileURL)
+    }
+
+    /// Asks for Touch ID and unlocks with the stored credentials. Cancelling does nothing. Stored
+    /// credentials that no longer open the database are deleted.
+    func unlockWithTouchID(fileURL: URL) async {
         guard state != .unlocking else { return }
+        self.fileURL = fileURL
+        errorMessage = nil
+        let store = touchID
+        let reason = "unlock \u{201C}\(fileURL.deletingPathExtension().lastPathComponent)\u{201D}"
+        // load() waits for the Touch ID prompt: keep it off the main actor.
+        let result = await Task.detached { Result { try store.load(for: fileURL, reason: reason) } }.value
+        switch result {
+        case .success(let credential):
+            let error = await unlock(fileURL: fileURL, password: credential.password,
+                                     keyfilePath: credential.keyfilePath, rememberTouchID: nil)
+            if (error as? VaultError) == .WrongCredentials {
+                touchID.remove(for: fileURL)
+                errorMessage = Self.touchIDOutdatedMessage
+            }
+        case .failure(TouchIDStore.Failure.cancelled):
+            break
+        case .failure:
+            errorMessage = "Touch ID is not available for this database. Unlock with the password."
+        }
+    }
+
+    /// `remember`: store (some) or forget (nil) the Touch ID credentials once the vault is open;
+    /// the outer nil leaves Touch ID alone. Returns the open error, if any.
+    @discardableResult
+    private func load(
+        _ fileURL: URL,
+        remember: TouchIDStore.Credential?? = .none,
+        _ makeVault: @escaping @Sendable () throws -> Vault
+    ) async -> Error? {
+        guard state != .unlocking else { return nil }
         self.fileURL = fileURL
         errorMessage = nil
         state = .unlocking
@@ -110,7 +163,7 @@ final class VaultSession {
         let token = attempt
         // The KDF is slow: keep it off the main actor.
         let result = await Task.detached { Result { try makeVault() } }.value
-        guard token == attempt else { return }
+        guard token == attempt else { return nil }
         switch result {
         case .success(let vault):
             self.vault = vault
@@ -119,9 +172,21 @@ final class VaultSession {
             selectedGroupId = root?.id
             selectedEntryId = nil
             state = .unlocked
+            switch remember {
+            case .none: break
+            case .some(.none): touchID.remove(for: fileURL)
+            case .some(.some(let credential)):
+                do {
+                    try touchID.store(credential, for: fileURL)
+                } catch {
+                    actionError = "Touch ID could not be set up: \(error.localizedDescription)"
+                }
+            }
+            return nil
         case .failure(let error):
             errorMessage = Self.message(for: error)
             state = .locked
+            return error
         }
     }
 

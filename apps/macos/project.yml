@@ -8,6 +8,8 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Personal team: needed for the keychain access group that Touch ID unlock uses.
+    DEVELOPMENT_TEAM: 95RC8W4SS9
 packages:
   WeakboxKit:
     path: WeakboxKit
@@ -27,7 +29,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Weakbox
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: Weakbox/Weakbox.entitlements
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
   WeakboxTests:
     type: bundle.unit-test

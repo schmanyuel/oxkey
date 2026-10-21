@@ -127,6 +127,50 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertTrue(session.visibleEntries.isEmpty)
     }
 
+    // MARK: Touch ID (storing and removing only: reading needs a real fingerprint)
+
+    private func testTouchIDStore() -> TouchIDStore {
+        var store = TouchIDStore()
+        store.service = "dev.weakbox.Weakbox.touch-id.tests.\(UUID().uuidString)"
+        return store
+    }
+
+    func testTouchIDStoreAddsAndRemovesWithoutPrompt() throws {
+        try XCTSkipUnless(TouchIDStore.isAvailable, "no Touch ID on this Mac")
+        let store = testTouchIDStore()
+        let db = URL(fileURLWithPath: "/tmp/weakbox-touchid-test.kdbx")
+        addTeardownBlock { store.remove(for: db) }
+        XCTAssertFalse(store.hasCredential(for: db))
+        try store.store(.init(password: "pw", keyfilePath: nil), for: db)
+        XCTAssertTrue(store.hasCredential(for: db))
+        try store.store(.init(password: "pw2", keyfilePath: "/k.keyx"), for: db) // replaces
+        XCTAssertTrue(store.hasCredential(for: db))
+        store.remove(for: db)
+        XCTAssertFalse(store.hasCredential(for: db))
+    }
+
+    func testUnlockRemembersAndForgetsTouchID() async throws {
+        try XCTSkipUnless(TouchIDStore.isAvailable, "no Touch ID on this Mac")
+        let url = try tempCopy()
+        let store = testTouchIDStore()
+        addTeardownBlock { store.remove(for: url) }
+        let session = VaultSession(touchID: store)
+
+        await session.unlock(fileURL: url, password: "wrong", keyfileURL: nil, rememberTouchID: true)
+        XCTAssertFalse(session.hasTouchID(for: url)) // only a successful unlock stores
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil, rememberTouchID: true)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertNil(session.actionError)
+        XCTAssertTrue(session.hasTouchID(for: url))
+
+        session.lock()
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil) // nil: unchanged
+        XCTAssertTrue(session.hasTouchID(for: url))
+        session.lock()
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil, rememberTouchID: false)
+        XCTAssertFalse(session.hasTouchID(for: url))
+    }
+
     private func unlocked(_ url: URL) async -> VaultSession {
         let session = VaultSession(clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))))
         await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
