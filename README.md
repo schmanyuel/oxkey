@@ -95,7 +95,7 @@ The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tes
 ```
 core/                 Rust core (crate weakbox-core) and its tests and fixtures
 uniffi-bindgen/       Binding generator used by the build script
-scripts/              build-xcframework.sh
+scripts/              build-xcframework.sh, make-app-icon.swift/.sh (app icon)
 apps/macos/
   project.yml         XcodeGen spec for the app
   Weakbox/            SwiftUI app
