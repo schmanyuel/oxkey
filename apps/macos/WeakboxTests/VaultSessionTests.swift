@@ -319,6 +319,48 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNil(session.entry(id: visa.id))
     }
 
+    func testAttachments() async throws {
+        let session = await unlocked(try tempCopy())
+        let bank = try XCTUnwrap(session.search("bank login").first).id
+        XCTAssertEqual(session.entry(id: bank)?.attachments.map(\.name), ["note.txt"])
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        try Data("hello".utf8).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        try session.addAttachments(entryId: bank, files: [file])
+        XCTAssertTrue(session.isDirty)
+        XCTAssertEqual(session.entry(id: bank)?.attachments.count, 2)
+        XCTAssertEqual(try session.attachmentData(entryId: bank, name: file.lastPathComponent), Data("hello".utf8))
+
+        // an unreadable file attaches nothing
+        let missing = file.deletingLastPathComponent().appendingPathComponent("missing-\(UUID().uuidString)")
+        XCTAssertThrowsError(try session.addAttachments(entryId: bank, files: [file, missing]))
+        XCTAssertEqual(session.entry(id: bank)?.attachments.count, 2)
+
+        // Quick Look gets an owner-only copy, deleted on lock
+        try session.preview(entryId: bank, name: "note.txt")
+        let preview = try XCTUnwrap(session.previewURL)
+        XCTAssertTrue(preview.path.hasPrefix(VaultSession.previewDirectory.path))
+        XCTAssertEqual(preview.lastPathComponent, "note.txt")
+        let perms = try FileManager.default.attributesOfItem(atPath: preview.path)[.posixPermissions] as? Int
+        XCTAssertEqual(perms, 0o600)
+
+        try session.removeAttachment(entryId: bank, name: "note.txt")
+        XCTAssertEqual(session.entry(id: bank)?.attachments.map(\.name), [file.lastPathComponent])
+
+        session.lock()
+        XCTAssertNil(session.previewURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: preview.path))
+    }
+
+    func testAttachmentFileNamesStayInTheirFolder() {
+        XCTAssertEqual(VaultSession.fileName(for: "../../etc/passwd"), "passwd")
+        XCTAssertEqual(VaultSession.fileName(for: ".."), "Attachment")
+        XCTAssertEqual(VaultSession.fileName(for: "dir/"), "dir")
+        XCTAssertEqual(VaultSession.fileName(for: ""), "Attachment")
+        XCTAssertEqual(VaultSession.fileName(for: "scan 1.pdf"), "scan 1.pdf")
+    }
+
     func testLockWithUnsavedChangesNeedsConfirmation() async throws {
         let session = await unlocked(try tempCopy())
         let root = try XCTUnwrap(session.root)

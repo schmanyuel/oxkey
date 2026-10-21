@@ -18,6 +18,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Password generator in the entry editor: character sets with length, or Diceware passphrases from the EFF wordlist, with a strength estimate.
 - One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries, including Steam Guard codes. Set up TOTP in the entry editor from a secret key, an `otpauth://` URI or a QR code image (pasted screenshot or file); it is stored in the KeePassXC format.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
+- Attachments: Quick Look, Save As, add by button or drag and drop, remove. Replacing or removing a file keeps the previous version in the entry history. Quick Look works on a temporary copy that only you can read, deleted when the preview closes and on lock.
 - Create, edit and delete entries and groups, including custom fields (add, rename, remove, protect). Edits keep entry history. Delete moves to a KeePass-compatible Recycle Bin, with Restore and Empty Recycle Bin; deleting inside the bin is permanent and asks first.
 - Atomic save that preserves attachments, history, custom fields and custom icons.
 - Saves automatically after every edit (can be turned off in Settings), and shows "Saved" when it did. Editing continues while a save runs.
@@ -119,8 +120,8 @@ docs/                 MVP spec and roadmap
 
 [docs/ROADMAP.md](docs/ROADMAP.md) lists what comes next. The headline items:
 
-- Recycle bin, import
-- Recycle bin, attachments and entry history UI
+- Import from other password managers
+- Entry history UI
 - Self-hosted sync server (stores only the encrypted `.kdbx`) and a browser extension built on a WASM build of the core
 - Android app using the same core through Kotlin bindings
 

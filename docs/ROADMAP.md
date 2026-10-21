@@ -17,7 +17,7 @@ All items below are committed follow-ups, roughly in order.
 - [x] Touch ID unlock (master password in the data protection keychain, `.biometryCurrentSet`)
 - [x] Remember the last opened database and offer Touch ID right at launch
 - [x] Recycle bin (KeePass-compatible) instead of hard delete
-- [ ] Attachments: view, add, export
+- [x] Attachments: view (Quick Look), add, export, remove
 - [ ] Entry history: view and restore
 - [x] Create new database (KDBX 4, Argon2id, sane defaults)
 - [ ] Import from other password managers into a new or open database: browser CSV (Chrome,

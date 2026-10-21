@@ -9,7 +9,7 @@ use keepass::{
     config::{DatabaseConfig, DatabaseVersion, KdfConfig},
     db::{
         fields, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef, GroupId, GroupRef,
-        Times,
+        Times, Value,
     },
     error::{CryptographyError, DatabaseKeyError},
     Database, DatabaseKey,
@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::{
     error::VaultError,
-    model::{CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode},
+    model::{AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode},
     save::{file_sha256, write_atomically},
 };
 
@@ -284,6 +284,68 @@ impl Vault {
         };
         st.touch();
         Ok(id.uuid().to_string())
+    }
+
+    /// The data of an entry's attachment, for viewing or exporting.
+    pub fn attachment(&self, entry_id: String, name: String) -> Result<Vec<u8>, VaultError> {
+        let st = self.lock();
+        let entry = st
+            .db
+            .entry(parse_entry_id(&entry_id)?)
+            .ok_or(VaultError::NotFound { id: entry_id })?;
+        let data = entry
+            .attachment_by_name(&name)
+            .ok_or(VaultError::NotFound { id: name })?
+            .get()
+            .clone();
+        Ok(data)
+    }
+
+    /// Attaches `data` as `name`, replacing an attachment with the same name. The previous
+    /// version of the entry, with its attachments, goes into the history.
+    pub fn add_attachment(
+        &self,
+        entry_id: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Result<(), VaultError> {
+        if name.trim().is_empty() {
+            return Err(VaultError::InvalidOperation {
+                message: "An attachment needs a name.".into(),
+            });
+        }
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        if st.db.entry(eid).is_none() {
+            return Err(VaultError::NotFound { id: entry_id });
+        }
+        snapshot_into_history(&mut st.db, eid);
+        detach_attachment(&mut st.db, eid, &name);
+        st.db
+            .entry_mut(eid)
+            .expect("entry checked above")
+            .add_attachment(name, Value::protected(data));
+        // the snapshot shifted the history positions the attachments refer to
+        st.db.remove_unused_attachments();
+        st.touch();
+        Ok(())
+    }
+
+    /// Removes an attachment from the entry. It stays in the entry's history.
+    pub fn remove_attachment(&self, entry_id: String, name: String) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        let entry = st
+            .db
+            .entry(eid)
+            .ok_or(VaultError::NotFound { id: entry_id })?;
+        if entry.attachment_by_name(&name).is_none() {
+            return Err(VaultError::NotFound { id: name });
+        }
+        snapshot_into_history(&mut st.db, eid);
+        detach_attachment(&mut st.db, eid, &name);
+        st.touch();
+        Ok(())
     }
 
     /// Moves the entry to the recycle bin, which is created on first use. An entry already in the
@@ -596,6 +658,40 @@ fn recycle_target(db: &mut Database, group: GroupId, deleted: Option<GroupId>) -
     Some(id)
 }
 
+/// Puts the entry as it is now into its history and stamps the modification time.
+fn snapshot_into_history(db: &mut Database, eid: EntryId) {
+    if let Some(mut e) = db.entry_mut(eid) {
+        e.edit_tracking(|e| e.times.last_modification = Some(Times::now()));
+    }
+}
+
+/// Removes attachment `name` from the current version of the entry only; a missing name is a
+/// no-op. keepass 0.17's `remove_attachment_by_name` also drops the history's references and
+/// deletes the binary when nothing else uses it, so history versions would point to a missing
+/// binary and the saved file would be broken. While removing, the history is parked on a
+/// temporary entry, which keeps the binary referenced.
+fn detach_attachment(db: &mut Database, eid: EntryId, name: &str) {
+    if db
+        .entry(eid)
+        .is_none_or(|e| e.attachment_by_name(name).is_none())
+    {
+        return;
+    }
+    let history = db.entry_mut(eid).and_then(|mut e| e.history.take());
+    let holder = db.root_mut().add_entry().id();
+    db.entry_mut(holder).expect("just added").history = history;
+    db.remove_unused_attachments();
+    db.entry_mut(eid)
+        .expect("checked above")
+        .remove_attachment_by_name(name);
+    let mut h = db.entry_mut(holder).expect("just added");
+    let history = h.history.take();
+    // no attachments and no history left, so this touches no binary and records no deletion
+    h.remove();
+    db.entry_mut(eid).expect("checked above").history = history;
+    db.remove_unused_attachments();
+}
+
 fn parse_group_id(id: &str) -> Result<GroupId, VaultError> {
     Uuid::parse_str(id)
         .map(GroupId::from_uuid)
@@ -737,6 +833,14 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         })
         .collect();
     custom_fields.sort_by(|a, b| a.key.cmp(&b.key));
+    let mut attachments: Vec<AttachmentInfo> = e
+        .attachments_named()
+        .map(|(name, a)| AttachmentInfo {
+            name: name.to_string(),
+            size: a.get().len() as u64,
+        })
+        .collect();
+    attachments.sort_by(|a, b| a.name.cmp(&b.name));
 
     EntryDetail {
         id: e.id().uuid().to_string(),
@@ -747,6 +851,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         url: field(e, fields::URL),
         notes: field(e, fields::NOTES),
         custom_fields,
+        attachments,
     }
 }
 

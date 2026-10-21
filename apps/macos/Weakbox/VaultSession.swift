@@ -92,6 +92,8 @@ final class VaultSession {
         self.touchID = touchID
         self.defaults = defaults
         Preferences.register(in: defaults)
+        // previews left behind by a crash
+        Self.removePreviews()
         // a database that was moved, deleted or sits on an unmounted volume is not chosen
         if let path = defaults.string(forKey: Preferences.lastDatabase), FileManager.default.fileExists(atPath: path) {
             fileURL = URL(fileURLWithPath: path)
@@ -232,6 +234,7 @@ final class VaultSession {
         changedOnDisk = false
         actionError = nil
         editor = nil
+        previewURL = nil
         state = .locked
         clipboard.clearLastCopy()
     }
@@ -398,6 +401,60 @@ final class VaultSession {
         let selectedInside = selectedGroupId.map { root?.find(id)?.find($0) != nil } == true
         try mutate { try $0.deleteGroup(id: id) }
         if selectedInside { selectedGroupId = root?.id }
+    }
+
+    // MARK: Attachments
+
+    /// Where Quick Look previews of attachments go: decrypted copies, each in its own folder so the
+    /// file keeps its name. Deleted when the preview closes, on lock and at launch.
+    static let previewDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Weakbox Previews", isDirectory: true)
+
+    /// The attachment copy Quick Look shows; nil closes the preview and deletes the copies.
+    var previewURL: URL? {
+        didSet { if previewURL == nil { Self.removePreviews() } }
+    }
+
+    func attachmentData(entryId: String, name: String) throws -> Data {
+        guard let vault else { throw VaultError.InvalidOperation(message: "The database is locked.") }
+        return try vault.attachment(entryId: entryId, name: name)
+    }
+
+    /// Attaches the files under their names, replacing attachments with the same name. All files
+    /// are read first, so an unreadable one attaches nothing.
+    func addAttachments(entryId: String, files: [URL]) throws {
+        let loaded = try files.map { ($0.lastPathComponent, try Data(contentsOf: $0)) }
+        for (name, data) in loaded {
+            try mutate { try $0.addAttachment(entryId: entryId, name: name, data: data) }
+        }
+    }
+
+    /// The attachment stays in the entry's history.
+    func removeAttachment(entryId: String, name: String) throws {
+        try mutate { try $0.removeAttachment(entryId: entryId, name: name) }
+    }
+
+    /// Opens Quick Look on a copy of the attachment, readable only by this user.
+    func preview(entryId: String, name: String) throws {
+        let data = try attachmentData(entryId: entryId, name: name)
+        let dir = Self.previewDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let url = dir.appendingPathComponent(Self.fileName(for: name))
+        guard FileManager.default.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        previewURL = url
+    }
+
+    /// A file name for an attachment name from the database, which another app may have written:
+    /// no folders, no "..".
+    static func fileName(for attachmentName: String) -> String {
+        let last = attachmentName.split(separator: "/").last.map(String.init) ?? ""
+        return last.isEmpty || last == "." || last == ".." ? "Attachment" : last
+    }
+
+    static func removePreviews() {
+        try? FileManager.default.removeItem(at: previewDirectory)
     }
 
     private func mutate<T>(_ body: (Vault) throws -> T) throws -> T {

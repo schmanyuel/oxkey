@@ -1,4 +1,7 @@
+import AppKit
+import QuickLook
 import SwiftUI
+import UniformTypeIdentifiers
 import WeakboxKit
 
 struct EntryDetailView: View {
@@ -26,10 +29,115 @@ struct EntryDetailView: View {
                         Text(entry.notes).textSelection(.enabled)
                     }
                 }
+
+                AttachmentsSection(entryId: entry.id, attachments: entry.attachments)
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// The entry's files: Quick Look, Save As…, Remove, and adding by button or drag and drop. Changes
+/// apply right away, like the other edits outside the editor sheet.
+private struct AttachmentsSection: View {
+    let entryId: String
+    let attachments: [AttachmentInfo]
+
+    @State private var importing = false
+    @State private var dropTargeted = false
+    @State private var toRemove: AttachmentInfo?
+    @Environment(VaultSession.self) private var session
+
+    var body: some View {
+        @Bindable var session = session
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Attachments").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Button { importing = true } label: { Label("Add…", systemImage: "plus") }
+                    .buttonStyle(.borderless)
+                    .help("Attach files (or drop them here)")
+            }
+            VStack(spacing: 0) {
+                if attachments.isEmpty {
+                    Text("Drop files here to attach them.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                }
+                ForEach(attachments, id: \.name, content: row)
+            }
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                // only files; a dropped web link would otherwise be downloaded
+                let files = urls.filter(\.isFileURL)
+                attempt { try session.addAttachments(entryId: entryId, files: files) }
+                return !files.isEmpty
+            } isTargeted: { dropTargeted = $0 }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            attempt { try session.addAttachments(entryId: entryId, files: try result.get()) }
+        }
+        .quickLookPreview($session.previewURL)
+        .confirmationDialog(
+            "Remove \u{201C}\(toRemove?.name ?? "")\u{201D}?",
+            isPresented: Binding(get: { toRemove != nil }, set: { if !$0 { toRemove = nil } }),
+            presenting: toRemove
+        ) { attachment in
+            Button("Remove", role: .destructive) {
+                attempt { try session.removeAttachment(entryId: entryId, name: attachment.name) }
+            }
+        } message: { _ in
+            Text("The previous version of the entry, with the file, stays in its history.")
+        }
+    }
+
+    private func row(_ attachment: AttachmentInfo) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(nsImage: NSWorkspace.shared.icon(for: UTType(filenameExtension: (attachment.name as NSString).pathExtension) ?? .data))
+                    .resizable()
+                    .frame(width: 20, height: 20)
+                Text(attachment.name).lineLimit(1).truncationMode(.middle)
+                Text(ByteCountFormatter.string(fromByteCount: Int64(attachment.size), countStyle: .file))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button { preview(attachment) } label: { Image(systemName: "eye") }
+                    .help("Quick Look")
+                Button { export(attachment) } label: { Image(systemName: "square.and.arrow.down") }
+                    .help("Save As…")
+                Button { toRemove = attachment } label: { Image(systemName: "trash") }
+                    .help("Remove")
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { preview(attachment) }
+            Divider().padding(.leading, 14)
+        }
+    }
+
+    private func preview(_ attachment: AttachmentInfo) {
+        attempt { try session.preview(entryId: entryId, name: attachment.name) }
+    }
+
+    private func export(_ attachment: AttachmentInfo) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = VaultSession.fileName(for: attachment.name)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        attempt { try session.attachmentData(entryId: entryId, name: attachment.name).write(to: url, options: .atomic) }
+    }
+
+    private func attempt(_ body: () throws -> Void) {
+        do { try body() } catch { session.report(error) }
     }
 }
 

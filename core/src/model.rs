@@ -23,6 +23,13 @@ pub struct CustomField {
     pub protected: bool,
 }
 
+/// A file attached to an entry. The data is fetched separately with `Vault::attachment`.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AttachmentInfo {
+    pub name: String,
+    pub size: u64,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntryDetail {
     pub id: String,
@@ -33,6 +40,8 @@ pub struct EntryDetail {
     pub url: String,
     pub notes: String,
     pub custom_fields: Vec<CustomField>,
+    /// Sorted by name.
+    pub attachments: Vec<AttachmentInfo>,
 }
 
 /// Input for creating (`id: None`) or editing an entry. Attachments of an existing entry are

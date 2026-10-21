@@ -9,7 +9,7 @@ mod vault;
 
 pub use error::VaultError;
 pub use generator::{generate_passphrase, generate_password, GeneratedPassword, PasswordOptions};
-pub use model::{CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode};
+pub use model::{AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode};
 pub use totp::{totp, TotpCode};
 pub use vault::Vault;
 
