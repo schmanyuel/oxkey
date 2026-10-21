@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Observation
-import WeakboxKit
+import OxkeyKit
 
 extension GroupNode {
     func find(_ groupId: String) -> GroupNode? {
@@ -436,7 +436,7 @@ final class VaultSession {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
             throw VaultError.InvalidOperation(message: "The file is not text.")
         }
-        return try WeakboxKit.readImport(text: text)
+        return try OxkeyKit.readImport(text: text)
     }
 
     /// Imports into a new group below the root and selects that group.
@@ -465,7 +465,7 @@ final class VaultSession {
     /// Where Quick Look previews of attachments go: decrypted copies, each in its own folder so the
     /// file keeps its name. Deleted when the preview closes, on lock and at launch.
     static let previewDirectory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("Weakbox Previews", isDirectory: true)
+        .appendingPathComponent("Oxkey Previews", isDirectory: true)
 
     /// The attachment copy Quick Look shows; nil closes the preview and deletes the copies.
     var previewURL: URL? {

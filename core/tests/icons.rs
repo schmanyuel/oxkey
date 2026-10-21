@@ -1,6 +1,6 @@
 use std::{fs, sync::Arc};
 
-use weakbox_core::{EntryDraft, EntryIcon, GroupNode, Vault, VaultError};
+use oxkey_core::{EntryDraft, EntryIcon, GroupNode, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 const BANK: &str = "00000000-0000-0000-0000-000000000012"; // custom icon, 2 history versions

@@ -706,6 +706,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "oxkey-core"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "hmac",
+ "keepass",
+ "quick-xml",
+ "rust-argon2",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "uniffi",
+ "uuid",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1273,25 +1292,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "weakbox-core"
-version = "0.1.0"
-dependencies = [
- "getrandom",
- "hmac",
- "keepass",
- "quick-xml",
- "rust-argon2",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "tempfile",
- "thiserror",
- "uniffi",
- "uuid",
 ]
 
 [[package]]

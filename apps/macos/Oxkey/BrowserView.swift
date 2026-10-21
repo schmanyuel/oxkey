@@ -1,5 +1,5 @@
 import SwiftUI
-import WeakboxKit
+import OxkeyKit
 
 private extension GroupNode {
     var outlineChildren: [GroupNode]? { children.isEmpty ? nil : children }
@@ -147,7 +147,7 @@ struct BrowserView: View {
                 if session.lastSaved == shown { withAnimation(.snappy) { showSaved = false } }
             }
         }
-        .navigationTitle(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Weakbox")
+        .navigationTitle(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Oxkey")
         .toolbar {
             ToolbarItemGroup {
                 Button { session.beginNewEntry() } label: { Label("New Entry", systemImage: "plus") }

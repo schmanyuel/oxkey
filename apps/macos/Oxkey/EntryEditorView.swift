@@ -1,5 +1,5 @@
 import SwiftUI
-import WeakboxKit
+import OxkeyKit
 
 /// Sheet for creating or editing an entry. Attachments are kept by the core.
 struct EntryEditorView: View {

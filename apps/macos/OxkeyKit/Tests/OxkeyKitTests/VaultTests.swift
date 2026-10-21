@@ -1,8 +1,8 @@
 import XCTest
-import WeakboxKit
+import OxkeyKit
 
 final class VaultTests: XCTestCase {
-    // .../apps/macos/WeakboxKit/Tests/WeakboxKitTests/VaultTests.swift -> repo root
+    // .../apps/macos/OxkeyKit/Tests/OxkeyKitTests/VaultTests.swift -> repo root
     private let fixture: String = {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { url.deleteLastPathComponent() }

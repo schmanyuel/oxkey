@@ -1,5 +1,5 @@
 import XCTest
-@testable import Weakbox
+@testable import Oxkey
 
 final class FaviconTests: XCTestCase {
     private let base = URL(string: "https://example.org/app/")!

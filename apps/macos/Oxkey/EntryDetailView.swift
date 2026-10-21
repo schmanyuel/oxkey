@@ -2,7 +2,7 @@ import AppKit
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
-import WeakboxKit
+import OxkeyKit
 
 struct EntryDetailView: View {
     let entry: EntryDetail

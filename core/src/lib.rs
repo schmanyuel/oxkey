@@ -1,4 +1,4 @@
-//! Weakbox core: KDBX open/browse/edit/save, exposed to native UIs via UniFFI.
+//! Oxkey core: KDBX open/browse/edit/save, exposed to native UIs via UniFFI.
 
 mod bitwarden;
 mod error;

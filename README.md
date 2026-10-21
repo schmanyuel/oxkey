@@ -1,8 +1,8 @@
-# Weakbox
+# Oxkey
 
 A native KeePass (KDBX) password manager for macOS, inspired by the UX of apps like Strongbox. Clean-room, MIT-licensed.
 
-Weakbox opens, edits and saves standard `.kdbx` databases, so the same file keeps working in KeePassXC and other KeePass clients. The macOS app comes first. An Android app and a browser extension are on the [roadmap](docs/ROADMAP.md).
+Oxkey opens, edits and saves standard `.kdbx` databases, so the same file keeps working in KeePassXC and other KeePass clients. The macOS app comes first. An Android app and a browser extension are on the [roadmap](docs/ROADMAP.md).
 
 ## Status
 
@@ -19,7 +19,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries, including Steam Guard codes. Set up TOTP in the entry editor from a secret key, an `otpauth://` URI or a QR code image (pasted screenshot or file); it is stored in the KeePassXC format.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
 - Attachments: Quick Look, Save As, add by button or drag and drop, remove. Replacing or removing a file keeps the previous version in the entry history. Quick Look works on a temporary copy that only you can read, deleted when the preview closes and on lock.
-- Import (File > Import…): CSV exports of Chrome, Edge, Firefox, Safari, Bitwarden, 1Password and KeePassXC, any CSV with a header row, Bitwarden JSON (unencrypted; logins, notes, cards, identities, SSH keys and custom fields, hidden ones stay protected) and KeePass 2 XML (attachments and history are not imported; the review says so). Weakbox recognizes the columns; you check and change what each one becomes before anything is written. Entries go into a new group, folders become subgroups, one-time codes become TOTP.
+- Import (File > Import…): CSV exports of Chrome, Edge, Firefox, Safari, Bitwarden, 1Password and KeePassXC, any CSV with a header row, Bitwarden JSON (unencrypted; logins, notes, cards, identities, SSH keys and custom fields, hidden ones stay protected) and KeePass 2 XML (attachments and history are not imported; the review says so). Oxkey recognizes the columns; you check and change what each one becomes before anything is written. Entries go into a new group, folders become subgroups, one-time codes become TOTP.
 - Create, edit and delete entries and groups, including custom fields (add, rename, remove, protect) and tags (chips on the entry; click one to search for it). Edits keep entry history, oldest first like KeePass and KeePassXC. The entry shows its older versions; any of them can be viewed and restored, attachments included, and the replaced version goes into the history. Delete moves to a KeePass-compatible Recycle Bin, with Restore and Empty Recycle Bin; deleting inside the bin is permanent and asks first.
 - Icons: entries and groups show their KeePass icon (the 69 built-in ones as SF Symbols, or a custom image stored in the database) in the lists, the sidebar, the entry and Quick Search. Pick a built-in icon or any image (scaled to 64×64) in the entry editor, or download a website's favicon on request (the site is only contacted when you click "Download Favicon").
 - Atomic save that preserves attachments, history, custom fields and custom icons.
@@ -37,11 +37,11 @@ Not in the MVP: AutoFill, sync. See the roadmap.
 ## Architecture
 
 ```
-SwiftUI app (apps/macos/Weakbox)
+SwiftUI app (apps/macos/Oxkey)
         |
-WeakboxKit  Swift package + XCFramework (apps/macos/WeakboxKit)
+OxkeyKit  Swift package + XCFramework (apps/macos/OxkeyKit)
         |   UniFFI-generated bindings
-weakbox-core  Rust (core/)  ->  keepass crate
+oxkey-core  Rust (core/)  ->  keepass crate
 ```
 
 The Rust core owns the KDBX format, crypto, the edit model and the atomic save. It wraps the MIT-licensed [`keepass`](https://crates.io/crates/keepass) crate. UniFFI generates the Swift bindings today and Kotlin bindings for Android later. The UI contains no crypto or format logic.
@@ -71,27 +71,27 @@ make test       # Rust, Swift package and app tests
 The steps behind it, also from the repo root:
 
 ```sh
-scripts/build-xcframework.sh          # Rust core -> WeakboxKit XCFramework + Swift bindings
-(cd apps/macos && xcodegen)           # generates apps/macos/Weakbox.xcodeproj
-open apps/macos/Weakbox.xcodeproj
+scripts/build-xcframework.sh          # Rust core -> OxkeyKit XCFramework + Swift bindings
+(cd apps/macos && xcodegen)           # generates apps/macos/Oxkey.xcodeproj
+open apps/macos/Oxkey.xcodeproj
 ```
 
-Then run the `Weakbox` scheme in Xcode, or build from the command line (`-allowProvisioningUpdates` lets Xcode create the signing certificate and profile):
+Then run the `Oxkey` scheme in Xcode, or build from the command line (`-allowProvisioningUpdates` lets Xcode create the signing certificate and profile):
 
 ```sh
-xcodebuild -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -configuration Release -derivedDataPath target/xcode -allowProvisioningUpdates build
+xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -configuration Release -derivedDataPath target/xcode -allowProvisioningUpdates build
 ```
 
-The app lands in `target/xcode/Build/Products/Release/Weakbox.app`. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
+The app lands in `target/xcode/Build/Products/Release/Oxkey.app`. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
 
 ## Tests
 
 From the repo root:
 
 ```sh
-cargo test -p weakbox-core
-swift test --package-path apps/macos/WeakboxKit
-xcodebuild test -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -destination 'platform=macOS' -allowProvisioningUpdates
+cargo test -p oxkey-core
+swift test --package-path apps/macos/OxkeyKit
+xcodebuild test -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -destination 'platform=macOS' -allowProvisioningUpdates
 ```
 
 The last two need the XCFramework and the Xcode project from the Build step.
@@ -99,7 +99,7 @@ The last two need the XCFramework and the Xcode project from the Build step.
 To also run the tests that check files against KeePassXC itself:
 
 ```sh
-KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p weakbox-core -- --include-ignored
+KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p oxkey-core -- --include-ignored
 ```
 
 The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tests/fixtures/README.md).
@@ -107,14 +107,14 @@ The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tes
 ## Repository layout
 
 ```
-core/                 Rust core (crate weakbox-core) and its tests and fixtures
+core/                 Rust core (crate oxkey-core) and its tests and fixtures
 uniffi-bindgen/       Binding generator used by the build script
 scripts/              build-xcframework.sh, make-app-icon.swift/.sh (draws the AppIcon.icon layers)
 apps/macos/
   project.yml         XcodeGen spec for the app
-  Weakbox/            SwiftUI app
-  WeakboxKit/         Swift package around the XCFramework
-  WeakboxTests/       App tests
+  Oxkey/              SwiftUI app
+  OxkeyKit/           Swift package around the XCFramework
+  OxkeyTests/         App tests
 docs/                 MVP spec and roadmap
 ```
 
@@ -130,7 +130,7 @@ The MVP scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-w
 
 ## Clean-room development
 
-Strongbox, MacPass, KeePassium and KeePassXC are references for features and UX only. No code from them is read or copied. Weakbox is an independent project and does not use Strongbox's name, icons or artwork.
+Strongbox, MacPass, KeePassium and KeePassXC are references for features and UX only. No code from them is read or copied. Oxkey is an independent project and does not use Strongbox's name, icons or artwork.
 
 ## License
 

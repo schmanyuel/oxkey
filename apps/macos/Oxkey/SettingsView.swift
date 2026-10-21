@@ -106,7 +106,7 @@ private struct ShortcutRecorder: View {
     }
 
     private func start() {
-        // the monitor sees every Weakbox window: only record while this one is key
+        // the monitor sees every Oxkey window: only record while this one is key
         let window = NSApp.keyWindow
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: window, queue: .main

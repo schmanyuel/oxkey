@@ -1,4 +1,4 @@
-use weakbox_core::{EntryDetail, GroupNode, Vault, VaultError};
+use oxkey_core::{EntryDetail, GroupNode, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 

@@ -1,7 +1,7 @@
 import AppKit
 import CoreImage
 import XCTest
-@testable import Weakbox
+@testable import Oxkey
 
 final class QRCodeTests: XCTestCase {
     func testReadsGeneratedQRCode() throws {

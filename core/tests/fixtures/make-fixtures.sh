@@ -31,8 +31,8 @@ test "$(xxd -s 8 -l 4 -p kdbx40-keepassxc.kdbx)" = 00000400
 printf '%s\n%s\n' "$PW" "$PW" | "$K" db-create -q -p -t 100 --set-key-file test.keyx "$TMP/unused.kdbx"
 chmod 644 test.keyx
 
-cargo run -q -p weakbox-core --example to_kdbx4 -- kdbx3.kdbx kdbx4-password.kdbx "$PW"
-cargo run -q -p weakbox-core --example to_kdbx4 -- kdbx3.kdbx kdbx4-keyfile.kdbx "$PW" "$PWD/test.keyx"
+cargo run -q -p oxkey-core --example to_kdbx4 -- kdbx3.kdbx kdbx4-password.kdbx "$PW"
+cargo run -q -p oxkey-core --example to_kdbx4 -- kdbx3.kdbx kdbx4-keyfile.kdbx "$PW" "$PWD/test.keyx"
 
 # Not a database: the first 200 bytes of a real one.
 head -c 200 kdbx4-password.kdbx > garbage.kdbx

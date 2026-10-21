@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Weakbox: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + SwiftUI. Android (Kotlin bindings) and a browser extension (WASM core) come later; see `docs/ROADMAP.md`.
+Oxkey: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + SwiftUI. Android (Kotlin bindings) and a browser extension (WASM core) come later; see `docs/ROADMAP.md`.
 
 ## Rules
 
@@ -16,29 +16,29 @@ Weakbox: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + 
 ```sh
 make build        # Rust core -> XCFramework (only if core/ changed) -> xcodegen -> Release app
 make test         # cargo test + swift test + xcodebuild test
-make install      # build, quit running Weakbox gracefully, copy to /Applications, launch
+make install      # build, quit running Oxkey gracefully, copy to /Applications, launch
 
-cargo test -p weakbox-core                         # core only (fast, no Xcode needed)
-cargo test -p weakbox-core --test edit bin         # one integration test file, name filter
-swift test --package-path apps/macos/WeakboxKit    # binding smoke tests
-xcodebuild -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -allowProvisioningUpdates \
+cargo test -p oxkey-core                           # core only (fast, no Xcode needed)
+cargo test -p oxkey-core --test edit bin           # one integration test file, name filter
+swift test --package-path apps/macos/OxkeyKit      # binding smoke tests
+xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -allowProvisioningUpdates \
   -destination 'platform=macOS' -derivedDataPath target/xcode \
-  test -only-testing:WeakboxTests/VaultSessionTests/testUnlockWithFixtureLoadsTree
+  test -only-testing:OxkeyTests/VaultSessionTests/testUnlockWithFixtureLoadsTree
 
 # KeePassXC compatibility tests (ignored by default)
-KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p weakbox-core -- --include-ignored
+KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p oxkey-core -- --include-ignored
 ```
 
-Generated, gitignored: `apps/macos/Weakbox.xcodeproj/` (from `apps/macos/project.yml` via XcodeGen; new Swift files need a regenerate, which `make` does), the XCFramework and `WeakboxKit/Sources/WeakboxKit/Generated/` (from `scripts/build-xcframework.sh`). After changing the core's exported API, rebuild before touching Swift code.
+Generated, gitignored: `apps/macos/Oxkey.xcodeproj/` (from `apps/macos/project.yml` via XcodeGen; new Swift files need a regenerate, which `make` does), the XCFramework and `OxkeyKit/Sources/OxkeyKit/Generated/` (from `scripts/build-xcframework.sh`). After changing the core's exported API, rebuild before touching Swift code.
 
 CI (`.github/workflows/rust.yml`) only runs `cargo build`/`cargo test` on Linux, so the core must stay platform-neutral.
 
 ## Architecture
 
 ```
-apps/macos/Weakbox/       SwiftUI app; VaultSession.swift is the single state owner
-apps/macos/WeakboxKit/    Swift package wrapping the XCFramework + generated bindings
-core/                     crate weakbox-core, exported via #[uniffi::export]
+apps/macos/Oxkey/         SwiftUI app; VaultSession.swift is the single state owner
+apps/macos/OxkeyKit/      Swift package wrapping the XCFramework + generated bindings
+core/                     crate oxkey-core, exported via #[uniffi::export]
 uniffi-bindgen/           binding generator binary used by the build script
 ```
 
@@ -56,7 +56,7 @@ uniffi-bindgen/           binding generator binary used by the build script
 - `TouchIDStore`: master password in the data-protection keychain with `.biometryCurrentSet`; needs a team-signed build (`DEVELOPMENT_TEAM` in `project.yml`). App runs without App Sandbox (atomic save writes next to the database).
 - `QuickSearch` (global panel, shortcut configurable in Settings, default Shift+Cmd+Space), `AutoLockMonitor` (idle/sleep/screen lock), `Clipboard` (30 s clear, local-only).
 - `Favicon.swift` is the app's only network access; it runs only when the user asks to download an entry icon.
-- App tests in `apps/macos/WeakboxTests/` exercise `VaultSession` against real temp databases.
+- App tests in `apps/macos/OxkeyTests/` exercise `VaultSession` against real temp databases.
 
 ## Docs
 

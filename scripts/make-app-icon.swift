@@ -1,4 +1,4 @@
-// Draws the Weakbox app icon with CoreGraphics: a white keyhole inside a ring (a vault door seen
+// Draws the Oxkey app icon with CoreGraphics: a white keyhole inside a ring (a vault door seen
 // from the front) on a warm gradient squircle (--dark: graphite background, orange mark). Own
 // artwork on purpose: SF Symbols may not be used in app icons. scripts/make-app-icon.sh uses
 // --layer to draw the mark layers of the Icon Composer icon; without --layer the script renders a

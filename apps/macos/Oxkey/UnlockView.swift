@@ -34,7 +34,7 @@ struct UnlockView: View {
                 .font(.system(size: 52))
                 .foregroundStyle(.tint)
                 .symbolRenderingMode(.hierarchical)
-            Text("Weakbox").font(.largeTitle.weight(.semibold))
+            Text("Oxkey").font(.largeTitle.weight(.semibold))
 
             VStack(spacing: 12) {
                 if let newFileURL {

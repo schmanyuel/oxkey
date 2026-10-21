@@ -2,10 +2,10 @@ import AppKit
 import Carbon.HIToolbox
 import Observation
 import SwiftUI
-import WeakboxKit
+import OxkeyKit
 
 /// A global shortcut (default ⇧⌘Space) from any app: a floating search panel that copies a field of an entry and closes again.
-/// The panel does not activate Weakbox, so the previous app stays in front for pasting.
+/// The panel does not activate Oxkey, so the previous app stays in front for pasting.
 @MainActor
 @Observable
 final class QuickSearch: NSObject, NSWindowDelegate {
@@ -151,7 +151,7 @@ struct QuickSearchView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary)
-                TextField("Search Weakbox", text: $query)
+                TextField("Search Oxkey", text: $query)
                     .textFieldStyle(.plain)
                     .font(.title2)
                     .focused($focused)

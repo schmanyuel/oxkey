@@ -4,7 +4,7 @@ use keepass::{
     db::{fields, EntryId, EntryRef, GroupRef},
     Database, DatabaseKey,
 };
-use weakbox_core::{EntryDraft, GroupNode, Vault, VaultError};
+use oxkey_core::{EntryDraft, GroupNode, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 
@@ -343,10 +343,10 @@ fn keepassxc_reads_upgraded_file() {
     let (_d, path) = kdbx3_copy();
     let v = open(&path);
     v.upgrade_format();
-    edit_password(&v, "Bank Login", "Upgraded By Weakbox", "changed");
+    edit_password(&v, "Bank Login", "Upgraded By Oxkey", "changed");
     v.save().unwrap();
     if let Some(xml) = keepassxc_export(&path) {
-        assert!(xml.contains("Upgraded By Weakbox"));
+        assert!(xml.contains("Upgraded By Oxkey"));
     }
 }
 
@@ -355,10 +355,10 @@ fn keepassxc_reads_upgraded_file() {
 fn keepassxc_reads_saved_file() {
     let (_d, path) = temp_copy();
     let v = open(&path);
-    edit_password(&v, "Bank Login", "Edited By Weakbox", "changed");
+    edit_password(&v, "Bank Login", "Edited By Oxkey", "changed");
     v.save().unwrap();
     if let Some(xml) = keepassxc_export(&path) {
-        assert!(xml.contains("Edited By Weakbox"));
+        assert!(xml.contains("Edited By Oxkey"));
     }
 }
 
@@ -366,11 +366,11 @@ fn keepassxc_reads_saved_file() {
 #[ignore = "needs KEEPASSXC_CLI"]
 fn keepassxc_reads_created_file() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("New By Weakbox.kdbx");
+    let path = dir.path().join("New By Oxkey.kdbx");
     let path = path.to_str().unwrap();
     Vault::create(path.into(), PASSWORD.into(), None).unwrap();
     if let Some(xml) = keepassxc_export(path) {
-        assert!(xml.contains("New By Weakbox"));
+        assert!(xml.contains("New By Oxkey"));
     }
 }
 

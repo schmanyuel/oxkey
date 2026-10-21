@@ -1,7 +1,7 @@
 use std::{fs, os::unix::fs::PermissionsExt, time::Instant};
 
 use keepass::{config::KdfConfig, Database, DatabaseKey};
-use weakbox_core::{EntryDraft, Vault, VaultError};
+use oxkey_core::{EntryDraft, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 

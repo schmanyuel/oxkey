@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import Vision
-import WeakboxKit
+import OxkeyKit
 
 enum QRCode {
     /// Text of the first QR code in `image`, if there is one.

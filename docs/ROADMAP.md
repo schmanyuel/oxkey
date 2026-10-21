@@ -65,7 +65,7 @@ Zero-knowledge: the server only stores the encrypted `.kdbx`. Decryption only ha
   - Volume for data, a backup of old versions (keep the last N), `docker compose` example
 - [ ] **Browser extension (WebExtension, Chrome + Firefox) with WASM core.** Vault source is one of:
   - **Server:** fetch the `.kdbx` from the API and unlock locally. Works without the desktop app
-  - **Local via desktop app:** native messaging to the Weakbox Mac app (the Strongbox way;
+  - **Local via desktop app:** native messaging to the Oxkey Mac app (the Strongbox way;
     KeePassXC-Browser protocol, see Browser section)
   - **Local file:** File System Access API (Chromium only; Firefox has no persistent file handles)
 - [ ] Mac and Android apps can use the server as a sync source (same API)

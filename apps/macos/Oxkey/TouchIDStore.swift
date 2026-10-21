@@ -17,7 +17,7 @@ struct TouchIDStore: Sendable {
     }
 
     /// Separate services keep test items away from the real ones.
-    var service = "dev.weakbox.Weakbox.touch-id"
+    var service = "dev.oxkey.Oxkey.touch-id"
 
     static var isAvailable: Bool {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
@@ -45,7 +45,7 @@ struct TouchIDStore: Sendable {
         var query = baseQuery(database)
         query[kSecValueData as String] = try JSONEncoder().encode(credential)
         query[kSecAttrAccessControl as String] = access
-        query[kSecAttrLabel as String] = "Weakbox Touch ID: \(database.lastPathComponent)"
+        query[kSecAttrLabel as String] = "Oxkey Touch ID: \(database.lastPathComponent)"
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess else { throw Failure.keychain(status) }
     }

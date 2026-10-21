@@ -4,7 +4,7 @@ use keepass::{
     db::{EntryId, EntryRef},
     Database, DatabaseKey,
 };
-use weakbox_core::{Vault, VaultError};
+use oxkey_core::{Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 const BANK: &str = "00000000-0000-0000-0000-000000000012"; // Banking / Bank Login, has note.txt
@@ -113,7 +113,7 @@ fn remove_attachment_keeps_it_in_history_after_save() {
         atts(&b.historical(2).unwrap()),
         [("note.txt".into(), NOTE.to_vec())]
     );
-    // the file still opens with Weakbox, and nothing else changed
+    // the file still opens with Oxkey, and nothing else changed
     let again = open(&path);
     assert!(again.entry(BANK.into()).unwrap().attachments.is_empty());
 }
@@ -210,7 +210,7 @@ fn keepassxc(args: &[&str]) -> Option<Vec<u8>> {
 fn keepassxc_reads_added_attachment_and_history() {
     let (_d, path) = temp_copy();
     let v = open(&path);
-    v.add_attachment(BANK.into(), "added.txt".into(), b"hello weakbox".to_vec())
+    v.add_attachment(BANK.into(), "added.txt".into(), b"hello oxkey".to_vec())
         .unwrap();
     v.remove_attachment(BANK.into(), "note.txt".into()).unwrap();
     v.save().unwrap();
@@ -226,7 +226,7 @@ fn keepassxc_reads_added_attachment_and_history() {
     ]) else {
         return;
     };
-    assert_eq!(data, b"hello weakbox");
+    assert_eq!(data, b"hello oxkey");
     // the whole file, history included, parses in KeePassXC
     let xml =
         String::from_utf8(keepassxc(&["export", "-q", "--format", "xml", &path]).unwrap()).unwrap();

@@ -4,7 +4,7 @@
 <dict>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)dev.weakbox.Weakbox</string>
+		<string>$(AppIdentifierPrefix)dev.oxkey.Oxkey</string>
 	</array>
 </dict>
 </plist>

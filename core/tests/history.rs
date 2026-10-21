@@ -4,7 +4,7 @@ use keepass::{
     db::{fields, EntryId},
     Database, DatabaseKey,
 };
-use weakbox_core::{EntryDraft, Vault, VaultError};
+use oxkey_core::{EntryDraft, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 const BANK: &str = "00000000-0000-0000-0000-000000000012"; // history: old-pass-1, old-pass-2
@@ -180,7 +180,7 @@ fn keepassxc_sees_history_oldest_first() {
     use std::{io::Write, process::Command};
     let (_d, path) = temp_copy();
     let v = open(&path);
-    set_password(&v, "weakbox-newest");
+    set_password(&v, "oxkey-newest");
     v.save().unwrap();
     let Ok(cli) = std::env::var("KEEPASSXC_CLI") else {
         eprintln!("KEEPASSXC_CLI not set");

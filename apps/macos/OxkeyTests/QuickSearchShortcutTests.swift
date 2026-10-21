@@ -1,6 +1,6 @@
 import Carbon.HIToolbox
 import XCTest
-@testable import Weakbox
+@testable import Oxkey
 
 final class QuickSearchShortcutTests: XCTestCase {
     func testLabels() {
@@ -34,7 +34,7 @@ final class QuickSearchShortcutTests: XCTestCase {
     }
 
     func testStoredShortcutIsReadBack() {
-        let name = "weakbox.tests.\(UUID().uuidString)"
+        let name = "oxkey.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         Preferences.register(in: defaults)

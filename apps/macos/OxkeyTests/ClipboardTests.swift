@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import Weakbox
+@testable import Oxkey
 
 @MainActor
 final class ClipboardTests: XCTestCase {

@@ -43,7 +43,7 @@ crate (`core/examples/to_kdbx4.rs`: Argon2 KDF, protects `PIN`). The script then
 against KeePassXC.
 
 `kdbx40-keepassxc.kdbx` is the one KDBX4 file written by KeePassXC itself. It is KDBX 4.0, which
-the keepass crate cannot write (it writes 4.1 only), so Weakbox bumps 4.0 to 4.1 when it opens a
+the keepass crate cannot write (it writes 4.1 only), so Oxkey bumps 4.0 to 4.1 when it opens a
 file. The script builds its XML from `fixture.xml` with two `sed` insertions and checks the header.
 
 Note: re-running `make-fixtures.sh` produces new random keys/salts, so every fixture file changes

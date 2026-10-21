@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
-import WeakboxKit
+import OxkeyKit
 
 /// An entry or group icon: a KeePass built-in icon drawn as an SF Symbol, or the custom PNG
 /// stored in the database.

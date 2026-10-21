@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct WeakboxApp: App {
+struct OxkeyApp: App {
     @State private var session: VaultSession
     @State private var quickSearch: QuickSearch
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -15,7 +15,7 @@ struct WeakboxApp: App {
 
     var body: some Scene {
         // One session, one window: Window instead of WindowGroup (no "+" tab / second windows).
-        Window("Weakbox", id: "main") {
+        Window("Oxkey", id: "main") {
             Group {
                 if session.state == .unlocked {
                     BrowserView()

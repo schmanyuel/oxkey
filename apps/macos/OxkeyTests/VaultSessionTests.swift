@@ -1,11 +1,11 @@
 import AppKit
 import XCTest
-import WeakboxKit
-@testable import Weakbox
+import OxkeyKit
+@testable import Oxkey
 
 @MainActor
 final class VaultSessionTests: XCTestCase {
-    // apps/macos/WeakboxTests/VaultSessionTests.swift -> repo root
+    // apps/macos/OxkeyTests/VaultSessionTests.swift -> repo root
     private var fixture: URL {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { url.deleteLastPathComponent() }
@@ -131,14 +131,14 @@ final class VaultSessionTests: XCTestCase {
 
     private func testTouchIDStore() -> TouchIDStore {
         var store = TouchIDStore()
-        store.service = "dev.weakbox.Weakbox.touch-id.tests.\(UUID().uuidString)"
+        store.service = "dev.oxkey.Oxkey.touch-id.tests.\(UUID().uuidString)"
         return store
     }
 
     func testTouchIDStoreAddsAndRemovesWithoutPrompt() throws {
         try XCTSkipUnless(TouchIDStore.isAvailable, "no Touch ID on this Mac")
         let store = testTouchIDStore()
-        let db = URL(fileURLWithPath: "/tmp/weakbox-touchid-test.kdbx")
+        let db = URL(fileURLWithPath: "/tmp/oxkey-touchid-test.kdbx")
         addTeardownBlock { store.remove(for: db) }
         XCTAssertFalse(store.hasCredential(for: db))
         try store.store(.init(password: "pw", keyfilePath: nil), for: db)
@@ -173,7 +173,7 @@ final class VaultSessionTests: XCTestCase {
 
     /// Own defaults domain per test, so the user's settings never leak in. Auto-save is off unless asked.
     private func testDefaults(autoSave: Bool = false) -> UserDefaults {
-        let name = "weakbox.tests.\(UUID().uuidString)"
+        let name = "oxkey.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         defaults.set(autoSave, forKey: Preferences.autoSave)

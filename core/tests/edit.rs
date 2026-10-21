@@ -1,4 +1,4 @@
-use weakbox_core::{EntryDraft, GroupNode, Vault, VaultError};
+use oxkey_core::{EntryDraft, GroupNode, Vault, VaultError};
 
 fn open() -> std::sync::Arc<Vault> {
     Vault::open(
@@ -349,7 +349,7 @@ fn identical_draft_adds_no_history_and_is_not_dirty() {
 
 #[test]
 fn custom_fields_are_replaced_when_given() {
-    use weakbox_core::CustomField;
+    use oxkey_core::CustomField;
     let field = |key: &str, value: &str, protected: bool| CustomField {
         key: key.into(),
         value: value.into(),

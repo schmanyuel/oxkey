@@ -110,7 +110,7 @@ impl Vault {
 
         let mut db = Database::with_config(new_database_config());
         db.meta.database_name = Some(name.clone());
-        db.meta.generator = Some("Weakbox".into());
+        db.meta.generator = Some("Oxkey".into());
         db.root_mut().name = name;
 
         let mut st = State {

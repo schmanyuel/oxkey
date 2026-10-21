@@ -1,6 +1,6 @@
 use std::{fs, sync::Arc};
 
-use weakbox_core::{EntryDraft, Vault};
+use oxkey_core::{EntryDraft, Vault};
 
 const PASSWORD: &str = "weakbox-test";
 const BANK: &str = "00000000-0000-0000-0000-000000000012";

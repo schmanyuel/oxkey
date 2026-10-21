@@ -1,6 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import WeakboxKit
+import OxkeyKit
 
 /// File > Import…: pick a CSV, Bitwarden JSON or KeePass XML export, review the columns, import.
 struct ImportFlow: ViewModifier {

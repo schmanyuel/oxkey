@@ -1,5 +1,5 @@
 import SwiftUI
-import WeakboxKit
+import OxkeyKit
 
 /// Popover of the entry editor: settings, a live preview, and "Use Password" to fill the field.
 /// The settings are remembered across launches; generated passwords never are.

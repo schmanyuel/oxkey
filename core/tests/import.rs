@@ -1,6 +1,6 @@
 use std::{fs, sync::Arc};
 
-use weakbox_core::{read_csv, read_import, totp, GroupNode, ImportField, Vault, VaultError};
+use oxkey_core::{read_csv, read_import, totp, GroupNode, ImportField, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 
@@ -185,7 +185,7 @@ fn imports_bitwarden_json_with_cards_identities_and_hidden_fields() {
         (mail.url.as_str(), mail.password.as_str()),
         ("https://mail.example", "mail-secret")
     );
-    let field = |e: &weakbox_core::EntryDetail, k: &str| {
+    let field = |e: &oxkey_core::EntryDetail, k: &str| {
         e.custom_fields
             .iter()
             .find(|f| f.key == k)
