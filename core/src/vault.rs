@@ -8,8 +8,8 @@ use std::{
 use keepass::{
     config::{DatabaseConfig, DatabaseVersion, KdfConfig},
     db::{
-        fields, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef, GroupId, GroupRef,
-        Times, Value,
+        fields, AttachmentId, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef,
+        GroupId, GroupRef, History, Times, Value,
     },
     error::{CryptographyError, DatabaseKeyError},
     Database, DatabaseKey,
@@ -19,7 +19,10 @@ use uuid::Uuid;
 
 use crate::{
     error::VaultError,
-    model::{AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode},
+    model::{
+        AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode,
+        HistoryVersion,
+    },
     save::{file_sha256, write_atomically},
 };
 
@@ -276,6 +279,7 @@ impl Vault {
                         moved_to = e.move_to(gid);
                     }
                 });
+                move_snapshot_last(&mut st.db, eid);
                 // The fields are already edited at this point, so mark dirty before bailing out.
                 st.touch();
                 moved_to.map_err(|_| VaultError::NotFound { id: group_id })?;
@@ -348,6 +352,82 @@ impl Vault {
         Ok(())
     }
 
+    /// The entry's older versions, oldest first.
+    pub fn entry_history(&self, id: String) -> Result<Vec<HistoryVersion>, VaultError> {
+        let st = self.lock();
+        let entry = st
+            .db
+            .entry(parse_entry_id(&id)?)
+            .ok_or(VaultError::NotFound { id })?;
+        let count = entry.history.as_ref().map_or(0, |h| h.get_entries().len());
+        Ok((0..count)
+            .filter_map(|i| entry.historical(i))
+            .enumerate()
+            .map(|(i, v)| HistoryVersion {
+                index: i as u32,
+                modified: v.times.last_modification.map(|t| t.and_utc().timestamp()),
+                entry: entry_detail(&v),
+            })
+            .collect())
+    }
+
+    /// Makes history version `index` the current one: fields, tags, auto-type, colors and
+    /// attachments (the icon stays). The current version goes into the history first, so the
+    /// restore can be undone the same way.
+    pub fn restore_version(&self, entry_id: String, index: u32) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        let not_found = || VaultError::NotFound {
+            id: format!("{entry_id} version {index}"),
+        };
+        let (old, files) = {
+            let entry = st.db.entry(eid).ok_or_else(not_found)?;
+            let version = entry.historical(index as usize).ok_or_else(not_found)?;
+            let files: Vec<(String, AttachmentId, Value<Vec<u8>>)> = version
+                .attachments_named()
+                .map(|(name, a)| (name.to_string(), a.id(), a.data.clone()))
+                .collect();
+            ((*version).clone(), files)
+        };
+        snapshot_into_history(&mut st.db, eid);
+        {
+            let mut e = st.db.entry_mut(eid).expect("entry checked above");
+            e.fields = old.fields;
+            e.tags = old.tags;
+            e.autotype = old.autotype;
+            e.custom_data = old.custom_data;
+            e.foreground_color = old.foreground_color;
+            e.background_color = old.background_color;
+            e.override_url = old.override_url;
+            e.quality_check = old.quality_check;
+        }
+        let current: Vec<(String, AttachmentId)> = st
+            .db
+            .entry(eid)
+            .expect("entry checked above")
+            .attachments_named()
+            .map(|(name, a)| (name.to_string(), a.id()))
+            .collect();
+        for (name, id) in &current {
+            if !files.iter().any(|(n, f, _)| n == name && f == id) {
+                detach_attachment(&mut st.db, eid, name);
+            }
+        }
+        for (name, id, data) in files {
+            if !current.iter().any(|(n, c)| *n == name && *c == id) {
+                // ponytail: re-adds a copy of the binary the history version uses, so the file
+                // stores it twice; the crate has no public way to share a binary between versions
+                st.db
+                    .entry_mut(eid)
+                    .expect("entry checked above")
+                    .add_attachment(name, data);
+            }
+        }
+        st.db.remove_unused_attachments();
+        st.touch();
+        Ok(())
+    }
+
     /// Moves the entry to the recycle bin, which is created on first use. An entry already in the
     /// bin, or in a database whose bin is turned off, is deleted for good (`deletes_permanently`).
     pub fn delete_entry(&self, id: String) -> Result<(), VaultError> {
@@ -365,6 +445,7 @@ impl Vault {
             Some(bin) => e.track_changes().move_to(bin).expect("the bin exists"),
             None => e.track_changes().remove(),
         }
+        move_snapshot_last(&mut st.db, eid);
         st.touch();
         Ok(())
     }
@@ -413,6 +494,7 @@ impl Vault {
                 .entry_mut(EntryId::from_uuid(uuid))
                 .expect("entry checked above");
             e.track_changes().move_to(target).expect("target exists");
+            move_snapshot_last(db, EntryId::from_uuid(uuid));
             target
         } else if let Some(g) = db.group(GroupId::from_uuid(uuid)) {
             if Some(g.id()) == bin || g.parent().is_none() {
@@ -663,6 +745,33 @@ fn snapshot_into_history(db: &mut Database, eid: EntryId) {
     if let Some(mut e) = db.entry_mut(eid) {
         e.edit_tracking(|e| e.times.last_modification = Some(Times::now()));
     }
+    move_snapshot_last(db, eid);
+}
+
+/// keepass 0.17's change tracking puts the new snapshot at the front of the history, but KeePass
+/// and KeePassXC keep it oldest first and trim from the front when `HistoryMaxItems` is reached,
+/// which would drop the newest snapshot first. Moves it to the end. Call right after every
+/// tracked entry change; an entry that was deleted for good is skipped.
+fn move_snapshot_last(db: &mut Database, eid: EntryId) {
+    let Some(mut e) = db.entry_mut(eid) else {
+        return;
+    };
+    let Some(history) = e.history.take() else {
+        return;
+    };
+    let mut versions = history.get_entries().clone();
+    if !versions.is_empty() {
+        let newest = versions.remove(0);
+        versions.push(newest);
+    }
+    // add_entry inserts at the front, so add newest first
+    let mut ordered = History::default();
+    for v in versions.into_iter().rev() {
+        ordered.add_entry(v);
+    }
+    e.history = Some(ordered);
+    // the attachments refer to history positions, which changed
+    db.remove_unused_attachments();
 }
 
 /// Removes attachment `name` from the current version of the entry only; a missing name is a
@@ -890,7 +999,7 @@ mod tests {
                     .as_ref()
                     .unwrap()
                     .get_entries()
-                    .first()
+                    .last()
                     .map(|h| h.get(fields::PASSWORD).unwrap().to_string()),
             )
         };

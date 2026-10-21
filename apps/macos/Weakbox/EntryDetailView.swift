@@ -7,6 +7,8 @@ import WeakboxKit
 struct EntryDetailView: View {
     let entry: EntryDetail
 
+    @Environment(VaultSession.self) private var session
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -31,6 +33,8 @@ struct EntryDetailView: View {
                 }
 
                 AttachmentsSection(entryId: entry.id, attachments: entry.attachments)
+
+                HistorySection(entryId: entry.id, versions: session.history(entryId: entry.id))
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,6 +142,117 @@ private struct AttachmentsSection: View {
 
     private func attempt(_ body: () throws -> Void) {
         do { try body() } catch { session.report(error) }
+    }
+}
+
+/// Older versions of the entry, newest first. Hidden when there are none.
+private struct HistorySection: View {
+    let entryId: String
+    let versions: [HistoryVersion]
+
+    @State private var shown: HistoryVersion?
+
+    var body: some View {
+        if !versions.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("History").font(.subheadline).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    ForEach(versions.reversed(), id: \.index) { version in
+                        Button { shown = version } label: {
+                            HStack(spacing: 8) {
+                                Text(modifiedText(version)).monospacedDigit()
+                                Text(version.entry.title).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 14)
+                    }
+                }
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .sheet(isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil } })) {
+                if let shown {
+                    HistoryVersionView(entryId: entryId, version: shown)
+                }
+            }
+        }
+    }
+}
+
+private func modifiedText(_ version: HistoryVersion) -> String {
+    guard let seconds = version.modified else { return "Unknown date" }
+    return Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .abbreviated, time: .shortened)
+}
+
+/// One older version, read-only, with Restore.
+private struct HistoryVersionView: View {
+    let entryId: String
+    let version: HistoryVersion
+
+    @State private var confirmRestore = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(VaultSession.self) private var session
+
+    var body: some View {
+        let entry = version.entry
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title).font(.title2.weight(.semibold))
+                        Text("Version from \(modifiedText(version))").foregroundStyle(.secondary)
+                    }
+                    VStack(spacing: 0) {
+                        FieldRow(label: "Username", value: entry.username)
+                        FieldRow(label: "Password", value: entry.password, isSecret: true)
+                        FieldRow(label: "URL", value: entry.url)
+                        ForEach(entry.customFields, id: \.key) { field in
+                            FieldRow(label: field.key, value: field.value, isSecret: field.protected)
+                        }
+                    }
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                    if !entry.notes.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Notes").font(.subheadline).foregroundStyle(.secondary)
+                            Text(entry.notes).textSelection(.enabled)
+                        }
+                    }
+                    if !entry.attachments.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Attachments").font(.subheadline).foregroundStyle(.secondary)
+                            Text(entry.attachments.map(\.name).joined(separator: ", "))
+                        }
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Restore This Version…") { confirmRestore = true }
+            }
+            .padding(14)
+        }
+        .frame(minWidth: 460, minHeight: 420)
+        .confirmationDialog("Restore this version?", isPresented: $confirmRestore) {
+            Button("Restore") {
+                do {
+                    try session.restoreVersion(entryId: entryId, index: version.index)
+                    dismiss()
+                } catch {
+                    session.report(error)
+                }
+            }
+        } message: {
+            Text("The current version goes into the history, so you can switch back.")
+        }
     }
 }
 

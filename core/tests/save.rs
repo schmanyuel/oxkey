@@ -103,9 +103,15 @@ fn save_preserves_unseen_data() {
 
     assert_eq!(b.history.as_ref().unwrap().get_entries().len(), 2);
     assert_eq!(a.history.as_ref().unwrap().get_entries().len(), 3);
-    // the newest history item is the pre-edit version
+    // the newest history item, at the end like in KeePass, is the pre-edit version
     assert_eq!(
-        a.history.as_ref().unwrap().get_entries()[0].get(fields::PASSWORD),
+        a.history
+            .as_ref()
+            .unwrap()
+            .get_entries()
+            .last()
+            .unwrap()
+            .get(fields::PASSWORD),
         Some("bank-pass-3")
     );
 

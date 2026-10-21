@@ -353,6 +353,20 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: preview.path))
     }
 
+    func testHistoryAndRestore() async throws {
+        let session = await unlocked(try tempCopy())
+        let bank = try XCTUnwrap(session.search("bank login").first).id
+        XCTAssertEqual(session.history(entryId: bank).map(\.entry.password), ["old-pass-1", "old-pass-2"])
+
+        try session.restoreVersion(entryId: bank, index: 0)
+        XCTAssertTrue(session.isDirty)
+        XCTAssertEqual(session.entry(id: bank)?.password, "old-pass-1")
+        XCTAssertEqual(session.history(entryId: bank).last?.entry.password, "bank-pass-3")
+
+        XCTAssertThrowsError(try session.restoreVersion(entryId: bank, index: 99))
+        XCTAssertEqual(session.history(entryId: "nope"), [])
+    }
+
     func testAttachmentFileNamesStayInTheirFolder() {
         XCTAssertEqual(VaultSession.fileName(for: "../../etc/passwd"), "passwd")
         XCTAssertEqual(VaultSession.fileName(for: ".."), "Attachment")

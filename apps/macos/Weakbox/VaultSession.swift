@@ -403,6 +403,18 @@ final class VaultSession {
         if selectedInside { selectedGroupId = root?.id }
     }
 
+    // MARK: History
+
+    /// The entry's older versions, oldest first; empty for a locked database or a missing entry.
+    func history(entryId: String) -> [HistoryVersion] {
+        (try? vault?.entryHistory(id: entryId)) ?? []
+    }
+
+    /// Makes an older version current; the current one goes into the history.
+    func restoreVersion(entryId: String, index: UInt32) throws {
+        try mutate { try $0.restoreVersion(entryId: entryId, index: index) }
+    }
+
     // MARK: Attachments
 
     /// Where Quick Look previews of attachments go: decrypted copies, each in its own folder so the

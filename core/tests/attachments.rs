@@ -90,10 +90,10 @@ fn add_attachment_saves_and_keeps_old_version_in_history() {
             ("note.txt".into(), NOTE.to_vec())
         ]
     );
-    // history: the version before the add, with only note.txt
+    // history: the version before the add, with only note.txt, newest last
     assert_eq!(b.history.as_ref().unwrap().get_entries().len(), 3);
     assert_eq!(
-        atts(&b.historical(0).unwrap()),
+        atts(&b.historical(2).unwrap()),
         [("note.txt".into(), NOTE.to_vec())]
     );
 }
@@ -110,7 +110,7 @@ fn remove_attachment_keeps_it_in_history_after_save() {
     let b = bank(&db);
     assert!(atts(&b).is_empty());
     assert_eq!(
-        atts(&b.historical(0).unwrap()),
+        atts(&b.historical(2).unwrap()),
         [("note.txt".into(), NOTE.to_vec())]
     );
     // the file still opens with Weakbox, and nothing else changed
@@ -136,11 +136,11 @@ fn adding_an_existing_name_replaces_it_and_history_keeps_the_old_data() {
     let b = bank(&db);
     assert!(atts(&b).is_empty());
     assert_eq!(
-        atts(&b.historical(0).unwrap()),
+        atts(&b.historical(3).unwrap()),
         [("note.txt".into(), b"new".to_vec())]
     );
     assert_eq!(
-        atts(&b.historical(1).unwrap()),
+        atts(&b.historical(2).unwrap()),
         [("note.txt".into(), NOTE.to_vec())]
     );
     assert_eq!(db.num_attachments(), 2);

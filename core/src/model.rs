@@ -44,6 +44,16 @@ pub struct EntryDetail {
     pub attachments: Vec<AttachmentInfo>,
 }
 
+/// An older version of an entry, from its history.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HistoryVersion {
+    /// Position in the history, 0 = oldest. Pass it to `Vault::restore_version`.
+    pub index: u32,
+    /// When this version was last modified, in Unix seconds; `None` if the file does not say.
+    pub modified: Option<i64>,
+    pub entry: EntryDetail,
+}
+
 /// Input for creating (`id: None`) or editing an entry. Attachments of an existing entry are
 /// left untouched.
 #[derive(Debug, Clone, uniffi::Record)]
