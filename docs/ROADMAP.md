@@ -13,7 +13,7 @@ All items below are committed follow-ups, roughly in order.
 - [ ] Recycle bin (KeePass-compatible) instead of hard delete
 - [ ] Attachments: view, add, export
 - [ ] Entry history: view and restore
-- [ ] Create new database (KDBX 4, Argon2id, sane defaults)
+- [x] Create new database (KDBX 4, Argon2id, sane defaults)
 - [ ] Auto-lock on idle / sleep / screen lock
 - [ ] Tags, custom icons, favicons
 - [ ] Merge on external change (instead of refusing save)

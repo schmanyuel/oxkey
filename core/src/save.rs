@@ -9,17 +9,30 @@ pub(crate) fn file_sha256(path: &Path) -> Result<[u8; 32], VaultError> {
 }
 
 /// Replaces `path` with `bytes` so that readers see either the old or the new file, never a
-/// partial one: temp file in the same directory, fsync, rename. Keeps the original permissions.
+/// partial one: temp file in the same directory, fsync, rename. Keeps the original permissions;
+/// a file that does not exist yet is created owner-only (0600).
 /// On any error the original file is untouched and the temp file is removed.
 pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), VaultError> {
     // resolve symlinks so the rename replaces the real file, not the link
-    let path = fs::canonicalize(path)?;
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let perms = fs::metadata(&path)?.permissions();
+    let (path, perms) = match fs::canonicalize(path) {
+        Ok(p) => {
+            let perms = fs::metadata(&p)?.permissions();
+            (p, Some(perms))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (path.to_path_buf(), None),
+        Err(e) => return Err(e.into()),
+    };
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
 
+    // NamedTempFile is created 0600
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     tmp.write_all(bytes)?;
-    tmp.as_file().set_permissions(perms)?;
+    if let Some(perms) = perms {
+        tmp.as_file().set_permissions(perms)?;
+    }
     tmp.as_file().sync_all()?;
     tmp.persist(&path).map_err(|e| e.error)?;
     // best effort: make the rename itself durable

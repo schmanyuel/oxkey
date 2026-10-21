@@ -5,7 +5,7 @@ use std::{
 };
 
 use keepass::{
-    config::{DatabaseConfig, DatabaseVersion},
+    config::{DatabaseConfig, DatabaseVersion, KdfConfig},
     db::{
         fields, DatabaseOpenError, DatabaseSaveError, Entry, EntryId, EntryRef, GroupId, GroupRef,
         Times,
@@ -65,6 +65,50 @@ impl Vault {
         let bytes = fs::read(&path)?;
         let keyfile = keyfile_path.map(fs::read).transpose()?;
         Self::from_bytes(bytes, password, keyfile, Some(PathBuf::from(path)))
+    }
+
+    /// Creates an empty KDBX 4 database at `path` and writes it right away (replacing an
+    /// existing file there; the caller confirms that). A password is required, the key file is
+    /// an existing one. The root group is named after the file.
+    #[uniffi::constructor]
+    pub fn create(
+        path: String,
+        password: String,
+        keyfile_path: Option<String>,
+    ) -> Result<Arc<Vault>, VaultError> {
+        if password.is_empty() {
+            return Err(VaultError::InvalidOperation {
+                message: "a new database needs a password".into(),
+            });
+        }
+        let mut key = DatabaseKey::new().with_password(&password);
+        if let Some(k) = keyfile_path {
+            key = key.with_keyfile(&mut fs::File::open(k)?)?;
+        }
+        let path = PathBuf::from(path);
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Passwords".into());
+
+        let mut db = Database::with_config(new_database_config());
+        db.meta.database_name = Some(name.clone());
+        db.meta.generator = Some("Weakbox".into());
+        db.root_mut().name = name;
+
+        let mut st = State {
+            db,
+            key,
+            path: Some(path.clone()),
+            file_hash: [0; 32],
+            dirty: false,
+        };
+        let bytes = serialize(&st)?;
+        write_atomically(&path, &bytes)?;
+        st.file_hash = Sha256::digest(&bytes).into();
+        Ok(Arc::new(Vault {
+            state: Mutex::new(st),
+        }))
     }
 
     /// Opens a database from memory (browser extension, Android `content://`, server). Such a
@@ -291,6 +335,21 @@ impl Vault {
         // stays structurally valid. Keep serving it rather than bricking an open vault.
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// Settings for new databases. The keepass crate's default KDF (Argon2d, 1 MiB) is far too weak,
+/// so use Argon2id with 64 MiB like KeePassXC.
+// ponytail: fixed 40 iterations (~0.5 s on Apple Silicon) instead of KeePassXC's 1-second
+// benchmark; add a benchmark if unlocks feel too fast or too slow on real hardware.
+fn new_database_config() -> DatabaseConfig {
+    let mut config = DatabaseConfig::default();
+    config.kdf_config = KdfConfig::Argon2id {
+        iterations: 40,
+        memory: 64 * 1024 * 1024,
+        parallelism: 4,
+        version: argon2::Version::Version13,
+    };
+    config
 }
 
 fn serialize(st: &State) -> Result<Vec<u8>, VaultError> {

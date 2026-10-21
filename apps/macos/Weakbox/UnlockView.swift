@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,10 +10,19 @@ struct UnlockView: View {
     // completion handler does not depend on the order SwiftUI resets isImporting.
     @State private var isImporting = false
     @State private var importTarget: ImportTarget = .database
+    /// Set while creating a new database: the file chosen in the save panel.
+    @State private var newFileURL: URL?
+    @State private var confirmPassword = ""
 
     private enum ImportTarget { case database, keyfile }
 
     private var isUnlocking: Bool { session.state == .unlocking }
+    private var isCreating: Bool { newFileURL != nil }
+    private var passwordsMismatch: Bool { !confirmPassword.isEmpty && confirmPassword != password }
+    private var canSubmit: Bool {
+        guard !isUnlocking else { return false }
+        return isCreating ? !password.isEmpty && password == confirmPassword : session.fileURL != nil
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -23,16 +33,29 @@ struct UnlockView: View {
             Text("Weakbox").font(.largeTitle.weight(.semibold))
 
             VStack(spacing: 12) {
-                fileRow(
-                    icon: "doc.fill",
-                    title: session.fileURL?.lastPathComponent ?? "Choose database…",
-                    isPlaceholder: session.fileURL == nil
-                ) { choose(.database) }
+                if let newFileURL {
+                    fileRow(icon: "doc.badge.plus", title: newFileURL.lastPathComponent, isPlaceholder: false) {
+                        chooseNewFile()
+                    }
+                } else {
+                    fileRow(
+                        icon: "doc.fill",
+                        title: session.fileURL?.lastPathComponent ?? "Choose database…",
+                        isPlaceholder: session.fileURL == nil
+                    ) { choose(.database) }
+                }
 
-                SecureField("Master password", text: $password)
+                SecureField(isCreating ? "New master password" : "Master password", text: $password)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)
-                    .onSubmit(unlock)
+                    .onSubmit(submit)
+
+                if isCreating {
+                    SecureField("Repeat master password", text: $confirmPassword)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.large)
+                        .onSubmit(submit)
+                }
 
                 HStack {
                     fileRow(
@@ -49,23 +72,33 @@ struct UnlockView: View {
                 }
             }
 
-            if let message = session.errorMessage {
+            if passwordsMismatch {
+                Label("The passwords do not match.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.callout)
+            } else if let message = session.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .font(.callout)
             }
 
-            Button(action: unlock) {
+            Button(action: submit) {
                 if isUnlocking {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 } else {
-                    Text("Unlock").frame(maxWidth: .infinity)
+                    Text(isCreating ? "Create Database" : "Unlock").frame(maxWidth: .infinity)
                 }
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
-            .disabled(session.fileURL == nil || isUnlocking)
+            .disabled(!canSubmit)
+
+            Button(isCreating ? "Open Existing Database Instead" : "New Database…") {
+                if isCreating { leaveCreate() } else { chooseNewFile() }
+            }
+            .buttonStyle(.link)
+            .disabled(isUnlocking)
         }
         .frame(width: 320)
         .padding(40)
@@ -84,7 +117,14 @@ struct UnlockView: View {
         .onChange(of: session.openRequested, initial: true) {
             if session.openRequested {
                 session.openRequested = false
+                leaveCreate()
                 choose(.database)
+            }
+        }
+        .onChange(of: session.createRequested, initial: true) {
+            if session.createRequested {
+                session.createRequested = false
+                chooseNewFile()
             }
         }
         .onChange(of: session.state) {
@@ -108,13 +148,37 @@ struct UnlockView: View {
         isImporting = true
     }
 
-    private func unlock() {
-        guard let url = session.fileURL, !isUnlocking else { return }
+    /// Save panel for the new database; it asks before replacing an existing file.
+    private func chooseNewFile() {
+        let panel = NSSavePanel()
+        panel.title = "New Database"
+        panel.nameFieldStringValue = "Passwords.kdbx"
+        panel.allowedContentTypes = [UTType(filenameExtension: "kdbx") ?? .data]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        newFileURL = url
+        session.errorMessage = nil
+    }
+
+    private func leaveCreate() {
+        newFileURL = nil
+        confirmPassword = ""
+    }
+
+    private func submit() {
+        guard canSubmit else { return }
         let pw = password
         let key = keyfileURL
+        let newURL = newFileURL
         Task {
-            await session.unlock(fileURL: url, password: pw, keyfileURL: key)
-            if session.state == .unlocked { password = "" }
+            if let newURL {
+                await session.create(fileURL: newURL, password: pw, keyfileURL: key)
+            } else if let url = session.fileURL {
+                await session.unlock(fileURL: url, password: pw, keyfileURL: key)
+            }
+            if session.state == .unlocked {
+                password = ""
+                leaveCreate()
+            }
         }
     }
 }

@@ -1,3 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["core", "uniffi-bindgen"]
+
+# Argon2 at 64 MiB is unbearably slow unoptimized; keeps `cargo test` fast.
+[profile.dev.package.rust-argon2]
+opt-level = 3

@@ -354,6 +354,18 @@ fn keepassxc_reads_saved_file() {
     }
 }
 
+#[test]
+#[ignore = "needs KEEPASSXC_CLI"]
+fn keepassxc_reads_created_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("New By Weakbox.kdbx");
+    let path = path.to_str().unwrap();
+    Vault::create(path.into(), PASSWORD.into(), None).unwrap();
+    if let Some(xml) = keepassxc_export(path) {
+        assert!(xml.contains("New By Weakbox"));
+    }
+}
+
 fn fixture40() -> String {
     format!(
         "{}/tests/fixtures/kdbx40-keepassxc.kdbx",

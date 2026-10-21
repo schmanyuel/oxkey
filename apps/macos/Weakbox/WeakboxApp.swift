@@ -32,6 +32,9 @@ struct WeakboxApp: App {
                     .keyboardShortcut("e")
                     .disabled(session.state != .unlocked || session.selectedEntryId == nil || session.editor != nil)
                 Divider()
+                Button("New Database…") { session.requestCreate() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(session.state == .unlocking || session.isSaving || session.editor != nil)
                 Button("Open…") { session.requestOpen() }
                     .keyboardShortcut("o")
                     .disabled(session.state == .unlocking || session.isSaving || session.editor != nil)

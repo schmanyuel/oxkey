@@ -65,6 +65,30 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNil(session.errorMessage)
     }
 
+    func testCreateOpensEmptyDatabaseThatReopens() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Family.kdbx")
+
+        let session = VaultSession()
+        await session.create(fileURL: url, password: "", keyfileURL: nil)
+        XCTAssertEqual(session.state, .locked)
+        XCTAssertNotNil(session.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+
+        await session.create(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertEqual(session.fileURL, url)
+        XCTAssertEqual(session.root?.name, "Family")
+        XCTAssertEqual(session.selectedGroupId, session.root?.id)
+        XCTAssertFalse(session.isDirty)
+
+        session.lock()
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.state, .unlocked)
+    }
+
     // MARK: Editing and saving (always on temp copies, never the committed fixtures)
 
     private func tempCopy(of name: String = "kdbx4-password.kdbx") throws -> URL {

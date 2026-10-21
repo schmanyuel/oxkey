@@ -1269,6 +1269,7 @@ name = "weakbox-core"
 version = "0.1.0"
 dependencies = [
  "keepass",
+ "rust-argon2",
  "sha2",
  "tempfile",
  "thiserror",

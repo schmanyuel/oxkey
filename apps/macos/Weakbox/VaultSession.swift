@@ -30,7 +30,7 @@ struct EditorRequest: Identifiable {
 final class VaultSession {
     enum State { case locked, unlocking, unlocked }
     /// What to do once unsaved edits are saved or discarded.
-    enum PendingAction { case lock, open, quit, closeWindow }
+    enum PendingAction { case lock, open, create, quit, closeWindow }
 
     static let changedOnDiskMessage = "The database was changed by another app. Your changes were not saved."
     static let reopenWarning = "Reopening discards your unsaved changes."
@@ -45,6 +45,8 @@ final class VaultSession {
     var fileURL: URL?
     /// Set by the Open menu command; the unlock screen shows the file chooser.
     var openRequested = false
+    /// Set by the New Database menu command; the unlock screen shows the save panel.
+    var createRequested = false
 
     /// Unsaved edits exist (updated after every edit and save).
     private(set) var isDirty = false
@@ -75,18 +77,29 @@ final class VaultSession {
     // MARK: Unlock / lock
 
     func unlock(fileURL: URL, password: String, keyfileURL: URL?) async {
+        let path = fileURL.path
+        let keyPath = keyfileURL?.path
+        await load(fileURL) {
+            try Vault.open(path: path, password: password.isEmpty ? nil : password, keyfilePath: keyPath)
+        }
+    }
+
+    /// Writes a new, empty database to `fileURL` (replacing a file the save panel confirmed) and opens it.
+    func create(fileURL: URL, password: String, keyfileURL: URL?) async {
+        let path = fileURL.path
+        let keyPath = keyfileURL?.path
+        await load(fileURL) { try Vault.create(path: path, password: password, keyfilePath: keyPath) }
+    }
+
+    private func load(_ fileURL: URL, _ makeVault: @escaping @Sendable () throws -> Vault) async {
         guard state != .unlocking else { return }
         self.fileURL = fileURL
         errorMessage = nil
         state = .unlocking
         attempt += 1
         let token = attempt
-        let path = fileURL.path
-        let keyPath = keyfileURL?.path
         // The KDF is slow: keep it off the main actor.
-        let result = await Task.detached {
-            Result { try Vault.open(path: path, password: password.isEmpty ? nil : password, keyfilePath: keyPath) }
-        }.value
+        let result = await Task.detached { Result { try makeVault() } }.value
         guard token == attempt else { return }
         switch result {
         case .success(let vault):
@@ -142,6 +155,11 @@ final class VaultSession {
         if requestLock(then: .open) { openRequested = true }
     }
 
+    /// Cmd+Shift+N: back to the unlock screen with the save panel for a new database.
+    func requestCreate() {
+        if requestLock(then: .create) { createRequested = true }
+    }
+
     /// Answer of the Save / Discard / Cancel prompt.
     func resolveUnsavedPrompt(save: Bool?) async {
         pendingUnsavedPrompt = false
@@ -157,6 +175,7 @@ final class VaultSession {
         switch action {
         case .lock: break
         case .open: openRequested = true
+        case .create: createRequested = true
         case .quit: NSApp.terminate(nil)
         case .closeWindow: NSApp.windows.first { $0.delegate is CloseGuard }?.close()
         }
