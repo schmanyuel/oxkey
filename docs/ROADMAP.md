@@ -8,7 +8,7 @@ All items below are committed follow-ups, roughly in order.
 
 - [x] Search (title, username, URL, notes, tags)
 - [x] Quick Search window (global shortcut)
-- [ ] Configurable Quick Search shortcut (fixed to Shift+Cmd+Space for now)
+- [x] Configurable Quick Search shortcut
 - [x] Password generator (character sets + diceware)
 - [x] TOTP display and copy (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy `TOTP Seed`)
 - [x] Custom field editing (add, rename, remove, protect)

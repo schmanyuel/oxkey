@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 /// UserDefaults keys of the settings window (read by `VaultSession` and `AutoLockMonitor`) and app state.
@@ -8,13 +9,21 @@ enum Preferences {
     static let autoLockMinutes = "autoLockMinutes"
     /// Bool: lock when the Mac sleeps, the screen locks or the screen saver starts.
     static let lockOnSleep = "lockOnSleep"
-    /// Bool: ⇧⌘Space opens Quick Search from any app.
+    /// Bool: the Quick Search shortcut opens it from any app.
     static let quickSearch = "quickSearch"
+    /// Int: Carbon virtual key code of the Quick Search shortcut.
+    static let quickSearchKeyCode = "quickSearchKeyCode"
+    /// Int: Carbon modifier flags of the Quick Search shortcut.
+    static let quickSearchModifiers = "quickSearchModifiers"
     /// String: path of the database opened or created last, chosen again at launch.
     static let lastDatabase = "lastDatabase"
 
     static func register(in defaults: UserDefaults) {
-        defaults.register(defaults: [autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true])
+        defaults.register(defaults: [
+            autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true,
+            quickSearchKeyCode: Int(Shortcut.standard.keyCode),
+            quickSearchModifiers: Int(Shortcut.standard.modifiers),
+        ])
     }
 }
 
@@ -24,7 +33,13 @@ struct SettingsView: View {
     @AppStorage(Preferences.autoLockMinutes) private var autoLockMinutes = 5
     @AppStorage(Preferences.lockOnSleep) private var lockOnSleep = true
     @AppStorage(Preferences.quickSearch) private var quickSearchOn = true
+    @AppStorage(Preferences.quickSearchKeyCode) private var keyCode = Int(Shortcut.standard.keyCode)
+    @AppStorage(Preferences.quickSearchModifiers) private var modifiers = Int(Shortcut.standard.modifiers)
     @Environment(QuickSearch.self) private var quickSearch
+
+    private var shortcut: Shortcut {
+        Shortcut(keyCode: UInt32(clamping: keyCode), modifiers: UInt32(clamping: modifiers))
+    }
 
     var body: some View {
         Form {
@@ -47,11 +62,19 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Open Quick Search with \(QuickSearch.shortcutLabel)", isOn: $quickSearchOn)
+                Toggle("Open Quick Search from any app", isOn: $quickSearchOn)
+                LabeledContent("Shortcut") {
+                    HStack {
+                        ShortcutRecorder(shortcut: shortcut) { keyCode = Int($0.keyCode); modifiers = Int($0.modifiers) }
+                        Button("Reset") { keyCode = Int(Shortcut.standard.keyCode); modifiers = Int(Shortcut.standard.modifiers) }
+                            .disabled(shortcut == .standard)
+                    }
+                }
+                .disabled(!quickSearchOn)
             } footer: {
                 Group {
                     if quickSearch.shortcutTaken {
-                        Text("\(QuickSearch.shortcutLabel) is already used by another app or by macOS.")
+                        Text("\(shortcut.label) is already used by another app or by macOS.")
                             .foregroundStyle(.red)
                     } else {
                         Text("Works from any app. Return copies the password, \u{2318}B the username, \u{2318}T the one-time code.")
@@ -64,5 +87,38 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize()
+    }
+}
+
+/// Shows the shortcut; a click waits for the next key combination.
+private struct ShortcutRecorder: View {
+    let shortcut: Shortcut
+    let onChange: (Shortcut) -> Void
+
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button(monitor == nil ? shortcut.label : "Type shortcut\u{2026}") {
+            monitor == nil ? start() : stop()
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private func start() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == UInt16(kVK_Escape) {
+                stop()
+            } else if let picked = Shortcut(event: event) {
+                onChange(picked)
+                stop()
+            }
+            // swallowed either way; a key without Command/Control/Option keeps waiting
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }

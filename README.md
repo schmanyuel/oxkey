@@ -14,7 +14,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Create a new KDBX 4 database (Argon2id, 64 MiB) with a password and an optional existing key file.
 - Browse groups and entries; copy username and password.
 - Search entries by title, username, URL, notes and tags (all words must match; passwords are not searched).
-- Quick Search from any app with Shift+Cmd+Space: a floating panel where Return copies the password, Cmd+B the username and Cmd+T the one-time code. A locked database asks for Touch ID first. Can be turned off in Settings.
+- Quick Search from any app with Shift+Cmd+Space (changeable in Settings): a floating panel where Return copies the password, Cmd+B the username and Cmd+T the one-time code. A locked database asks for Touch ID first. Can be turned off in Settings.
 - Password generator in the entry editor: character sets with length, or Diceware passphrases from the EFF wordlist, with a strength estimate.
 - One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries, including Steam Guard codes. Set up TOTP in the entry editor from a secret key, an `otpauth://` URI or a QR code image (pasted screenshot or file); it is stored in the KeePassXC format.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
