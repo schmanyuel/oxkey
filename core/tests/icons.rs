@@ -1,6 +1,6 @@
 use std::{fs, sync::Arc};
 
-use weakbox_core::{EntryIcon, GroupNode, Vault, VaultError};
+use weakbox_core::{EntryDraft, EntryIcon, GroupNode, Vault, VaultError};
 
 const PASSWORD: &str = "weakbox-test";
 const BANK: &str = "00000000-0000-0000-0000-000000000012"; // custom icon, 2 history versions
@@ -166,6 +166,67 @@ fn set_icon_image_reuses_identical_png_and_survives_save() {
         })
         .collect();
     assert_eq!(custom_ids.len(), 2);
+}
+
+#[test]
+fn same_image_twice_on_one_entry_changes_nothing() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let id = v.set_entry_icon_image(MAIL.into(), PNG.to_vec()).unwrap();
+    v.save().unwrap();
+    assert_eq!(
+        v.set_entry_icon_image(MAIL.into(), PNG.to_vec()).unwrap(),
+        id
+    );
+    assert_eq!(v.entry_history(MAIL.into()).unwrap().len(), 1);
+    assert!(!v.is_dirty());
+}
+
+fn set_tags(v: &Vault, id: &str, tags: &[&str]) {
+    let e = v.entry(id.into()).unwrap();
+    v.save_entry(
+        e.group_id,
+        EntryDraft {
+            id: Some(id.into()),
+            title: e.title,
+            username: e.username,
+            password: e.password,
+            url: e.url,
+            notes: e.notes,
+            custom_fields: None,
+            tags: Some(tags.iter().map(|t| t.to_string()).collect()),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn restore_version_brings_back_icon_and_tags() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    set_tags(&v, MAIL, &["work", "mail"]);
+    v.set_entry_icon(MAIL.into(), builtin(19)).unwrap();
+    set_tags(&v, MAIL, &["other"]);
+    // history: [no tags, icon 0], [work+mail, icon 0], [work+mail, icon 19]
+    let h = v.entry_history(MAIL.into()).unwrap();
+    assert_eq!(h.len(), 3);
+    v.restore_version(MAIL.into(), 1).unwrap();
+    let e = v.entry(MAIL.into()).unwrap();
+    assert_eq!(e.icon, builtin(0));
+    assert_eq!(e.tags, vec!["work".to_string(), "mail".to_string()]);
+    v.restore_version(MAIL.into(), 2).unwrap();
+    assert_eq!(v.entry(MAIL.into()).unwrap().icon, builtin(19));
+
+    // a custom icon comes back too
+    v.set_entry_icon(BANK.into(), builtin(3)).unwrap();
+    let last = v.entry_history(BANK.into()).unwrap().len() as u32 - 1;
+    v.restore_version(BANK.into(), last).unwrap();
+    assert_eq!(
+        v.entry(BANK.into()).unwrap().icon,
+        EntryIcon::Custom {
+            id: BANK_ICON.into()
+        }
+    );
 }
 
 #[test]

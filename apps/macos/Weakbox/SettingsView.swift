@@ -96,6 +96,7 @@ private struct ShortcutRecorder: View {
     let onChange: (Shortcut) -> Void
 
     @State private var monitor: Any?
+    @State private var resignObserver: Any?
 
     var body: some View {
         Button(monitor == nil ? shortcut.label : "Type shortcut\u{2026}") {
@@ -105,7 +106,16 @@ private struct ShortcutRecorder: View {
     }
 
     private func start() {
+        // the monitor sees every Weakbox window: only record while this one is key
+        let window = NSApp.keyWindow
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+        ) { _ in stop() }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === window else {
+                stop()
+                return event
+            }
             if event.keyCode == UInt16(kVK_Escape) {
                 stop()
             } else if let picked = Shortcut(event: event) {
@@ -120,5 +130,7 @@ private struct ShortcutRecorder: View {
     private func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
     }
 }

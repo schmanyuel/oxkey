@@ -47,14 +47,15 @@ uniffi-bindgen/           binding generator binary used by the build script
 - Concurrency: `state: Mutex<State>` is held only briefly; `save_lock` serializes saves. `save()` clones a snapshot, runs the slow KDF outside the state lock, then checks the file's SHA-256 against the hash from open/last save (`ChangedOnDisk` if different) and writes via `save.rs::write_atomically` (temp file, fsync, rename, keeps permissions). `State.generation` bumps on every edit; a save clears `dirty` only if no edit happened during it.
 - KDBX 3.1 opens fine; `needs_format_upgrade`/`upgrade_format` move it to KDBX 4 only after user confirmation. KDBX 4.0 is bumped to 4.1 on open.
 - Attachments: never call the crate's `remove_attachment_by_name`/`add_attachment` over an existing name directly; they drop the history's references and can delete a binary that history still needs. Use `detach_attachment` in `vault.rs`, and `remove_unused_attachments()` after history shifts.
-- `model.rs`: FFI records (`GroupNode`, `EntrySummary`, `EntryDetail`, `EntryDraft`, `CustomField`). `EntryDraft` is the full edit payload; saving an entry keeps history.
+- `model.rs`: FFI records (`GroupNode`, `EntrySummary`, `EntryDetail`, `EntryDraft`, `CustomField`, `EntryIcon`). `EntryDraft` is the full edit payload; saving an entry keeps history.
 - `totp.rs` (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy seeds, Steam), `generator.rs` (char sets, embedded EFF diceware wordlist), `error.rs` (`VaultError`, mapped to UI text in `VaultSession.message(for:)`).
 - Tests are integration tests in `core/tests/` (`open`, `edit`, `save`, `create`) against synthetic fixtures in `core/tests/fixtures/` (regenerate with `make-fixtures.sh`).
 
 **Mac app**
 - `VaultSession` (`@MainActor @Observable`): states `locked/unlocking/unlocked`. Every edit goes through `mutate {}`, which reloads the tree, updates dirty/search/selection and triggers auto-save. `save()` runs `vault.save()` in `Task.detached`; an `attempt` token discards results from a session that was locked or reopened meanwhile. `PendingAction` + the unsaved prompt sequence lock/open/create/quit/close after a save.
 - `TouchIDStore`: master password in the data-protection keychain with `.biometryCurrentSet`; needs a team-signed build (`DEVELOPMENT_TEAM` in `project.yml`). App runs without App Sandbox (atomic save writes next to the database).
-- `QuickSearch` (global Shift+Cmd+Space panel), `AutoLockMonitor` (idle/sleep/screen lock), `Clipboard` (30 s clear, local-only).
+- `QuickSearch` (global panel, shortcut configurable in Settings, default Shift+Cmd+Space), `AutoLockMonitor` (idle/sleep/screen lock), `Clipboard` (30 s clear, local-only).
+- `Favicon.swift` is the app's only network access; it runs only when the user asks to download an entry icon.
 - App tests in `apps/macos/WeakboxTests/` exercise `VaultSession` against real temp databases.
 
 ## Docs

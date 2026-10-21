@@ -399,8 +399,8 @@ impl Vault {
     }
 
     /// Uses a PNG (at most 256 KB) as the entry's icon and returns its custom icon id. An
-    /// identical image already in the database is reused. The previous version of the entry goes
-    /// into the history.
+    /// identical image already in the database is reused, and if that is already the entry's icon
+    /// nothing changes. Otherwise the previous version of the entry goes into the history.
     pub fn set_entry_icon_image(
         &self,
         entry_id: String,
@@ -421,6 +421,12 @@ impl Vault {
             .iter_all_custom_icons()
             .find(|i| i.data == png)
             .map(|i| i.id());
+        let current = st.db.entry(eid).and_then(|e| e.icon().cloned());
+        if let (Some(cid), Some(Icon::Custom(cur))) = (existing, current) {
+            if cid == cur {
+                return Ok(cid.uuid().to_string());
+            }
+        }
         snapshot_into_history(&mut st.db, eid);
         let mut e = st.db.entry_mut(eid).expect("entry checked above");
         let id = match existing {
@@ -468,8 +474,8 @@ impl Vault {
             .collect())
     }
 
-    /// Makes history version `index` the current one: fields, tags, auto-type, colors and
-    /// attachments (the icon stays). The current version goes into the history first, so the
+    /// Makes history version `index` the current one: fields, tags, icon, auto-type, colors and
+    /// attachments. The current version goes into the history first, so the
     /// restore can be undone the same way.
     pub fn restore_version(&self, entry_id: String, index: u32) -> Result<(), VaultError> {
         let mut st = self.lock();
@@ -487,8 +493,19 @@ impl Vault {
             ((*version).clone(), files)
         };
         snapshot_into_history(&mut st.db, eid);
+        let icon = old.icon().cloned();
         {
             let mut e = st.db.entry_mut(eid).expect("entry checked above");
+            match icon {
+                Some(Icon::BuiltIn(i)) => e.set_icon_builtin(i),
+                Some(Icon::Custom(cid)) => {
+                    // the icon may have been removed from the database since
+                    if e.set_icon_custom(cid).is_err() {
+                        e.set_icon_none();
+                    }
+                }
+                None => e.set_icon_none(),
+            }
             e.fields = old.fields;
             e.tags = old.tags;
             e.autotype = old.autotype;

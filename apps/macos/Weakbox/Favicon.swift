@@ -37,9 +37,10 @@ enum Favicon {
         if let html {
             candidates = iconLinks(html: String(decoding: html, as: UTF8.self), base: page)
         }
-        candidates.append(page.appending(path: "favicon.ico"))
+        // the fallback always gets its try, even behind a long list of <link> icons
+        candidates = Array(candidates.prefix(maxCandidates - 1)) + [page.appending(path: "favicon.ico")]
 
-        for candidate in candidates.prefix(maxCandidates) {
+        for candidate in candidates {
             try Task.checkCancellation()
             guard let secure = httpsURL(candidate),
                   let data = try await loadOrNil(secure, with: session),
