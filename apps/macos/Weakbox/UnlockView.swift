@@ -152,8 +152,9 @@ struct UnlockView: View {
     private func chooseNewFile() {
         let panel = NSSavePanel()
         panel.title = "New Database"
+        // No allowedContentTypes: .kdbx is only a dynamic UTType here, and the panel would append
+        // it a second time ("Passwords.kdbx.kdbx").
         panel.nameFieldStringValue = "Passwords.kdbx"
-        panel.allowedContentTypes = [UTType(filenameExtension: "kdbx") ?? .data]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         newFileURL = url
         session.errorMessage = nil
