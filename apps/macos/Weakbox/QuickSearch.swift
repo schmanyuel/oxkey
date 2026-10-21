@@ -248,10 +248,13 @@ struct Shortcut: Equatable {
         self.modifiers = modifiers
     }
 
-    /// A keyDown with Command, Control or Option held; Shift alone would hijack normal typing.
+    /// A keyDown with Command, Control or Option held; Shift alone would hijack normal typing. A key
+    /// without a name (a media key, say) is refused, so the label never shows a bare key code.
     init?(event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard !flags.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        guard !flags.isDisjoint(with: [.command, .control, .option]),
+              Self.keyName(UInt32(event.keyCode)) != nil
+        else { return nil }
         var modifiers = 0
         if flags.contains(.command) { modifiers |= cmdKey }
         if flags.contains(.shift) { modifiers |= shiftKey }
@@ -274,26 +277,50 @@ struct Shortcut: Equatable {
         if modifiers & UInt32(optionKey) != 0 { text += "\u{2325}" }
         if modifiers & UInt32(shiftKey) != 0 { text += "\u{21E7}" }
         if modifiers & UInt32(cmdKey) != 0 { text += "\u{2318}" }
-        return text + (Self.keyNames[Int(keyCode)] ?? "Key \(keyCode)")
+        return text + (Self.keyName(keyCode) ?? "Key \(keyCode)")
     }
 
-    /// US layout names; the label should not change with the input source.
-    private static let keyNames: [Int: String] = [
-        kVK_ANSI_A: "A", kVK_ANSI_B: "B", kVK_ANSI_C: "C", kVK_ANSI_D: "D", kVK_ANSI_E: "E",
-        kVK_ANSI_F: "F", kVK_ANSI_G: "G", kVK_ANSI_H: "H", kVK_ANSI_I: "I", kVK_ANSI_J: "J",
-        kVK_ANSI_K: "K", kVK_ANSI_L: "L", kVK_ANSI_M: "M", kVK_ANSI_N: "N", kVK_ANSI_O: "O",
-        kVK_ANSI_P: "P", kVK_ANSI_Q: "Q", kVK_ANSI_R: "R", kVK_ANSI_S: "S", kVK_ANSI_T: "T",
-        kVK_ANSI_U: "U", kVK_ANSI_V: "V", kVK_ANSI_W: "W", kVK_ANSI_X: "X", kVK_ANSI_Y: "Y",
-        kVK_ANSI_Z: "Z",
-        kVK_ANSI_0: "0", kVK_ANSI_1: "1", kVK_ANSI_2: "2", kVK_ANSI_3: "3", kVK_ANSI_4: "4",
-        kVK_ANSI_5: "5", kVK_ANSI_6: "6", kVK_ANSI_7: "7", kVK_ANSI_8: "8", kVK_ANSI_9: "9",
-        kVK_ANSI_Minus: "-", kVK_ANSI_Equal: "=", kVK_ANSI_LeftBracket: "[", kVK_ANSI_RightBracket: "]",
-        kVK_ANSI_Semicolon: ";", kVK_ANSI_Quote: "'", kVK_ANSI_Backslash: "\\", kVK_ANSI_Comma: ",",
-        kVK_ANSI_Period: ".", kVK_ANSI_Slash: "/", kVK_ANSI_Grave: "`",
+    /// Keys that type nothing get the glyphs macOS menus use; keys that type a character are named
+    /// by what they type on the current keyboard layout, as in menus (the key US layouts call Z is
+    /// Y on a German keyboard).
+    static func keyName(_ keyCode: UInt32) -> String? {
+        specialKeyNames[Int(keyCode)] ?? typedCharacter(keyCode)
+    }
+
+    private static let specialKeyNames: [Int: String] = [
         kVK_Space: "Space", kVK_Return: "\u{21A9}", kVK_Tab: "\u{21E5}", kVK_Delete: "\u{232B}",
-        kVK_Escape: "\u{238B}",
+        kVK_ForwardDelete: "\u{2326}", kVK_Escape: "\u{238B}", kVK_Help: "Help",
+        kVK_Home: "\u{2196}", kVK_End: "\u{2198}", kVK_PageUp: "\u{21DE}", kVK_PageDown: "\u{21DF}",
         kVK_LeftArrow: "\u{2190}", kVK_RightArrow: "\u{2192}", kVK_UpArrow: "\u{2191}", kVK_DownArrow: "\u{2193}",
+        kVK_ANSI_KeypadEnter: "\u{2324}", kVK_ANSI_KeypadClear: "\u{2327}",
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
         kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
+        kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16", kVK_F17: "F17",
+        kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
+        kVK_JIS_Eisu: "\u{82F1}\u{6570}", kVK_JIS_Kana: "\u{304B}\u{306A}",
     ]
+
+    /// What the key types without modifiers on the current keyboard layout, uppercased; nil for a
+    /// key that types nothing visible.
+    private static func typedCharacter(_ keyCode: UInt32) -> String? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+        else { return nil }
+        let layout = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+        var deadKeyState: UInt32 = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        var length = 0
+        let status = layout.withUnsafeBytes { bytes in
+            UCKeyTranslate(
+                bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress, UInt16(keyCode),
+                UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
+                OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeyState, chars.count, &length, &chars
+            )
+        }
+        guard status == noErr, length > 0 else { return nil }
+        let text = String(utf16CodeUnits: chars, count: length)
+        guard !text.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) })
+        else { return nil }
+        return text.uppercased()
+    }
 }
