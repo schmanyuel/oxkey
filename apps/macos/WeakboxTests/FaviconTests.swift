@@ -38,4 +38,16 @@ final class FaviconTests: XCTestCase {
         let html = #"<link rel="stylesheet" href="/s.css"><link rel="icon"><link rel="preload" href="/x.png">"#
         XCTAssertEqual(links(html), [])
     }
+
+    /// Cancelled before it starts, `fetch` must throw before any request goes out.
+    func testFetchRethrowsCancellation() async {
+        let task = Task { try await Favicon.fetch(for: URL(string: "https://example.org")!) }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("expected CancellationError")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
 }

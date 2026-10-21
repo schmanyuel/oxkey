@@ -16,6 +16,7 @@ enum Favicon {
     /// The site's icon as a 64×64 PNG: the best `<link rel="icon">` of its start page, else
     /// `/favicon.ico`. https only; an http URL is upgraded.
     static func fetch(for url: URL) async throws -> Data {
+        try Task.checkCancellation()
         guard let host = url.host(), !host.isEmpty else { throw NotFound(host: url.absoluteString) }
         var origin = URLComponents()
         origin.scheme = "https"
@@ -32,14 +33,16 @@ enum Favicon {
         defer { session.finishTasksAndInvalidate() }
 
         var candidates: [URL] = []
-        if let html = try? await load(page, with: session) {
+        let html = try await loadOrNil(page, with: session)
+        if let html {
             candidates = iconLinks(html: String(decoding: html, as: UTF8.self), base: page)
         }
         candidates.append(page.appending(path: "favicon.ico"))
 
         for candidate in candidates.prefix(maxCandidates) {
+            try Task.checkCancellation()
             guard let secure = httpsURL(candidate),
-                  let data = try? await load(secure, with: session),
+                  let data = try await loadOrNil(secure, with: session),
                   let image = NSImage(data: data),
                   let png = IconImage.png64(from: image)
             else { continue }
@@ -80,6 +83,13 @@ enum Favicon {
         guard var c = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return nil }
         if c.scheme == "http" { c.scheme = "https" }
         return c.scheme == "https" ? c.url : nil
+    }
+
+    /// `load`, but nil on any network failure; a cancelled task throws instead.
+    private static func loadOrNil(_ url: URL, with session: URLSession) async throws -> Data? {
+        let data = try? await load(url, with: session)
+        try Task.checkCancellation()
+        return data
     }
 
     /// The body of a 2xx response, reading at most `maxBytes`.

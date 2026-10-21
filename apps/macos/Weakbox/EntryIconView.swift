@@ -67,6 +67,7 @@ struct IconPickerView: View {
 
     @State private var error: String?
     @State private var downloading = false
+    @State private var download: Task<Void, Never>?
 
     private let columns = Array(repeating: GridItem(.fixed(34), spacing: 4), count: 8)
 
@@ -87,6 +88,7 @@ struct IconPickerView: View {
             }
         }
         .padding(14)
+        .onDisappear { download?.cancel() }
     }
 
     private func cell(_ index: UInt32) -> some View {
@@ -110,10 +112,12 @@ struct IconPickerView: View {
         guard let siteURL else { return }
         error = nil
         downloading = true
-        Task {
+        download = Task {
             defer { downloading = false }
             do {
                 choose(.image(png: try await Favicon.fetch(for: siteURL)))
+            } catch is CancellationError {
+                // The popover was closed; nothing to report.
             } catch let failure as Favicon.NotFound {
                 error = failure.localizedDescription
             } catch {
