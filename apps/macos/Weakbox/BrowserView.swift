@@ -52,7 +52,7 @@ struct BrowserView: View {
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
             }
         } content: {
-            let entries = session.selectedGroupId.flatMap { session.root?.find($0) }?.entries ?? []
+            let entries = session.visibleEntries
             List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.title).font(.headline)
@@ -68,20 +68,25 @@ struct BrowserView: View {
             }
             .overlay {
                 if entries.isEmpty {
-                    ContentUnavailableView("No Entries", systemImage: "tray")
+                    if session.isSearching {
+                        ContentUnavailableView.search(text: session.searchText)
+                    } else {
+                        ContentUnavailableView("No Entries", systemImage: "tray")
+                    }
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 280)
         } detail: {
             // Only show an entry that is in the visible list.
             if let id = session.selectedEntryId,
-               entries(of: session).contains(where: { $0.id == id }),
+               session.visibleEntries.contains(where: { $0.id == id }),
                let entry = session.entry(id: id) {
                 EntryDetailView(entry: entry).id(entry.id)
             } else {
                 ContentUnavailableView("Select an Entry", systemImage: "key")
             }
         }
+        .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
         .navigationTitle(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Weakbox")
         .toolbar {
             ToolbarItemGroup {
@@ -91,7 +96,7 @@ struct BrowserView: View {
                     .help("Edit Entry (⌘E)")
                     .disabled(session.selectedEntryId == nil)
                 Button {
-                    entryToDelete = session.selectedEntryId.flatMap { id in entries(of: session).first { $0.id == id } }
+                    entryToDelete = session.selectedEntryId.flatMap { id in session.visibleEntries.first { $0.id == id } }
                 } label: { Label("Delete", systemImage: "trash") }
                     .help("Delete Entry")
                     .disabled(session.selectedEntryId == nil)
@@ -131,10 +136,6 @@ struct BrowserView: View {
             Text("This also deletes \(n) \(n == 1 ? "entry" : "entries") in it and its subgroups.")
         }
         .frame(minWidth: 820, minHeight: 480)
-    }
-
-    private func entries(of session: VaultSession) -> [EntrySummary] {
-        session.selectedGroupId.flatMap { session.root?.find($0) }?.entries ?? []
     }
 
     @ViewBuilder

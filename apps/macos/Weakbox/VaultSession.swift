@@ -38,9 +38,19 @@ final class VaultSession {
     var state: State = .locked
     var root: GroupNode?
     var selectedGroupId: String? {
-        didSet { if selectedGroupId != oldValue { selectedEntryId = nil } }
+        didSet {
+            guard selectedGroupId != oldValue else { return }
+            selectedEntryId = nil
+            // picking a group leaves the search results
+            searchText = ""
+        }
     }
     var selectedEntryId: String?
+    /// Toolbar search field. Non-empty: the entry list shows `searchResults` instead of the group.
+    var searchText = "" {
+        didSet { if searchText != oldValue { updateSearch() } }
+    }
+    private(set) var searchResults: [EntrySummary] = []
     var errorMessage: String?
     var fileURL: URL?
     /// Set by the Open menu command; the unlock screen shows the file chooser.
@@ -122,6 +132,8 @@ final class VaultSession {
         upgradeThen = nil
         entryCache = nil
         root = nil
+        searchText = ""
+        searchResults = []
         selectedGroupId = nil
         selectedEntryId = nil
         isDirty = false
@@ -192,6 +204,23 @@ final class VaultSession {
         root = vault?.root()
     }
 
+    var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The entries in the middle column: search results, or the selected group's entries.
+    var visibleEntries: [EntrySummary] {
+        if isSearching { return searchResults }
+        return selectedGroupId.flatMap { root?.find($0) }?.entries ?? []
+    }
+
+    /// A save holds the vault's lock for the whole KDF, so results stay as they are until it ends.
+    private func updateSearch() {
+        guard !isSaving else { return }
+        searchResults = isSearching ? vault?.search(query: searchText) ?? [] : []
+        if let id = selectedEntryId, !visibleEntries.contains(where: { $0.id == id }) {
+            selectedEntryId = nil
+        }
+    }
+
     func entry(id: String) -> EntryDetail? {
         if isSaving { return entryCache?.id == id ? entryCache : nil }
         entryCache = try? vault?.entry(id: id)
@@ -229,21 +258,17 @@ final class VaultSession {
         reloadTree()
         isDirty = vault.isDirty()
         reconcileSelection()
+        updateSearch()
         return result
     }
 
-    /// Keeps selections inside the tree: a deleted group falls back to the root, and an entry that is
-    /// not in the selected group any more is deselected.
+    /// Keeps the group selection inside the tree: a deleted group falls back to the root. A deleted
+    /// or moved entry is deselected by `updateSearch`, which also covers the group's entry list.
     private func reconcileSelection() {
-        guard let root else { return }
-        var group = selectedGroupId.flatMap { root.find($0) }
-        if group == nil {
-            selectedGroupId = root.id
-            group = root
-        }
-        if let entryId = selectedEntryId, group?.entries.contains(where: { $0.id == entryId }) != true {
-            selectedEntryId = nil
-        }
+        guard let root, selectedGroupId.flatMap({ root.find($0) }) == nil else { return }
+        let searching = searchText
+        selectedGroupId = root.id
+        searchText = searching
     }
 
     func beginNewEntry() {
@@ -305,7 +330,12 @@ final class VaultSession {
         guard let vault, !isSaving else { return false }
         isSaving = true
         let token = attempt
-        defer { if token == attempt { isSaving = false } }
+        defer {
+            if token == attempt {
+                isSaving = false
+                updateSearch()
+            }
+        }
         do {
             // save() runs the KDF: keep it off the main actor.
             try await Task.detached { try vault.save() }.value

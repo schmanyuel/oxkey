@@ -180,6 +180,21 @@ impl Vault {
         group_node(self.lock().db.root())
     }
 
+    /// Entries whose title, username, URL, notes or tags contain every whitespace-separated word
+    /// of `query`, case-insensitively, in tree order. The recycle bin is skipped. An empty query
+    /// returns nothing.
+    pub fn search(&self, query: String) -> Vec<EntrySummary> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let st = self.lock();
+        let bin = st.db.recycle_bin().map(|g| g.id());
+        let mut hits = Vec::new();
+        search_group(st.db.root(), &words, bin, &mut hits);
+        hits
+    }
+
     pub fn entry(&self, id: String) -> Result<EntryDetail, VaultError> {
         let st = self.lock();
         let entry = st
@@ -412,20 +427,47 @@ fn field(e: &EntryRef<'_>, name: &str) -> String {
     e.get(name).unwrap_or_default().to_string()
 }
 
+fn entry_summary(e: &EntryRef<'_>) -> EntrySummary {
+    EntrySummary {
+        id: e.id().uuid().to_string(),
+        title: field(e, fields::TITLE),
+        username: field(e, fields::USERNAME),
+        url: field(e, fields::URL),
+    }
+}
+
 fn group_node(g: GroupRef<'_>) -> GroupNode {
     GroupNode {
         id: g.id().uuid().to_string(),
         name: g.name.clone(),
         children: g.groups().map(group_node).collect(),
-        entries: g
-            .entries()
-            .map(|e| EntrySummary {
-                id: e.id().uuid().to_string(),
-                title: field(&e, fields::TITLE),
-                username: field(&e, fields::USERNAME),
-                url: field(&e, fields::URL),
-            })
-            .collect(),
+        entries: g.entries().map(|e| entry_summary(&e)).collect(),
+    }
+}
+
+fn search_group(
+    g: GroupRef<'_>,
+    words: &[String],
+    bin: Option<GroupId>,
+    hits: &mut Vec<EntrySummary>,
+) {
+    if Some(g.id()) == bin {
+        return;
+    }
+    for e in g.entries() {
+        let haystack = [fields::TITLE, fields::USERNAME, fields::URL, fields::NOTES]
+            .iter()
+            .map(|k| field(&e, k))
+            .chain(e.tags.iter().cloned())
+            .collect::<Vec<_>>()
+            .join("\n")
+            .to_lowercase();
+        if words.iter().all(|w| haystack.contains(w.as_str())) {
+            hits.push(entry_summary(&e));
+        }
+    }
+    for child in g.groups() {
+        search_group(child, words, bin, hits);
     }
 }
 
@@ -522,6 +564,36 @@ mod tests {
             .custom_fields
             .iter()
             .any(|f| f.key == "PIN"));
+    }
+
+    fn titles(hits: Vec<EntrySummary>) -> Vec<String> {
+        hits.into_iter().map(|e| e.title).collect()
+    }
+
+    #[test]
+    fn search_matches_all_words_case_insensitively_across_fields() {
+        let v = open();
+        assert_eq!(titles(v.search("MAIL".into())), ["Work Mail"]);
+        assert_eq!(titles(v.search("alice mail.example".into())), ["Work Mail"]); // username + URL
+        assert_eq!(titles(v.search("ÜNÏCØDÉ".into())), ["Ünïcødé 🔑"]); // title and notes
+        assert!(v.search("alice ünï".into()).is_empty()); // words of two different entries
+        assert!(v.search("   ".into()).is_empty());
+        // passwords are not searched
+        assert!(v.search("mail-pass-1".into()).is_empty());
+    }
+
+    #[test]
+    fn search_finds_tags_and_skips_recycle_bin() {
+        let v = open();
+        let bank = parse_entry_id(&v.search("Bank Login".into())[0].id).unwrap();
+        let visa = parse_group_id(&v.root().children[1].children[0].id).unwrap(); // Banking / Cards
+        {
+            let mut st = v.lock();
+            st.db.entry_mut(bank).unwrap().tags.push("Finance".into());
+            st.db.meta.recyclebin_uuid = Some(visa.uuid());
+        }
+        assert_eq!(titles(v.search("finance".into())), ["Bank Login"]);
+        assert!(v.search("Visa".into()).is_empty());
     }
 
     /// `edit_tracking` + `move_to` stamps `location_changed`, which KeePass merge relies on.

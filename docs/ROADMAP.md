@@ -6,7 +6,8 @@ All items below are committed follow-ups, roughly in order.
 
 ## Mac app
 
-- [ ] Search (title, username, URL, notes, tags) and Quick Search window (global shortcut)
+- [x] Search (title, username, URL, notes, tags)
+- [ ] Quick Search window (global shortcut)
 - [ ] Password generator (character sets + diceware)
 - [ ] TOTP display and copy
 - [ ] Touch ID unlock (key material in Keychain, biometric-gated)

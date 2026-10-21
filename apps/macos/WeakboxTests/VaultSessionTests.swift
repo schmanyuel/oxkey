@@ -100,6 +100,33 @@ final class VaultSessionTests: XCTestCase {
         return url
     }
 
+    func testSearchShowsHitsAndFollowsEdits() async throws {
+        let session = await unlocked(try tempCopy())
+        session.searchText = "mail"
+        XCTAssertTrue(session.isSearching)
+        XCTAssertEqual(session.visibleEntries.map(\.title), ["Work Mail"])
+        let id = session.visibleEntries[0].id
+        session.selectedEntryId = id
+
+        // an edit that stops matching removes the hit and its selection
+        let e = try XCTUnwrap(session.entry(id: id))
+        _ = try session.saveEntry(groupId: e.groupId, draft: EntryDraft(
+            id: id, title: "Work Inbox", username: "bob", password: e.password, url: "", notes: ""))
+        XCTAssertTrue(session.visibleEntries.isEmpty)
+        XCTAssertNil(session.selectedEntryId)
+
+        // picking a group ends the search; locking clears it
+        session.searchText = "bank"
+        XCTAssertEqual(session.visibleEntries.map(\.title), ["Bank Login"])
+        session.selectedGroupId = session.root?.children.first?.id
+        XCTAssertEqual(session.searchText, "")
+        XCTAssertFalse(session.visibleEntries.contains { $0.title == "Bank Login" })
+        session.searchText = "bank"
+        session.lock()
+        XCTAssertEqual(session.searchText, "")
+        XCTAssertTrue(session.visibleEntries.isEmpty)
+    }
+
     private func unlocked(_ url: URL) async -> VaultSession {
         let session = VaultSession(clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))))
         await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
