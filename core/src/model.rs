@@ -40,6 +40,7 @@ pub struct EntryDetail {
     pub url: String,
     pub notes: String,
     pub custom_fields: Vec<CustomField>,
+    pub tags: Vec<String>,
     /// Sorted by name.
     pub attachments: Vec<AttachmentInfo>,
 }
@@ -68,4 +69,8 @@ pub struct EntryDraft {
     /// be unique, non-empty and not a standard field). `None`: custom fields stay as they are.
     #[uniffi(default = None)]
     pub custom_fields: Option<Vec<CustomField>>,
+    /// `Some`: the complete tag list, replacing the entry's current one. Items are split on `,`
+    /// and `;`, trimmed, and de-duplicated case-insensitively. `None`: tags stay as they are.
+    #[uniffi(default = None)]
+    pub tags: Option<Vec<String>>,
 }

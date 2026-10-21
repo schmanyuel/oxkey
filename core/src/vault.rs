@@ -846,7 +846,23 @@ fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
                     .is_some_and(|v| *v.get() == f.value && v.is_protected() == f.protected)
             })
     });
-    standard && custom
+    let tags = d
+        .tags
+        .as_ref()
+        .is_none_or(|list| normalize_tags(list) == e.tags);
+    standard && custom && tags
+}
+
+/// KeePass separates tags with `,` or `;`. Duplicates differing only in case collapse into the
+/// first spelling.
+fn normalize_tags(list: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    list.iter()
+        .flat_map(|t| t.split([',', ';']))
+        .map(str::trim)
+        .filter(|t| !t.is_empty() && seen.insert(t.to_lowercase()))
+        .map(String::from)
+        .collect()
 }
 
 pub(crate) fn is_standard(key: &str) -> bool {
@@ -873,7 +889,7 @@ fn check_custom_fields(list: &[CustomField]) -> Result<(), VaultError> {
     Ok(())
 }
 
-/// Writes the five standard fields and, if given, the custom fields. Another client may have
+/// Writes the five standard fields and, if given, the custom fields and tags. Another client may have
 /// protected e.g. Notes, so an existing standard field keeps its protection flag; the password
 /// is always protected. Custom fields take the flag from the draft.
 pub(crate) fn set_fields(e: &mut Entry, d: &EntryDraft) {
@@ -895,6 +911,9 @@ pub(crate) fn set_fields(e: &mut Entry, d: &EntryDraft) {
                 e.set_unprotected(&f.key, &f.value);
             }
         }
+    }
+    if let Some(list) = &d.tags {
+        e.tags = normalize_tags(list);
     }
 }
 
@@ -976,6 +995,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         url: field(e, fields::URL),
         notes: field(e, fields::NOTES),
         custom_fields,
+        tags: e.tags.clone(),
         attachments,
     }
 }
@@ -1033,6 +1053,7 @@ mod tests {
                 url: before.url.clone(),
                 notes: before.notes.clone(),
                 custom_fields: None,
+                tags: None,
             },
         )
         .unwrap();
@@ -1101,6 +1122,7 @@ mod tests {
                 url: e.url,
                 notes: e.notes,
                 custom_fields: None,
+                tags: None,
             },
         )
         .unwrap();

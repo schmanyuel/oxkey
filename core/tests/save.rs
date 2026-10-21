@@ -48,6 +48,7 @@ fn edit_password(v: &Vault, title: &str, new_title: &str, password: &str) {
             url: e.url,
             notes: e.notes,
             custom_fields: None,
+            tags: None,
         },
     )
     .unwrap();

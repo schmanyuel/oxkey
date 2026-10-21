@@ -50,6 +50,7 @@ fn create_writes_empty_kdbx4_that_reopens() {
             url: String::new(),
             notes: String::new(),
             custom_fields: None,
+            tags: None,
         },
     )
     .unwrap();
@@ -106,6 +107,7 @@ fn edits_during_save_do_not_block_and_stay_dirty() {
         url: String::new(),
         notes: String::new(),
         custom_fields: None,
+        tags: None,
     };
     v.save_entry(root.clone(), draft("before")).unwrap();
 

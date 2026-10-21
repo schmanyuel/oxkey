@@ -36,6 +36,7 @@ fn draft(id: Option<String>, title: &str, password: &str) -> EntryDraft {
         url: "https://example.org".into(),
         notes: "note".into(),
         custom_fields: None,
+        tags: None,
     }
 }
 
@@ -297,6 +298,7 @@ fn edit_keeps_protection_flag_of_standard_fields() {
             url: before.url,
             notes: "still secret".into(),
             custom_fields: None,
+            tags: None,
         },
     )
     .unwrap();
@@ -338,6 +340,7 @@ fn identical_draft_adds_no_history_and_is_not_dirty() {
         url: d.url.clone(),
         notes: d.notes.clone(),
         custom_fields: None,
+        tags: None,
     };
     assert_eq!(v.save_entry(d.group_id.clone(), same).unwrap(), id);
     assert!(!v.is_dirty());
@@ -371,6 +374,7 @@ fn custom_fields_are_replaced_when_given() {
         url: d.url.clone(),
         notes: d.notes.clone(),
         custom_fields: Some(custom),
+        tags: None,
     };
 
     // the same list in another order changes nothing
