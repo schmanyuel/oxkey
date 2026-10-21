@@ -1,11 +1,13 @@
 //! Weakbox core: KDBX open/browse/edit/save, exposed to native UIs via UniFFI.
 
 mod error;
+mod generator;
 mod model;
 mod save;
 mod vault;
 
 pub use error::VaultError;
+pub use generator::{generate_passphrase, generate_password, GeneratedPassword, PasswordOptions};
 pub use model::{CustomField, EntryDetail, EntryDraft, EntrySummary, GroupNode};
 pub use vault::Vault;
 

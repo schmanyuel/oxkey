@@ -8,7 +8,7 @@ All items below are committed follow-ups, roughly in order.
 
 - [x] Search (title, username, URL, notes, tags)
 - [ ] Quick Search window (global shortcut)
-- [ ] Password generator (character sets + diceware)
+- [x] Password generator (character sets + diceware)
 - [ ] TOTP display and copy
 - [ ] Touch ID unlock (key material in Keychain, biometric-gated)
 - [ ] Recycle bin (KeePass-compatible) instead of hard delete

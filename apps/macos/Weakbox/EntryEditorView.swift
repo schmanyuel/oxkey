@@ -13,6 +13,7 @@ struct EntryEditorView: View {
     @State private var url: String
     @State private var notes: String
     @State private var revealed = false
+    @State private var showGenerator = false
     @State private var error: String?
 
     init(request: EditorRequest) {
@@ -43,6 +44,16 @@ struct EntryEditorView: View {
                     Button { revealed.toggle() } label: { Image(systemName: revealed ? "eye.slash" : "eye") }
                         .buttonStyle(.borderless)
                         .help(revealed ? "Hide" : "Reveal")
+                    Button { showGenerator = true } label: { Image(systemName: "wand.and.stars") }
+                        .buttonStyle(.borderless)
+                        .help("Generate Password")
+                        .popover(isPresented: $showGenerator, arrowEdge: .trailing) {
+                            PasswordGeneratorView { generated in
+                                password = generated
+                                revealed = true
+                                showGenerator = false
+                            }
+                        }
                 }
                 TextField("URL", text: $url)
                 LabeledContent("Notes") {
