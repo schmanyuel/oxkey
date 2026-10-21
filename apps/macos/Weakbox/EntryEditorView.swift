@@ -15,6 +15,7 @@ struct EntryEditorView: View {
     @State private var customFields: [FieldDraft]
     @State private var revealed = false
     @State private var showGenerator = false
+    @State private var showTotpSetup = false
     @State private var error: String?
 
     init(request: EditorRequest) {
@@ -25,9 +26,7 @@ struct EntryEditorView: View {
         _password = State(initialValue: e?.password ?? "")
         _url = State(initialValue: e?.url ?? "")
         _notes = State(initialValue: e?.notes ?? "")
-        _customFields = State(initialValue: (e?.customFields ?? []).map {
-            FieldDraft(key: $0.key, value: $0.value, protected: $0.protected)
-        })
+        _customFields = State(initialValue: (e?.customFields ?? []).map(FieldDraft.init))
     }
 
     var body: some View {
@@ -66,6 +65,22 @@ struct EntryEditorView: View {
                         .frame(height: 90)
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(.separator))
                 }
+                Section("One-Time Code") {
+                    HStack {
+                        Text(totpStatus).foregroundStyle(.secondary)
+                        Spacer()
+                        if totpStatus != Self.noTotp {
+                            Button("Remove") { try? applyTotp("") }
+                        }
+                        Button(totpStatus == Self.noTotp ? "Set Up\u{2026}" : "Change\u{2026}") { showTotpSetup = true }
+                            .popover(isPresented: $showTotpSetup, arrowEdge: .trailing) {
+                                TotpSetupView { input in
+                                    try applyTotp(input)
+                                    showTotpSetup = false
+                                }
+                            }
+                    }
+                }
                 Section("Custom Fields") {
                     ForEach($customFields) { $field in
                         CustomFieldRow(field: $field) {
@@ -95,13 +110,35 @@ struct EntryEditorView: View {
         .frame(width: 440)
     }
 
-    private func save() {
-        // rows left completely empty are dropped; names lose surrounding spaces
-        let custom = customFields
+    /// Custom fields as saved: rows left completely empty are dropped, names lose surrounding spaces.
+    private var customFieldList: [CustomField] {
+        customFields
             .map { CustomField(key: $0.key.trimmingCharacters(in: .whitespaces), value: $0.value, protected: $0.protected) }
             .filter { !$0.key.isEmpty || !$0.value.isEmpty }
+    }
+
+    private static let noTotp = "Not set up"
+
+    private var totpStatus: String {
+        switch Result(catching: { try totp(fields: customFieldList, unixTime: 0) }) {
+        case .success(nil): Self.noTotp
+        case .success: "Set up"
+        case .failure: "Invalid settings"
+        }
+    }
+
+    /// Sets up TOTP from a secret key or otpauth:// URI; "" removes it. Shown in the field list
+    /// as the `otp` custom field.
+    private func applyTotp(_ input: String) throws {
+        let fields = try setTotp(fields: customFieldList, input: input,
+                                 issuer: title.trimmingCharacters(in: .whitespaces),
+                                 account: username.trimmingCharacters(in: .whitespaces))
+        customFields = fields.map(FieldDraft.init)
+    }
+
+    private func save() {
         let draft = EntryDraft(id: request.entry?.id, title: title, username: username, password: password,
-                               url: url, notes: notes, customFields: custom)
+                               url: url, notes: notes, customFields: customFieldList)
         do {
             _ = try session.saveEntry(groupId: request.groupId, draft: draft)
             dismiss()
@@ -116,6 +153,12 @@ private struct FieldDraft: Identifiable {
     var key: String
     var value: String
     var protected: Bool
+}
+
+extension FieldDraft {
+    init(_ field: CustomField) {
+        self.init(key: field.key, value: field.value, protected: field.protected)
+    }
 }
 
 /// Name, value, protect toggle and remove button. Protected values are hidden until revealed.

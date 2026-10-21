@@ -55,6 +55,82 @@ pub fn totp(fields: Vec<CustomField>, unix_time: u64) -> Result<Option<TotpCode>
     }))
 }
 
+/// Field names of all three TOTP formats (plus KeePass's Base64 secret, which `totp` does not
+/// read). Setting up TOTP replaces all of them, so no stale settings stay behind.
+const TOTP_KEYS: [&str; 10] = [
+    "otp",
+    "TimeOtp-Secret",
+    "TimeOtp-Secret-Hex",
+    "TimeOtp-Secret-Base32",
+    "TimeOtp-Secret-Base64",
+    "TimeOtp-Algorithm",
+    "TimeOtp-Length",
+    "TimeOtp-Period",
+    "TOTP Seed",
+    "TOTP Settings",
+];
+
+/// `fields` with TOTP set up from `input`: an `otpauth://totp/` URI (from a QR code) or a Base32
+/// secret key, stored as KeePassXC's protected `otp` field. A secret key becomes a URI with
+/// SHA-1, 6 digits and 30 s, labelled `issuer:account`. Fields of the other TOTP formats are
+/// removed; an empty `input` only removes. Fails if `input` does not give a usable code.
+#[uniffi::export]
+pub fn set_totp(
+    fields: Vec<CustomField>,
+    input: String,
+    issuer: String,
+    account: String,
+) -> Result<Vec<CustomField>, VaultError> {
+    let input = input.trim();
+    let mut out: Vec<CustomField> = fields
+        .into_iter()
+        .filter(|f| !TOTP_KEYS.contains(&f.key.as_str()))
+        .collect();
+    if input.is_empty() {
+        return Ok(out);
+    }
+    let uri = if input.starts_with("otpauth://") {
+        input.to_string()
+    } else {
+        let secret: String = input
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '-' | '='))
+            .collect::<String>()
+            .to_ascii_uppercase();
+        let label = match (issuer.is_empty(), account.is_empty()) {
+            (_, true) => issuer.clone(),
+            (true, false) => account,
+            (false, false) => format!("{issuer}:{account}"),
+        };
+        format!(
+            "otpauth://totp/{}?secret={secret}&period=30&digits=6&issuer={}",
+            percent_encode(&label),
+            percent_encode(&issuer)
+        )
+    };
+    let otp = CustomField {
+        key: "otp".into(),
+        value: uri,
+        protected: true,
+    };
+    // the same checks as showing a code
+    config(std::slice::from_ref(&otp))?;
+    out.push(otp);
+    Ok(out)
+}
+
+/// Escapes everything but RFC 3986 unreserved characters.
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 fn hmac<M: Mac + KeyInit>(key: &[u8], msg: &[u8]) -> Vec<u8> {
     let mut m = <M as KeyInit>::new_from_slice(key).expect("HMAC takes keys of any length");
     m.update(msg);
@@ -318,6 +394,49 @@ mod tests {
             field("TOTP Settings", "30;S"),
         ];
         assert!(totp(f, 59).is_err());
+    }
+
+    #[test]
+    fn set_totp_from_secret_or_uri_replaces_old_formats() {
+        let keys = |f: &[CustomField]| f.iter().map(|f| f.key.clone()).collect::<Vec<_>>();
+        let old = vec![
+            field("PIN", "4242"),
+            field("TimeOtp-Secret-Base32", SHA1_SECRET),
+            field("TOTP Seed", SHA1_SECRET),
+        ];
+        // secret key with spaces, lowercase; label and issuer escaped
+        let f = set_totp(
+            old.clone(),
+            " gezd gnbv gy3t qojq gezd gnbv gy3t qojq ".into(),
+            "Ex Co".into(),
+            "ä@x".into(),
+        )
+        .unwrap();
+        assert_eq!(keys(&f), ["PIN", "otp"]);
+        assert_eq!(
+            f[1].value,
+            format!("otpauth://totp/Ex%20Co%3A%C3%A4%40x?secret={SHA1_SECRET}&period=30&digits=6&issuer=Ex%20Co")
+        );
+        assert!(f[1].protected);
+        assert_eq!(code(f, 59), "287082");
+
+        // a URI is kept as is
+        let uri = format!("otpauth://totp/x?secret={SHA1_SECRET}&digits=8");
+        let f = set_totp(old.clone(), uri.clone(), "".into(), "".into()).unwrap();
+        assert_eq!(f[1].value, uri);
+        assert_eq!(code(f, 59), "94287082");
+
+        // empty input removes TOTP; bad input fails
+        assert_eq!(
+            keys(&set_totp(old.clone(), " ".into(), "".into(), "".into()).unwrap()),
+            ["PIN"]
+        );
+        for bad in ["not base32!", "otpauth://hotp/x?secret=GEZA", "==="] {
+            assert!(
+                set_totp(old.clone(), bad.into(), "".into(), "".into()).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

@@ -12,7 +12,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Password generator (character sets + diceware)
 - [x] TOTP display and copy (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy `TOTP Seed`)
 - [x] Custom field editing (add, rename, remove, protect)
-- [ ] TOTP setup in the editor (paste otpauth URI, scan QR code), Steam codes
+- [x] TOTP setup in the editor (secret key, otpauth URI, QR code from a pasted screenshot or image file)
+- [ ] Steam codes
 - [x] Touch ID unlock (master password in the data protection keychain, `.biometryCurrentSet`)
 - [x] Remember the last opened database and offer Touch ID right at launch
 - [ ] Recycle bin (KeePass-compatible) instead of hard delete
