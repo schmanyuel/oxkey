@@ -147,3 +147,6 @@ apps/macos/Weakbox.xcodeproj/
 
 # Local environment files
 .env*
+
+# graphify knowledge graph (local, regenerate with /graphify)
+graphify-out/

@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Weakbox: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + SwiftUI. Android (Kotlin bindings) and a browser extension (WASM core) come later; see `docs/ROADMAP.md`.
+
+## Rules
+
+- **Clean-room, MIT.** Strongbox, MacPass, KeePassium, KeePassXC are UX/feature references only. Never read or copy their code. Reject GPL/AGPL dependencies (allowed: MIT, Apache-2.0, BSD; MPL-2.0 only for unmodified UniFFI).
+- **Format, crypto and edit logic live in `core/` only.** The Swift UI has none, so Android and WASM reuse the same core.
+- **Feature workflow:** branch `feat/<name>`, implement with tests, run `make test` and `make build`, update `README.md` (Features) and tick the item in `docs/ROADMAP.md`, commit, `git merge --ff-only` into `main`, delete the branch, continue with the next roadmap item. Do not push without asking.
+- Commit style: Conventional Commits (`feat:`, `feat(core):`, `fix(macos):`, `docs:`, `chore:`); the body explains user-visible behavior.
+
+## Commands
+
+```sh
+make build        # Rust core -> XCFramework (only if core/ changed) -> xcodegen -> Release app
+make test         # cargo test + swift test + xcodebuild test
+make install      # build, quit running Weakbox gracefully, copy to /Applications, launch
+
+cargo test -p weakbox-core                         # core only (fast, no Xcode needed)
+cargo test -p weakbox-core --test edit bin         # one integration test file, name filter
+swift test --package-path apps/macos/WeakboxKit    # binding smoke tests
+xcodebuild -project apps/macos/Weakbox.xcodeproj -scheme Weakbox -allowProvisioningUpdates \
+  -destination 'platform=macOS' -derivedDataPath target/xcode \
+  test -only-testing:WeakboxTests/VaultSessionTests/testUnlockWithFixtureLoadsTree
+
+# KeePassXC compatibility tests (ignored by default)
+KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p weakbox-core -- --include-ignored
+```
+
+Generated, gitignored: `apps/macos/Weakbox.xcodeproj/` (from `apps/macos/project.yml` via XcodeGen; new Swift files need a regenerate, which `make` does), the XCFramework and `WeakboxKit/Sources/WeakboxKit/Generated/` (from `scripts/build-xcframework.sh`). After changing the core's exported API, rebuild before touching Swift code.
+
+CI (`.github/workflows/rust.yml`) only runs `cargo build`/`cargo test` on Linux, so the core must stay platform-neutral.
+
+## Architecture
+
+```
+apps/macos/Weakbox/       SwiftUI app; VaultSession.swift is the single state owner
+apps/macos/WeakboxKit/    Swift package wrapping the XCFramework + generated bindings
+core/                     crate weakbox-core, exported via #[uniffi::export]
+uniffi-bindgen/           binding generator binary used by the build script
+```
+
+**Core (`core/src/`)**
+- `vault.rs`: `Vault` is the one UniFFI object. Everything the UI does goes through its methods (open/create/open_bytes, tree, search, entry CRUD, groups, recycle bin, save). IDs cross the FFI as UUID strings.
+- Concurrency: `state: Mutex<State>` is held only briefly; `save_lock` serializes saves. `save()` clones a snapshot, runs the slow KDF outside the state lock, then checks the file's SHA-256 against the hash from open/last save (`ChangedOnDisk` if different) and writes via `save.rs::write_atomically` (temp file, fsync, rename, keeps permissions). `State.generation` bumps on every edit; a save clears `dirty` only if no edit happened during it.
+- KDBX 3.1 opens fine; `needs_format_upgrade`/`upgrade_format` move it to KDBX 4 only after user confirmation. KDBX 4.0 is bumped to 4.1 on open.
+- Attachments: never call the crate's `remove_attachment_by_name`/`add_attachment` over an existing name directly; they drop the history's references and can delete a binary that history still needs. Use `detach_attachment` in `vault.rs`, and `remove_unused_attachments()` after history shifts.
+- `model.rs`: FFI records (`GroupNode`, `EntrySummary`, `EntryDetail`, `EntryDraft`, `CustomField`). `EntryDraft` is the full edit payload; saving an entry keeps history.
+- `totp.rs` (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy seeds, Steam), `generator.rs` (char sets, embedded EFF diceware wordlist), `error.rs` (`VaultError`, mapped to UI text in `VaultSession.message(for:)`).
+- Tests are integration tests in `core/tests/` (`open`, `edit`, `save`, `create`) against synthetic fixtures in `core/tests/fixtures/` (regenerate with `make-fixtures.sh`).
+
+**Mac app**
+- `VaultSession` (`@MainActor @Observable`): states `locked/unlocking/unlocked`. Every edit goes through `mutate {}`, which reloads the tree, updates dirty/search/selection and triggers auto-save. `save()` runs `vault.save()` in `Task.detached`; an `attempt` token discards results from a session that was locked or reopened meanwhile. `PendingAction` + the unsaved prompt sequence lock/open/create/quit/close after a save.
+- `TouchIDStore`: master password in the data-protection keychain with `.biometryCurrentSet`; needs a team-signed build (`DEVELOPMENT_TEAM` in `project.yml`). App runs without App Sandbox (atomic save writes next to the database).
+- `QuickSearch` (global Shift+Cmd+Space panel), `AutoLockMonitor` (idle/sleep/screen lock), `Clipboard` (30 s clear, local-only).
+- App tests in `apps/macos/WeakboxTests/` exercise `VaultSession` against real temp databases.
+
+## Docs
+
+- `docs/ROADMAP.md`: ordered backlog; the next unchecked item is the next feature.
+- `docs/specs/2026-10-20-weakbox-mvp.md`: MVP scope and design decisions.
