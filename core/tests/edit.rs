@@ -35,6 +35,7 @@ fn draft(id: Option<String>, title: &str, password: &str) -> EntryDraft {
         password: password.into(),
         url: "https://example.org".into(),
         notes: "note".into(),
+        custom_fields: None,
     }
 }
 
@@ -208,6 +209,7 @@ fn edit_keeps_protection_flag_of_standard_fields() {
             password: before.password,
             url: before.url,
             notes: "still secret".into(),
+            custom_fields: None,
         },
     )
     .unwrap();
@@ -248,8 +250,85 @@ fn identical_draft_adds_no_history_and_is_not_dirty() {
         password: d.password.clone(),
         url: d.url.clone(),
         notes: d.notes.clone(),
+        custom_fields: None,
     };
     assert_eq!(v.save_entry(d.group_id.clone(), same).unwrap(), id);
     assert!(!v.is_dirty());
     assert_eq!(history_len(&v), before);
+}
+
+#[test]
+fn custom_fields_are_replaced_when_given() {
+    use weakbox_core::CustomField;
+    let field = |key: &str, value: &str, protected: bool| CustomField {
+        key: key.into(),
+        value: value.into(),
+        protected,
+    };
+    let v = open();
+    let id = find_title(&v.root(), "Bank Login").unwrap();
+    let d = v.entry(id.clone()).unwrap();
+    let keys = |v: &Vault| {
+        v.entry(id.clone())
+            .unwrap()
+            .custom_fields
+            .into_iter()
+            .map(|f| (f.key, f.value, f.protected))
+            .collect::<Vec<_>>()
+    };
+    let with = |custom: Vec<CustomField>| EntryDraft {
+        id: Some(id.clone()),
+        title: d.title.clone(),
+        username: d.username.clone(),
+        password: d.password.clone(),
+        url: d.url.clone(),
+        notes: d.notes.clone(),
+        custom_fields: Some(custom),
+    };
+
+    // the same list in another order changes nothing
+    let mut same = d.custom_fields.clone();
+    same.reverse();
+    v.save_entry(d.group_id.clone(), with(same)).unwrap();
+    assert!(!v.is_dirty());
+
+    // PIN changed and protected, Account removed, otp added
+    v.save_entry(
+        d.group_id.clone(),
+        with(vec![
+            field("PIN", "1111", true),
+            field("otp", "otpauth://totp/x?secret=GEZA", true),
+        ]),
+    )
+    .unwrap();
+    assert!(v.is_dirty());
+    assert_eq!(
+        keys(&v),
+        [
+            ("PIN".into(), "1111".into(), true),
+            ("otp".into(), "otpauth://totp/x?secret=GEZA".into(), true)
+        ]
+    );
+    let e = v.entry(id.clone()).unwrap();
+    assert_eq!(
+        (e.title.as_str(), e.password.as_str()),
+        ("Bank Login", "bank-pass-3")
+    );
+
+    // invalid lists are refused and change nothing
+    for bad in [
+        vec![field(" ", "x", false)],
+        vec![field("Password", "x", false)],
+        vec![field("PIN", "1", false), field("PIN", "2", false)],
+    ] {
+        assert!(matches!(
+            v.save_entry(d.group_id.clone(), with(bad)),
+            Err(VaultError::InvalidOperation { .. })
+        ));
+    }
+    assert_eq!(keys(&v).len(), 2);
+
+    // an empty list removes all custom fields
+    v.save_entry(d.group_id.clone(), with(vec![])).unwrap();
+    assert!(keys(&v).is_empty());
 }

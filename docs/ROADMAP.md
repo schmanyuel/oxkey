@@ -11,7 +11,8 @@ All items below are committed follow-ups, roughly in order.
 - [ ] Configurable Quick Search shortcut (fixed to Shift+Cmd+Space for now)
 - [x] Password generator (character sets + diceware)
 - [x] TOTP display and copy (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy `TOTP Seed`)
-- [ ] TOTP setup in the editor (paste otpauth URI, scan QR code), Steam codes, custom field editing
+- [x] Custom field editing (add, rename, remove, protect)
+- [ ] TOTP setup in the editor (paste otpauth URI, scan QR code), Steam codes
 - [x] Touch ID unlock (master password in the data protection keychain, `.biometryCurrentSet`)
 - [x] Remember the last opened database and offer Touch ID right at launch
 - [ ] Recycle bin (KeePass-compatible) instead of hard delete

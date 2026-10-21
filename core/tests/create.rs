@@ -49,6 +49,7 @@ fn create_writes_empty_kdbx4_that_reopens() {
             password: "pw".into(),
             url: String::new(),
             notes: String::new(),
+            custom_fields: None,
         },
     )
     .unwrap();
@@ -104,6 +105,7 @@ fn edits_during_save_do_not_block_and_stay_dirty() {
         password: String::new(),
         url: String::new(),
         notes: String::new(),
+        custom_fields: None,
     };
     v.save_entry(root.clone(), draft("before")).unwrap();
 

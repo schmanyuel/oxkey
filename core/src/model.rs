@@ -35,8 +35,8 @@ pub struct EntryDetail {
     pub custom_fields: Vec<CustomField>,
 }
 
-/// Input for creating (`id: None`) or editing an entry. Custom fields and attachments of an
-/// existing entry are left untouched.
+/// Input for creating (`id: None`) or editing an entry. Attachments of an existing entry are
+/// left untouched.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntryDraft {
     pub id: Option<String>,
@@ -45,4 +45,8 @@ pub struct EntryDraft {
     pub password: String,
     pub url: String,
     pub notes: String,
+    /// `Some`: the complete list of custom fields, replacing the entry's current ones (names must
+    /// be unique, non-empty and not a standard field). `None`: custom fields stay as they are.
+    #[uniffi(default = None)]
+    pub custom_fields: Option<Vec<CustomField>>,
 }

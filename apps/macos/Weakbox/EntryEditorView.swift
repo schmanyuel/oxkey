@@ -1,7 +1,7 @@
 import SwiftUI
 import WeakboxKit
 
-/// Sheet for creating or editing an entry. Custom fields and attachments are kept by the core.
+/// Sheet for creating or editing an entry. Attachments are kept by the core.
 struct EntryEditorView: View {
     let request: EditorRequest
     @Environment(VaultSession.self) private var session
@@ -12,6 +12,7 @@ struct EntryEditorView: View {
     @State private var password: String
     @State private var url: String
     @State private var notes: String
+    @State private var customFields: [FieldDraft]
     @State private var revealed = false
     @State private var showGenerator = false
     @State private var error: String?
@@ -24,6 +25,9 @@ struct EntryEditorView: View {
         _password = State(initialValue: e?.password ?? "")
         _url = State(initialValue: e?.url ?? "")
         _notes = State(initialValue: e?.notes ?? "")
+        _customFields = State(initialValue: (e?.customFields ?? []).map {
+            FieldDraft(key: $0.key, value: $0.value, protected: $0.protected)
+        })
     }
 
     var body: some View {
@@ -62,6 +66,19 @@ struct EntryEditorView: View {
                         .frame(height: 90)
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(.separator))
                 }
+                Section("Custom Fields") {
+                    ForEach($customFields) { $field in
+                        CustomFieldRow(field: $field) {
+                            customFields.removeAll { $0.id == field.id }
+                        }
+                    }
+                    Button {
+                        customFields.append(FieldDraft(key: "", value: "", protected: false))
+                    } label: {
+                        Label("Add Field", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
 
             if let error {
@@ -79,12 +96,58 @@ struct EntryEditorView: View {
     }
 
     private func save() {
-        let draft = EntryDraft(id: request.entry?.id, title: title, username: username, password: password, url: url, notes: notes)
+        // rows left completely empty are dropped; names lose surrounding spaces
+        let custom = customFields
+            .map { CustomField(key: $0.key.trimmingCharacters(in: .whitespaces), value: $0.value, protected: $0.protected) }
+            .filter { !$0.key.isEmpty || !$0.value.isEmpty }
+        let draft = EntryDraft(id: request.entry?.id, title: title, username: username, password: password,
+                               url: url, notes: notes, customFields: custom)
         do {
             _ = try session.saveEntry(groupId: request.groupId, draft: draft)
             dismiss()
         } catch {
             self.error = VaultSession.message(for: error)
         }
+    }
+}
+
+private struct FieldDraft: Identifiable {
+    let id = UUID()
+    var key: String
+    var value: String
+    var protected: Bool
+}
+
+/// Name, value, protect toggle and remove button. Protected values are hidden until revealed.
+private struct CustomFieldRow: View {
+    @Binding var field: FieldDraft
+    let remove: () -> Void
+
+    @State private var revealed = false
+
+    var body: some View {
+        HStack {
+            TextField("Name", text: $field.key)
+                .frame(width: 110)
+            Group {
+                if field.protected && !revealed {
+                    SecureField("Value", text: $field.value)
+                } else {
+                    TextField("Value", text: $field.value)
+                }
+            }
+            if field.protected {
+                Button { revealed.toggle() } label: { Image(systemName: revealed ? "eye.slash" : "eye") }
+                    .help(revealed ? "Hide" : "Reveal")
+            }
+            Button { field.protected.toggle() } label: {
+                Image(systemName: field.protected ? "lock.fill" : "lock.open")
+            }
+            .help(field.protected ? "Protected: hidden until revealed, here and in other KeePass apps. Click to unprotect." : "Protect")
+            Button(action: remove) { Image(systemName: "minus.circle") }
+                .help("Remove Field")
+        }
+        .labelsHidden()
+        .buttonStyle(.borderless)
     }
 }

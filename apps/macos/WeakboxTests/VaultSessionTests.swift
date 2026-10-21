@@ -229,6 +229,22 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(pb.string(forType: .string), "alice@example.com")
     }
 
+    func testEditorSavesCustomFields() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        let hit = try XCTUnwrap(session.search("bank login").first)
+        let entry = try XCTUnwrap(session.entry(id: hit.id))
+        var edited = draft(entry, title: entry.title)
+        edited.customFields = [CustomField(key: "PIN", value: "1111", protected: true)]
+        _ = try session.saveEntry(groupId: entry.groupId, draft: edited)
+        XCTAssertEqual(session.entry(id: hit.id)?.customFields.map(\.key), ["PIN"])
+        XCTAssertEqual(session.entry(id: hit.id)?.customFields.first?.value, "1111")
+
+        edited.customFields = [CustomField(key: "Password", value: "x", protected: false)]
+        XCTAssertThrowsError(try session.saveEntry(groupId: entry.groupId, draft: edited))
+        XCTAssertEqual(session.entry(id: hit.id)?.customFields.map(\.key), ["PIN"])
+    }
+
     private func draft(_ entry: EntryDetail, title: String) -> EntryDraft {
         EntryDraft(id: entry.id, title: title, username: entry.username, password: entry.password, url: entry.url, notes: entry.notes)
     }

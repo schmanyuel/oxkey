@@ -18,7 +18,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Password generator in the entry editor: character sets with length, or Diceware passphrases from the EFF wordlist, with a strength estimate.
 - One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries. Setting up TOTP in Weakbox is not possible yet.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
-- Create, edit and delete entries and groups. Edits keep entry history. Delete is permanent for now; there is no recycle bin yet.
+- Create, edit and delete entries and groups, including custom fields (add, rename, remove, protect). Edits keep entry history. Delete is permanent for now; there is no recycle bin yet.
 - Atomic save that preserves attachments, history, custom fields and custom icons.
 - Saves automatically after every edit (can be turned off in Settings), and shows "Saved" when it did. Editing continues while a save runs.
 - Locks itself after 5 minutes without input (configurable) and when the Mac sleeps or the screen locks. Unsaved changes are saved first.

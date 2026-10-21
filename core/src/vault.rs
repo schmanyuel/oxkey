@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
@@ -240,6 +241,9 @@ impl Vault {
     /// An update snapshots the previous version into history, keeps custom fields and
     /// attachments, and moves the entry if it lives in another group.
     pub fn save_entry(&self, group_id: String, draft: EntryDraft) -> Result<String, VaultError> {
+        if let Some(custom) = &draft.custom_fields {
+            check_custom_fields(custom)?;
+        }
         let mut st = self.lock();
         let gid = parse_group_id(&group_id)?;
         if st.db.group(gid).is_none() {
@@ -439,13 +443,48 @@ fn draft_fields(d: &EntryDraft) -> [(&'static str, &str); 5] {
 }
 
 fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
-    draft_fields(d)
+    let standard = draft_fields(d)
         .iter()
-        .all(|(k, v)| e.get(k).unwrap_or_default() == *v)
+        .all(|(k, v)| e.get(k).unwrap_or_default() == *v);
+    let custom = d.custom_fields.as_ref().is_none_or(|list| {
+        let current = e.fields.keys().filter(|k| !is_standard(k)).count();
+        list.len() == current
+            && list.iter().all(|f| {
+                e.fields
+                    .get(&f.key)
+                    .is_some_and(|v| *v.get() == f.value && v.is_protected() == f.protected)
+            })
+    });
+    standard && custom
 }
 
-/// Writes the five standard fields. Another client may have protected e.g. Notes, so an
-/// existing field keeps its protection flag; the password is always protected.
+fn is_standard(key: &str) -> bool {
+    fields::KNOWN_FIELDS.contains(&key)
+}
+
+fn check_custom_fields(list: &[CustomField]) -> Result<(), VaultError> {
+    let invalid = |message: String| Err(VaultError::InvalidOperation { message });
+    let mut seen = HashSet::new();
+    for f in list {
+        if f.key.trim().is_empty() {
+            return invalid("Every custom field needs a name.".into());
+        }
+        if is_standard(&f.key) {
+            return invalid(format!("\u{201C}{}\u{201D} is a standard field.", f.key));
+        }
+        if !seen.insert(f.key.as_str()) {
+            return invalid(format!(
+                "There are two custom fields named \u{201C}{}\u{201D}.",
+                f.key
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Writes the five standard fields and, if given, the custom fields. Another client may have
+/// protected e.g. Notes, so an existing standard field keeps its protection flag; the password
+/// is always protected. Custom fields take the flag from the draft.
 fn set_fields(e: &mut Entry, d: &EntryDraft) {
     for (k, v) in draft_fields(d) {
         let protect = k == fields::PASSWORD || e.fields.get(k).is_some_and(|f| f.is_protected());
@@ -453,6 +492,17 @@ fn set_fields(e: &mut Entry, d: &EntryDraft) {
             e.set_protected(k, v);
         } else {
             e.set_unprotected(k, v);
+        }
+    }
+    if let Some(list) = &d.custom_fields {
+        e.fields
+            .retain(|k, _| is_standard(k) || list.iter().any(|f| f.key == *k));
+        for f in list {
+            if f.protected {
+                e.set_protected(&f.key, &f.value);
+            } else {
+                e.set_unprotected(&f.key, &f.value);
+            }
         }
     }
 }
@@ -509,7 +559,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
     let mut custom_fields: Vec<CustomField> = e
         .fields
         .iter()
-        .filter(|(k, _)| !fields::KNOWN_FIELDS.contains(&k.as_str()))
+        .filter(|(k, _)| !is_standard(k))
         .map(|(k, v)| CustomField {
             key: k.clone(),
             value: v.get().clone(),
@@ -582,6 +632,7 @@ mod tests {
                 password: "changed".into(),
                 url: before.url.clone(),
                 notes: before.notes.clone(),
+                custom_fields: None,
             },
         )
         .unwrap();
@@ -649,6 +700,7 @@ mod tests {
                 password: e.password,
                 url: e.url,
                 notes: e.notes,
+                custom_fields: None,
             },
         )
         .unwrap();
