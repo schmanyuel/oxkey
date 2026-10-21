@@ -211,6 +211,24 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNil(VaultSession(defaults: defaults).fileURL)
     }
 
+    func testQuickSearchCopiesFieldsOfHits() async throws {
+        let pb = NSPasteboard(name: .init(UUID().uuidString))
+        let session = VaultSession(clipboard: Clipboard(pasteboard: pb), defaults: testDefaults())
+        XCTAssertTrue(session.search("mail").isEmpty) // locked
+        await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertTrue(session.search("  ").isEmpty)
+        let hit = try XCTUnwrap(session.search("work mail").first)
+        XCTAssertEqual(session.searchText, "") // the main window's search stays as it was
+
+        XCTAssertTrue(session.copy(.password, ofEntry: hit.id))
+        XCTAssertEqual(pb.string(forType: .string), "mail-pass-1")
+        XCTAssertTrue(session.copy(.username, ofEntry: hit.id))
+        XCTAssertEqual(pb.string(forType: .string), "alice@example.com")
+        XCTAssertFalse(session.copy(.oneTimeCode, ofEntry: hit.id)) // no TOTP settings
+        XCTAssertFalse(session.copy(.password, ofEntry: "gone"))
+        XCTAssertEqual(pb.string(forType: .string), "alice@example.com")
+    }
+
     private func draft(_ entry: EntryDetail, title: String) -> EntryDraft {
         EntryDraft(id: entry.id, title: title, username: entry.username, password: entry.password, url: entry.url, notes: entry.notes)
     }

@@ -7,7 +7,8 @@ All items below are committed follow-ups, roughly in order.
 ## Mac app
 
 - [x] Search (title, username, URL, notes, tags)
-- [ ] Quick Search window (global shortcut)
+- [x] Quick Search window (global shortcut)
+- [ ] Configurable Quick Search shortcut (fixed to Shift+Cmd+Space for now)
 - [x] Password generator (character sets + diceware)
 - [x] TOTP display and copy (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy `TOTP Seed`)
 - [ ] TOTP setup in the editor (paste otpauth URI, scan QR code), Steam codes, custom field editing

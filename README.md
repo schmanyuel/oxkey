@@ -14,6 +14,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Create a new KDBX 4 database (Argon2id, 64 MiB) with a password and an optional existing key file.
 - Browse groups and entries; copy username and password.
 - Search entries by title, username, URL, notes and tags (all words must match; passwords are not searched).
+- Quick Search from any app with Shift+Cmd+Space: a floating panel where Return copies the password, Cmd+B the username and Cmd+T the one-time code. A locked database asks for Touch ID first. Can be turned off in Settings.
 - Password generator in the entry editor: character sets with length, or Diceware passphrases from the EFF wordlist, with a strength estimate.
 - One-time codes (TOTP) with countdown and copy, read from KeePassXC (`otp`) and KeePass (`TimeOtp-*`) entries. Setting up TOTP in Weakbox is not possible yet.
 - The clipboard clears after 30 seconds and stays on this Mac (no Universal Clipboard).
@@ -25,6 +26,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - A KDBX 3.1 database is upgraded to KDBX 4 only after you confirm.
 - Lock with Cmd+L to drop the decrypted database from memory.
 - Touch ID unlock per database (opt-in checkbox). The master password is kept in the data protection keychain, readable only after Touch ID, on this Mac only, and invalidated when fingerprints change.
+- Remembers the last opened database and asks for Touch ID right at launch when it is set up.
 - Save/Discard prompt on lock, close and quit when there are unsaved changes.
 
 Not in the MVP: AutoFill, sync. See the roadmap.

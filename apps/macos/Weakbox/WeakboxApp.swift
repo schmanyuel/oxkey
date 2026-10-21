@@ -3,8 +3,15 @@ import SwiftUI
 
 @main
 struct WeakboxApp: App {
-    @State private var session = VaultSession()
+    @State private var session: VaultSession
+    @State private var quickSearch: QuickSearch
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    init() {
+        let session = VaultSession()
+        _session = State(initialValue: session)
+        _quickSearch = State(initialValue: QuickSearch(session: session))
+    }
 
     var body: some Scene {
         // One session, one window: Window instead of WindowGroup (no "+" tab / second windows).
@@ -18,6 +25,7 @@ struct WeakboxApp: App {
             }
             .environment(session)
             .background(WindowGuard(session: session))
+            .background(MainWindowOpener(quickSearch: quickSearch))
             .modifier(SessionDialogs(session: session))
             .onAppear { appDelegate.session = session }
         }
@@ -47,7 +55,7 @@ struct WeakboxApp: App {
             }
         }
 
-        Settings { SettingsView() }
+        Settings { SettingsView().environment(quickSearch) }
     }
 }
 
@@ -101,6 +109,16 @@ private struct SessionDialogs: ViewModifier {
             } message: {
                 Text(session.actionAlertMessage)
             }
+    }
+}
+
+/// Lets Quick Search bring the main window back after it was closed.
+private struct MainWindowOpener: View {
+    let quickSearch: QuickSearch
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear.onAppear { quickSearch.openMainWindow = { openWindow(id: "main") } }
     }
 }
 

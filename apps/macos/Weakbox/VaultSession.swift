@@ -316,8 +316,13 @@ final class VaultSession {
         return selectedGroupId.flatMap { root?.find($0) }?.entries ?? []
     }
 
+    /// Entries matching all words of `query`; empty for a blank query or a locked database.
+    func search(_ query: String) -> [EntrySummary] {
+        query.trimmingCharacters(in: .whitespaces).isEmpty ? [] : vault?.search(query: query) ?? []
+    }
+
     private func updateSearch() {
-        searchResults = isSearching ? vault?.search(query: searchText) ?? [] : []
+        searchResults = search(searchText)
         if let id = selectedEntryId, !visibleEntries.contains(where: { $0.id == id }) {
             selectedEntryId = nil
         }
@@ -325,6 +330,22 @@ final class VaultSession {
 
     func entry(id: String) -> EntryDetail? {
         try? vault?.entry(id: id)
+    }
+
+    enum CopyField { case username, password, oneTimeCode }
+
+    /// Copies a field of an entry (clipboard cleared after 30 s). False when the entry is gone or
+    /// the field is empty: an empty username, or an entry without TOTP settings.
+    func copy(_ field: CopyField, ofEntry id: String) -> Bool {
+        guard let entry = entry(id: id) else { return false }
+        let value: String? = switch field {
+        case .username: entry.username
+        case .password: entry.password
+        case .oneTimeCode: (try? totp(fields: entry.customFields, unixTime: UInt64(Date.now.timeIntervalSince1970)))?.code
+        }
+        guard let value, !value.isEmpty else { return false }
+        clipboard.copy(value)
+        return true
     }
 
     // MARK: Editing
