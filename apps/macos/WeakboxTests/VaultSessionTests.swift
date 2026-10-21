@@ -245,6 +245,25 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.entry(id: hit.id)?.customFields.map(\.key), ["PIN"])
     }
 
+    func testEditorTagsSaveSearchAndStayWhenUnchanged() async throws {
+        let session = await unlocked(try tempCopy())
+        let hit = try XCTUnwrap(session.search("bank login").first)
+        let entry = try XCTUnwrap(session.entry(id: hit.id))
+        var edited = draft(entry, title: entry.title)
+        edited.tags = ["a, b"]
+        _ = try session.saveEntry(groupId: entry.groupId, draft: edited)
+        XCTAssertEqual(session.entry(id: hit.id)?.tags, ["a", "b"])
+
+        session.searchText = "a"
+        XCTAssertTrue(session.visibleEntries.contains { $0.id == hit.id })
+
+        // the editor sends nil for an untouched Tags field
+        edited.tags = nil
+        edited.notes = "changed"
+        _ = try session.saveEntry(groupId: entry.groupId, draft: edited)
+        XCTAssertEqual(session.entry(id: hit.id)?.tags, ["a", "b"])
+    }
+
     private func draft(_ entry: EntryDetail, title: String) -> EntryDraft {
         EntryDraft(id: entry.id, title: title, username: entry.username, password: entry.password, url: entry.url, notes: entry.notes)
     }

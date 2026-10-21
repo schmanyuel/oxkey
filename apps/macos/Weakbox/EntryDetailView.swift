@@ -12,7 +12,10 @@ struct EntryDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(entry.title).font(.largeTitle.weight(.semibold))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(entry.title).font(.largeTitle.weight(.semibold))
+                    TagChips(tags: entry.tags)
+                }
 
                 VStack(spacing: 0) {
                     FieldRow(label: "Username", value: entry.username)
@@ -38,6 +41,31 @@ struct EntryDetailView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Tags as capsules; clicking one searches for it. Hidden when the entry has none.
+private struct TagChips: View {
+    let tags: [String]
+
+    @Environment(VaultSession.self) private var session
+
+    var body: some View {
+        if !tags.isEmpty {
+            HStack {
+                ForEach(tags, id: \.self) { tag in
+                    Button { session.searchText = tag } label: {
+                        Text(tag)
+                            .font(.callout)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(.quaternary.opacity(0.5), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Search for \(tag)")
+                }
+            }
         }
     }
 }

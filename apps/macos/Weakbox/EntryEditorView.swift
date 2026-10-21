@@ -11,6 +11,7 @@ struct EntryEditorView: View {
     @State private var username: String
     @State private var password: String
     @State private var url: String
+    @State private var tags: String
     @State private var notes: String
     @State private var customFields: [FieldDraft]
     @State private var revealed = false
@@ -18,9 +19,14 @@ struct EntryEditorView: View {
     @State private var showTotpSetup = false
     @State private var error: String?
 
+    /// The Tags field as prefilled; only a change is sent, so tags other apps wrote stay untouched.
+    private let initialTags: String
+
     init(request: EditorRequest) {
         self.request = request
         let e = request.entry
+        initialTags = (e?.tags ?? []).joined(separator: ", ")
+        _tags = State(initialValue: initialTags)
         _title = State(initialValue: e?.title ?? "")
         _username = State(initialValue: e?.username ?? "")
         _password = State(initialValue: e?.password ?? "")
@@ -59,6 +65,7 @@ struct EntryEditorView: View {
                         }
                 }
                 TextField("URL", text: $url)
+                TextField("Tags", text: $tags, prompt: Text("Comma-separated"))
                 LabeledContent("Notes") {
                     TextEditor(text: $notes)
                         .font(.body)
@@ -138,7 +145,8 @@ struct EntryEditorView: View {
 
     private func save() {
         let draft = EntryDraft(id: request.entry?.id, title: title, username: username, password: password,
-                               url: url, notes: notes, customFields: customFieldList)
+                               url: url, notes: notes, customFields: customFieldList,
+                               tags: tags == initialTags ? nil : [tags])
         do {
             _ = try session.saveEntry(groupId: request.groupId, draft: draft)
             dismiss()
