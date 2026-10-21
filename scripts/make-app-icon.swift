@@ -1,14 +1,15 @@
-// Draws the Weakbox app icon with CoreGraphics: a white isometric box with a keyhole on a warm
-// gradient squircle (--dark: graphite background, coral box). Own artwork on purpose: SF Symbols
-// may not be used in app icons. scripts/make-app-icon.sh uses --layer to draw the box layers of
-// the Icon Composer icon; without --layer the script renders a full 1024 px preview PNG:
+// Draws the Weakbox app icon with CoreGraphics: a white keyhole inside a ring (a vault door seen
+// from the front) on a warm gradient squircle (--dark: graphite background, orange mark). Own
+// artwork on purpose: SF Symbols may not be used in app icons. scripts/make-app-icon.sh uses
+// --layer to draw the mark layers of the Icon Composer icon; without --layer the script renders a
+// full 1024 px preview PNG:
 //   swift scripts/make-app-icon.swift /tmp/preview.png [--dark] [--layer]
 
 import AppKit
 import CoreGraphics
 
 let dark = CommandLine.arguments.contains("--dark")
-/// --layer: only the box on a transparent canvas, for the Icon Composer (.icon) foreground layer
+/// --layer: only the mark on a transparent canvas, for the Icon Composer (.icon) foreground layer
 let layerOnly = CommandLine.arguments.contains("--layer")
 let size: CGFloat = 1024
 let cs = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -40,41 +41,29 @@ ctx.drawLinearGradient(hl, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, 
 ctx.restoreGState()
 }
 
-// isometric cube
-let s: CGFloat = 330                       // edge length
-let w = s * cos(.pi / 6), a = s / 2
-// front vertical edge, top point; the cube spans c.y - s ... c.y + s, so c.y = 512 centres it
-let c = CGPoint(x: 512, y: 512)
-let top = CGPoint(x: c.x, y: c.y + 2 * a), left = CGPoint(x: c.x - w, y: c.y + a), right = CGPoint(x: c.x + w, y: c.y + a)
-let down = { (p: CGPoint) in CGPoint(x: p.x, y: p.y - s) }
+// The mark is laid out on a 100-unit grid spanning the whole icon (the Icon Composer canvas); the
+// preview shrinks it onto the 824 px squircle. CoreGraphics' y axis points up, so y = 100 is the top.
+let origin = layerOnly ? CGPoint.zero : content.origin
+ctx.translateBy(x: origin.x, y: origin.y)
+ctx.scaleBy(x: (layerOnly ? size : content.width) / 100, y: (layerOnly ? size : content.height) / 100)
 
-func face(_ pts: [CGPoint], _ color: CGColor) {
-    ctx.beginPath(); ctx.addLines(between: pts); ctx.closePath()
-    ctx.setFillColor(color); ctx.fillPath()
-}
 ctx.saveGState()
-// .icon layers get their shadow from the system
+// .icon layers get their shadow from the system; shadow offset and blur ignore the scale above
 if !layerOnly { ctx.setShadow(offset: CGSize(width: 0, height: -18), blur: 40, color: dark ? rgb(0x000000, 0.6) : rgb(0x5A0E1E, 0.35)) }
-face([top, right, down(right), down(c), down(left), left], dark ? rgb(0xFF9A4D) : rgb(0xFFFFFF))
-ctx.restoreGState()
-face([top, right, c, left], dark ? rgb(0xFFA866) : rgb(0xFFFFFF))                  // top
-face([left, c, down(c), down(left)], dark ? rgb(0xF2643C) : rgb(0xFBE3DA))         // front left
-face([c, right, down(right), down(c)], dark ? rgb(0xD64545) : rgb(0xF6CDBF))       // front right
-// lid seam around both side faces, a fifth of the way down
-let seam = s * 0.2
-let seamAt = { (p: CGPoint) in CGPoint(x: p.x, y: p.y - seam) }
-ctx.setStrokeColor(dark ? rgb(0x7A1E2A, 0.45) : rgb(0xE07A66, 0.55)); ctx.setLineWidth(9); ctx.setLineCap(.butt); ctx.setLineJoin(.round)
-ctx.beginPath(); ctx.addLines(between: [seamAt(left), seamAt(c), seamAt(right)]); ctx.strokePath()
-
-// keyhole on the front-right face, drawn in that face's skewed coordinates
-ctx.saveGState()
-ctx.concatenate(CGAffineTransform(a: w, b: a, c: 0, d: s, tx: down(c).x, ty: down(c).y))
-// separate fills: overlapping subpaths in one path would cut a hole where they overlap
-ctx.setFillColor(dark ? rgb(0x1C1C21) : rgb(0xC9364A))
-ctx.fillEllipse(in: CGRect(x: 0.5 - 0.12, y: 0.47 - 0.12, width: 0.24, height: 0.24))
+// one transparency layer so ring and keyhole cast a single shadow
+ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+let mark = dark ? rgb(0xFF9A4D) : rgb(0xFFFFFF)
+ctx.setFillColor(mark); ctx.setStrokeColor(mark)
+// ring: the vault door's rim
+ctx.setLineWidth(7)
+ctx.strokeEllipse(in: CGRect(x: 23, y: 23, width: 54, height: 54))
+// keyhole: round head over a stem that widens downwards; separate fills, as overlapping subpaths
+// in one path would cut a hole where they overlap
+ctx.fillEllipse(in: CGRect(x: 42, y: 48, width: 16, height: 16))
 ctx.beginPath()
-ctx.addLines(between: [CGPoint(x: 0.45, y: 0.47), CGPoint(x: 0.55, y: 0.47), CGPoint(x: 0.6, y: 0.16), CGPoint(x: 0.4, y: 0.16)])
+ctx.addLines(between: [CGPoint(x: 46, y: 53), CGPoint(x: 54, y: 53), CGPoint(x: 57, y: 34), CGPoint(x: 43, y: 34)])
 ctx.closePath(); ctx.fillPath()
+ctx.endTransparencyLayer()
 ctx.restoreGState()
 
 let image = ctx.makeImage()!
