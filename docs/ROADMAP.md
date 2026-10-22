@@ -29,7 +29,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Auto-lock on idle / sleep / screen lock
 - [x] Auto-save after every edit (core saves a snapshot, so edits continue during the KDF)
 - [x] Tags, custom icons, favicons
-- [ ] Merge on external change (instead of refusing save)
+- [x] Merge on external change (instead of refusing save); refuses when attachments do not line up
+  (keepass crate limitation) and keeps this database's settings over the other file's
 - [ ] macOS Password AutoFill extension (ASCredentialProviderViewController)
 - [ ] Passkeys
 - [ ] YubiKey challenge-response

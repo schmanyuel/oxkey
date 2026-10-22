@@ -32,7 +32,7 @@ final class VaultSession {
     /// What to do once unsaved edits are saved or discarded.
     enum PendingAction { case lock, open, create, quit, closeWindow }
 
-    static let changedOnDiskMessage = "The database was changed by another app. Your changes were not saved."
+    static let changedOnDiskMessage = "The database was changed by another app, and the changes could not be merged automatically. Your changes were not saved."
     static let reopenWarning = "Reopening discards your unsaved changes."
 
     var state: State = .locked
@@ -619,9 +619,10 @@ final class VaultSession {
         isSaving = true
         let token = attempt
         defer { if token == attempt { isSaving = false } }
+        let merged: Bool
         do {
             // save() runs the KDF: keep it off the main actor.
-            try await Task.detached { try vault.save() }.value
+            merged = try await Task.detached { try vault.save() }.value
         } catch {
             guard token == attempt else { throw error }
             actionError = Self.message(for: error)
@@ -629,6 +630,12 @@ final class VaultSession {
             throw error
         }
         guard token == attempt else { return false }
+        if merged {
+            // the save took in another app's changes to the file
+            reloadTree()
+            reconcileSelection()
+            updateSearch()
+        }
         isDirty = vault.isDirty()
         lastSaved = .now
         return true

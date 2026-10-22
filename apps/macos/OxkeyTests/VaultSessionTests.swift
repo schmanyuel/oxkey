@@ -180,6 +180,13 @@ final class VaultSessionTests: XCTestCase {
         return defaults
     }
 
+    /// Another app changes the file in a way the save cannot merge (it no longer opens), so it
+    /// refuses with `ChangedOnDisk`.
+    private func damageOnDisk(_ url: URL) throws {
+        let data = try Data(contentsOf: url)
+        try data.prefix(data.count / 2).write(to: url)
+    }
+
     private func unlocked(_ url: URL, autoSave: Bool = false) async -> VaultSession {
         let session = VaultSession(
             clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))),
@@ -284,6 +291,28 @@ final class VaultSessionTests: XCTestCase {
 
         let reopened = await unlocked(url)
         XCTAssertTrue(reopened.root?.find(email.id)?.entries.contains { $0.title == "Renamed Mail" } == true)
+    }
+
+    func testSaveMergesChangesFromAnotherApp() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        let rootId = try XCTUnwrap(session.root?.id)
+
+        // another app adds an entry to the same file
+        let other = try Vault.open(path: url.path, password: "weakbox-test", keyfilePath: nil)
+        _ = try other.saveEntry(groupId: rootId, draft: EntryDraft(
+            id: nil, title: "From elsewhere", username: "", password: "", url: "", notes: ""))
+        _ = try other.save()
+
+        let email = try XCTUnwrap(session.root?.children.first(where: { $0.name == "Email" }))
+        let entry = try XCTUnwrap(session.entry(id: email.entries[0].id))
+        _ = try session.saveEntry(groupId: email.id, draft: draft(entry, title: "Renamed Mail"))
+        try await session.save()
+
+        XCTAssertNil(session.actionError)
+        XCTAssertFalse(session.isDirty)
+        XCTAssertTrue(session.root?.entries.contains { $0.title == "From elsewhere" } == true)
+        XCTAssertTrue(session.root?.find(email.id)?.entries.contains { $0.title == "Renamed Mail" } == true)
     }
 
     func testGroupEditsAndSelectionFollowTree() async throws {
@@ -441,10 +470,7 @@ final class VaultSessionTests: XCTestCase {
         let session = await unlocked(url)
         _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
         // another app changes the file
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data([0]))
-        try handle.close()
+        try damageOnDisk(url)
         let before = try Data(contentsOf: url)
 
         do {
@@ -453,7 +479,7 @@ final class VaultSessionTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? VaultError, .ChangedOnDisk)
         }
-        XCTAssertEqual(session.actionError, "The database was changed by another app. Your changes were not saved.")
+        XCTAssertEqual(session.actionError, "The database was changed by another app, and the changes could not be merged automatically. Your changes were not saved.")
         XCTAssertTrue(session.changedOnDisk)
         XCTAssertTrue(session.isDirty)
         XCTAssertEqual(try Data(contentsOf: url), before, "nothing may be written")
@@ -653,13 +679,10 @@ final class VaultSessionTests: XCTestCase {
         let url = try tempCopy()
         let session = await unlocked(url)
         _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data([0]))
-        try handle.close()
+        try damageOnDisk(url)
         _ = try? await session.save()
         XCTAssertEqual(session.actionAlertMessage,
-                       "The database was changed by another app. Your changes were not saved. Reopening discards your unsaved changes.")
+                       "The database was changed by another app, and the changes could not be merged automatically. Your changes were not saved. Reopening discards your unsaved changes.")
         // other errors do not get the sentence
         session.report(VaultError.NotFound(id: "x"))
         XCTAssertEqual(session.actionAlertMessage, "The item no longer exists.")
@@ -761,10 +784,7 @@ final class VaultSessionTests: XCTestCase {
         let url = try tempCopy()
         let session = await unlocked(url)
         _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data([0]))
-        try handle.close()
+        try damageOnDisk(url)
 
         XCTAssertFalse(session.requestLock())
         await session.resolveUnsavedPrompt(save: true)

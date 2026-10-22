@@ -25,7 +25,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - Atomic save that preserves attachments, history, custom fields and custom icons.
 - Saves automatically after every edit (can be turned off in Settings), and shows "Saved" when it did. Editing continues while a save runs.
 - Locks itself after 5 minutes without input (configurable) and when the Mac sleeps or the screen locks. Unsaved changes are saved first.
-- Save refuses if another app changed the file since you opened it.
+- Merges changes that another app or device made to the file (sync, KeePassXC) when saving: newer edits win, the other version goes into the entry history, deletions carry over. If both sides changed attachments in a way that cannot be reconciled, it asks to reopen instead of overwriting.
 - A KDBX 3.1 database is upgraded to KDBX 4 only after you confirm.
 - Lock with Cmd+L to drop the decrypted database from memory.
 - Touch ID unlock per database (opt-in checkbox). The master password is kept in the data protection keychain, readable only after Touch ID, on this Mac only, and invalidated when fingerprints change.
