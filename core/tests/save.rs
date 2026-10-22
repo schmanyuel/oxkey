@@ -1,6 +1,7 @@
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command, sync::Arc};
 
 use keepass::{
+    config::DatabaseConfig,
     db::{fields, EntryId, EntryRef, GroupRef},
     Database, DatabaseKey,
 };
@@ -139,18 +140,203 @@ fn save_preserves_unseen_data() {
 }
 
 #[test]
-fn save_refuses_when_file_changed() {
+fn save_refuses_when_file_cannot_be_opened() {
     let (_d, path) = temp_copy();
     let v = open(&path);
-    let mut bytes = fs::read(&path).unwrap();
-    bytes.push(0);
-    fs::write(&path, &bytes).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let half = &bytes[..bytes.len() / 2];
+    fs::write(&path, half).unwrap();
 
     edit_password(&v, "Bank Login", "Bank Login", "changed");
     let err = v.save().unwrap_err();
     assert!(matches!(err, VaultError::ChangedOnDisk), "{err:?}");
-    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(fs::read(&path).unwrap(), half);
     assert!(v.is_dirty());
+
+    // a file saved with another password
+    let mut db = parse(&bytes);
+    db.config.version = DatabaseConfig::default().version;
+    let mut other = Vec::new();
+    db.save(&mut other, DatabaseKey::new().with_password("other"))
+        .unwrap();
+    fs::write(&path, &other).unwrap();
+    let err = v.save().unwrap_err();
+    assert!(matches!(err, VaultError::ChangedOnDisk), "{err:?}");
+    assert_eq!(fs::read(&path).unwrap(), other);
+    assert!(v.is_dirty());
+}
+
+#[test]
+fn save_refuses_unrelated_database() {
+    let (d, path) = temp_copy();
+    let v = open(&path);
+    let fresh = d.path().join("fresh.kdbx");
+    Vault::create(fresh.to_str().unwrap().into(), PASSWORD.into(), None).unwrap();
+    let fresh = fs::read(fresh).unwrap();
+    fs::write(&path, &fresh).unwrap();
+
+    edit_password(&v, "Bank Login", "Bank Login", "changed");
+    let err = v.save().unwrap_err();
+    assert!(matches!(err, VaultError::ChangedOnDisk), "{err:?}");
+    assert_eq!(fs::read(&path).unwrap(), fresh);
+    assert!(v.is_dirty());
+}
+
+fn draft(title: &str) -> EntryDraft {
+    EntryDraft {
+        id: None,
+        title: title.into(),
+        username: String::new(),
+        password: String::new(),
+        url: String::new(),
+        notes: String::new(),
+        custom_fields: None,
+        tags: None,
+    }
+}
+
+#[test]
+fn save_merges_changes_made_by_another_app() {
+    let (_d, path) = temp_copy();
+    let (a, b) = (open(&path), open(&path));
+    edit_password(&a, "Bank Login", "Bank Login", "from-a");
+    assert!(!a.save().unwrap());
+    b.save_entry(b.root().id, draft("New")).unwrap();
+    assert!(b.save().unwrap());
+    assert!(!b.is_dirty());
+
+    for v in [b, open(&path)] {
+        assert!(find_title(&v.root(), "New").is_some());
+        let id = find_title(&v.root(), "Bank Login").unwrap();
+        assert_eq!(v.entry(id).unwrap().password, "from-a");
+    }
+}
+
+#[test]
+fn merge_keeps_both_versions_of_an_entry_edited_twice() {
+    let (_d, path) = temp_copy();
+    let (a, b) = (open(&path), open(&path));
+    edit_password(&a, "Bank Login", "Bank Login", "from-a");
+    // KDBX times have second resolution; b's edit must be the newer one
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    edit_password(&b, "Bank Login", "Bank Login", "from-b");
+    assert!(!a.save().unwrap());
+    assert!(b.save().unwrap());
+
+    let db = parse(&fs::read(&path).unwrap());
+    let e = bank(&db);
+    assert_eq!(e.get(fields::PASSWORD), Some("from-b"));
+    let history = e.history.as_ref().unwrap().get_entries();
+    assert!(history
+        .iter()
+        .any(|h| h.get(fields::PASSWORD) == Some("from-a")));
+}
+
+#[test]
+fn merge_applies_a_deletion_from_the_other_app() {
+    let (_d, path) = temp_copy();
+    let (a, b) = (open(&path), open(&path));
+    a.delete_entry(find_title(&a.root(), "Root Note").unwrap())
+        .unwrap();
+    a.empty_recycle_bin().unwrap();
+    assert!(!a.save().unwrap());
+    edit_password(&b, "Visa", "Visa", "changed");
+    assert!(b.save().unwrap());
+
+    let again = open(&path);
+    assert!(find_title(&again.root(), "Root Note").is_none());
+    assert!(find_title(&b.root(), "Root Note").is_none());
+    let visa = find_title(&again.root(), "Visa").unwrap();
+    assert_eq!(again.entry(visa).unwrap().password, "changed");
+}
+
+/// Attachments of the Bank Login entry: every history version, oldest first, then the current one.
+fn bank_versions(db: &Database) -> Vec<Vec<(String, Vec<u8>)>> {
+    let e = bank(db);
+    let atts = |e: &EntryRef<'_>| {
+        let mut v: Vec<_> = e
+            .attachments_named()
+            .map(|(n, a)| (n.to_string(), a.get().clone()))
+            .collect();
+        v.sort();
+        v
+    };
+    let n = e.history.as_ref().map_or(0, |h| h.get_entries().len());
+    let mut versions: Vec<_> = (0..n).map(|i| atts(&e.historical(i).unwrap())).collect();
+    versions.push(atts(&e));
+    versions
+}
+
+#[test]
+fn merge_keeps_attachments() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let bank_id = find_title(&v.root(), "Bank Login").unwrap();
+    v.add_attachment(bank_id.clone(), "extra.bin".into(), b"extra".to_vec())
+        .unwrap();
+    // distinct timestamps: the crate pairs history versions by modification time (seconds)
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    v.add_attachment(bank_id, "note.txt".into(), b"new note".to_vec())
+        .unwrap();
+    v.save().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let before = bank_versions(&parse(&fs::read(&path).unwrap()));
+
+    let (a, b) = (open(&path), open(&path));
+    edit_password(&a, "Visa", "Visa", "changed");
+    assert!(!a.save().unwrap());
+    let id = find_title(&b.root(), "Bank Login").unwrap();
+    let e = b.entry(id.clone()).unwrap();
+    b.save_entry(
+        e.group_id,
+        EntryDraft {
+            id: Some(id),
+            title: e.title,
+            username: e.username,
+            password: e.password,
+            url: e.url,
+            notes: "edited by b".into(),
+            custom_fields: None,
+            tags: None,
+        },
+    )
+    .unwrap();
+    assert!(b.save().unwrap());
+
+    let db = parse(&fs::read(&path).unwrap());
+    let after = bank_versions(&db);
+    // b's edit filed the previous current version in the history
+    let mut expected = before.clone();
+    expected.push(before.last().unwrap().clone());
+    assert_eq!(after, expected);
+    assert_eq!(bank(&db).get(fields::NOTES), Some("edited by b"));
+    let again = open(&path);
+    let visa = find_title(&again.root(), "Visa").unwrap();
+    assert_eq!(again.entry(visa).unwrap().password, "changed");
+}
+
+#[test]
+fn save_refuses_when_attachments_do_not_line_up() {
+    let (_d, path) = temp_copy();
+    let (a, b) = (open(&path), open(&path));
+    a.add_attachment(
+        find_title(&a.root(), "Visa").unwrap(),
+        "x.txt".into(),
+        b"a".to_vec(),
+    )
+    .unwrap();
+    assert!(!a.save().unwrap());
+    let written = fs::read(&path).unwrap();
+    b.add_attachment(
+        find_title(&b.root(), "Root Note").unwrap(),
+        "y.txt".into(),
+        b"b".to_vec(),
+    )
+    .unwrap();
+    let err = b.save().unwrap_err();
+    assert!(matches!(err, VaultError::ChangedOnDisk), "{err:?}");
+    assert_eq!(fs::read(&path).unwrap(), written);
+    assert!(b.is_dirty());
 }
 
 #[test]
@@ -437,4 +623,41 @@ fn keepassxc_reads_saved_kdbx40_file() {
         assert!(xml.contains("Edited 40"));
         assert!(xml.contains("EntryVal"));
     }
+}
+
+fn keepassxc_add(path: &str, title: &str) {
+    use std::io::Write;
+    let cli = std::env::var("KEEPASSXC_CLI").unwrap();
+    let mut child = Command::new(cli)
+        .args(["add", "-u", "someone", path, title])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{PASSWORD}\n").as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+#[ignore = "needs KEEPASSXC_CLI"]
+fn merges_an_entry_added_by_keepassxc() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    keepassxc_add(&path, "Added By KeePassXC");
+    edit_password(&v, "Bank Login", "Edited By Oxkey", "changed");
+    assert!(v.save().unwrap());
+    let xml = keepassxc_export(&path).unwrap();
+    assert!(xml.contains("Added By KeePassXC"));
+    assert!(xml.contains("Edited By Oxkey"));
 }

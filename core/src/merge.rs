@@ -23,7 +23,6 @@ use sha2::{Digest, Sha256};
 /// that is not provably safe.
 // ponytail: refuses whenever an attachment ID means different bytes on the two sides; a
 // crate-side attachment remap would let every merge succeed, upgrade when keepass fixes its TODO.
-#[allow(dead_code)] // until `Vault::save` calls it
 pub(crate) fn merge(ours: &Database, theirs: &Database) -> Option<Database> {
     if ours.root().id() != theirs.root().id() {
         return None;
@@ -31,10 +30,11 @@ pub(crate) fn merge(ours: &Database, theirs: &Database) -> Option<Database> {
     let mut merged = ours.clone();
 
     // The crate copies theirs' attachment IDs as they are, so each must mean the same bytes here.
+    // The protected flag is only an in-memory hint (KeePassXC sets it on every binary it writes).
     let mut missing = Vec::new();
     for a in theirs.iter_all_attachments() {
         match merged.attachment(a.id()) {
-            Some(m) if m.data != a.data => return None,
+            Some(m) if m.data.get() != a.data.get() => return None,
             Some(_) => {}
             None => missing.push((a.id(), a.data.clone())),
         }
@@ -111,6 +111,8 @@ fn sort_histories(db: &mut Database) {
     db.foreach_entry_mut(|mut e| {
         if let Some(history) = e.history.take() {
             let mut versions = history.get_entries().clone();
+            // reversed first, so versions sharing a timestamp keep their oldest-first order
+            versions.reverse();
             versions.sort_by_key(|v| v.times.last_modification);
             // add_entry inserts at the front, so add newest first
             let mut sorted = History::default();
@@ -122,12 +124,12 @@ fn sort_histories(db: &mut Database) {
     });
 }
 
-/// Attachment content as (protected, SHA-256), so versions compare without copying the bytes.
-type Content = (bool, [u8; 32]);
+/// SHA-256 of an attachment's bytes, so versions compare without copying them.
+type Content = [u8; 32];
 
 fn digests(db: &Database) -> HashMap<AttachmentId, Content> {
     db.iter_all_attachments()
-        .map(|a| (a.id(), (a.is_protected(), Sha256::digest(a.get()).into())))
+        .map(|a| (a.id(), Sha256::digest(a.get()).into()))
         .collect()
 }
 
@@ -377,5 +379,24 @@ mod tests {
         assert_eq!(theirs.num_attachments(), 1);
 
         assert!(merge(&ours, &theirs).is_none());
+    }
+
+    #[test]
+    fn attachments_line_up_when_only_the_protected_flag_differs() {
+        let (mut ours, a, b) = base_ab();
+        attach(&mut ours, a, 1, "a.txt", b"same");
+        let mut theirs = ours.clone();
+        let id = theirs
+            .entry(a)
+            .unwrap()
+            .attachment_by_name("a.txt")
+            .unwrap()
+            .id();
+        theirs.attachment_mut(id).unwrap().data = Value::protected(b"same".to_vec());
+        edit(&mut theirs, b, 2, "Title", "B2");
+
+        let m = merge(&ours, &theirs).expect("merge");
+        assert_eq!(get(&m, b, "Title").as_deref(), Some("B2"));
+        assert_eq!(attachment(&m, a, None, "a.txt"), b"same");
     }
 }

@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::{
     error::VaultError,
     import::{import_rows, CsvTable, ImportResult},
+    merge,
     model::{
         AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntryIcon, EntrySummary, GroupNode,
         HistoryVersion,
@@ -44,6 +45,28 @@ impl State {
     fn touch(&mut self) {
         self.dirty = true;
         self.generation += 1;
+    }
+
+    /// Records a save of the snapshot taken at `generation` that wrote `written`; `merged` is
+    /// the database written if the save merged the file's changes into the snapshot.
+    fn saved(&mut self, generation: u64, written: &[u8], merged: Option<Database>) {
+        let unchanged = self.generation == generation;
+        match merged {
+            None => {
+                self.file_hash = Sha256::digest(written).into();
+                if unchanged {
+                    self.dirty = false;
+                }
+            }
+            Some(merged) if unchanged => {
+                self.db = merged;
+                self.file_hash = Sha256::digest(written).into();
+                self.dirty = false;
+            }
+            // The live database has edits the file lacks and lacks the file's merged changes.
+            // Keep the old hash so the next save sees the file as changed and merges again.
+            Some(_) => {}
+        }
     }
 }
 
@@ -174,10 +197,13 @@ impl Vault {
     }
 
     /// Writes the database back to the file it was opened from, atomically (temp file in the
-    /// same directory, fsync, rename). Refuses with `ChangedOnDisk` if the file differs from
-    /// what was read at open; nothing is written then. Writes a snapshot taken at the start, so
-    /// edits made during the save keep the vault dirty for the next one.
-    pub fn save(&self) -> Result<(), VaultError> {
+    /// same directory, fsync, rename). Returns `true` if the file had been changed by another
+    /// app and its changes were merged into this database first (the caller reloads its tree),
+    /// `false` for a plain save. Refuses with `ChangedOnDisk`, writing nothing, if a changed file
+    /// cannot be merged safely (other key, other database, attachments that don't line up) or
+    /// changes again during the save. Writes a snapshot taken at the start, so edits made during
+    /// the save keep the vault dirty for the next one.
+    pub fn save(&self) -> Result<bool, VaultError> {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner());
         let (db, key, path, file_hash, generation) = {
             let st = self.lock();
@@ -198,19 +224,27 @@ impl Vault {
         };
         // Serialize first: it runs the slow KDF (seconds), and a sync client may write the file
         // meanwhile. Check the file only after that, right before the rename.
-        let bytes = serialize(&db, key)?;
-        // ponytail: a write between this check and the rename (microseconds) is still lost; a
-        // lock file or an OS compare-and-swap rename would close that window.
-        if file_sha256(&path)? != file_hash {
+        let bytes = serialize(&db, key.clone())?;
+        let on_disk = fs::read(&path)?;
+        let disk_hash: [u8; 32] = Sha256::digest(&on_disk).into();
+        // ponytail: a write between a check and the rename (microseconds) is still lost; a lock
+        // file or an OS compare-and-swap rename would close that window.
+        if disk_hash == file_hash {
+            write_atomically(&path, &bytes)?;
+            self.lock().saved(generation, &bytes, None);
+            return Ok(false);
+        }
+
+        let theirs = parse(&on_disk, key.clone()).map_err(|_| VaultError::ChangedOnDisk)?;
+        let merged = merge::merge(&db, &theirs).ok_or(VaultError::ChangedOnDisk)?;
+        let bytes = serialize(&merged, key)?;
+        // ponytail: no retry when the file changed again during the merge; the next save merges.
+        if file_sha256(&path)? != disk_hash {
             return Err(VaultError::ChangedOnDisk);
         }
         write_atomically(&path, &bytes)?;
-        let mut st = self.lock();
-        st.file_hash = Sha256::digest(&bytes).into();
-        if st.generation == generation {
-            st.dirty = false;
-        }
-        Ok(())
+        self.lock().saved(generation, &bytes, Some(merged));
+        Ok(true)
     }
 
     pub fn root(&self) -> GroupNode {
@@ -740,13 +774,7 @@ impl Vault {
             key = key.with_keyfile(&mut k.as_slice())?;
         }
 
-        let mut db = Database::parse(&bytes, key.clone()).map_err(map_open_error)?;
-        // The crate writes only the current KDBX 4 minor version. 4.0 files (e.g. KeePassXC with
-        // CustomData) are bumped silently: 4.x readers accept newer minors. Not dirty: the bump
-        // reaches the disk with the next real edit.
-        if matches!(db.config.version, DatabaseVersion::KDB4(_)) {
-            db.config.version = DatabaseConfig::default().version;
-        }
+        let db = parse(&bytes, key.clone()).map_err(map_open_error)?;
         let file_hash = Sha256::digest(&bytes).into();
 
         Ok(Arc::new(Vault {
@@ -783,6 +811,17 @@ fn new_database_config() -> DatabaseConfig {
         version: argon2::Version::Version13,
     };
     config
+}
+
+fn parse(bytes: &[u8], key: DatabaseKey) -> Result<Database, DatabaseOpenError> {
+    let mut db = Database::parse(bytes, key)?;
+    // The crate writes only the current KDBX 4 minor version. 4.0 files (e.g. KeePassXC with
+    // CustomData) are bumped silently: 4.x readers accept newer minors. Not dirty: the bump
+    // reaches the disk with the next real edit.
+    if matches!(db.config.version, DatabaseVersion::KDB4(_)) {
+        db.config.version = DatabaseConfig::default().version;
+    }
+    Ok(db)
 }
 
 fn serialize(db: &Database, key: DatabaseKey) -> Result<Vec<u8>, VaultError> {
@@ -1253,5 +1292,29 @@ mod tests {
         )
         .unwrap();
         assert!(loc(&v) > before);
+    }
+
+    /// A merging save that saw an edit while it ran keeps the live database and the old file
+    /// hash, so the next save merges the file (which has the other app's changes) again.
+    #[test]
+    fn merged_save_with_an_edit_during_it_keeps_the_live_database() {
+        let v = open();
+        let mut st = v.lock();
+        let mut merged = st.db.clone();
+        merged.root_mut().add_group().name = "From the file".into();
+        let (hash, db) = (st.file_hash, st.db.clone());
+        let snapshot = st.generation;
+        st.touch();
+
+        st.saved(snapshot, b"written", Some(merged.clone()));
+        assert_eq!(st.file_hash, hash);
+        assert!(st.dirty);
+        assert_eq!(st.db, db);
+
+        let current = st.generation;
+        st.saved(current, b"written", Some(merged.clone()));
+        assert_eq!(st.file_hash, <[u8; 32]>::from(Sha256::digest(b"written")));
+        assert!(!st.dirty);
+        assert_eq!(st.db, merged);
     }
 }
