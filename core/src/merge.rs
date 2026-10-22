@@ -55,6 +55,14 @@ pub(crate) fn merge(ours: &Database, theirs: &Database) -> Option<Database> {
     }
 
     merged.merge(theirs).ok()?;
+    // The crate deletes entries with ours' back-references, which miss the versions it copied
+    // from theirs, so it can drop a binary those versions still use.
+    if theirs
+        .iter_all_attachments()
+        .any(|a| merged.attachment(a.id()).is_none())
+    {
+        return None;
+    }
     take_newer_versions(&mut merged, ours, theirs)?;
     sort_histories(&mut merged);
     merged.remove_unused_attachments();
@@ -80,7 +88,7 @@ fn take_newer_versions(merged: &mut Database, ours: &Database, theirs: &Database
             (t.times.last_modification, o.times.last_modification),
             (Some(t), Some(o)) if t > o
         );
-        if !newer || attachments(&m, &digests.0) == attachments(&t, &digests.1) {
+        if !newer || attachments(&m, &digests.0)? == attachments(&t, &digests.1)? {
             continue;
         }
         // a concurrent move; the crate kept ours' location, which theirs' version would undo
@@ -123,12 +131,19 @@ fn digests(db: &Database) -> HashMap<AttachmentId, Content> {
         .collect()
 }
 
+/// The version's attachments by name, or `None` when one is missing from the pool. Reading a
+/// missing one would panic in the crate, so the IDs are probed first: every name must use its
+/// own ID from the pool (a version naming one binary twice is refused as well).
 fn attachments(
     v: &EntryRef<'_>,
     digests: &HashMap<AttachmentId, Content>,
-) -> BTreeMap<String, Option<Content>> {
+) -> Option<BTreeMap<String, Content>> {
+    let in_pool = digests.keys().filter(|&&id| v.attachment(id).is_some());
+    if in_pool.count() != v.attachments_named().count() {
+        return None;
+    }
     v.attachments_named()
-        .map(|(name, a)| (name.to_string(), digests.get(&a.id()).copied()))
+        .map(|(name, a)| Some((name.to_string(), *digests.get(&a.id())?)))
         .collect()
 }
 
@@ -137,16 +152,18 @@ fn attachments(
 struct Version {
     modified: Option<NaiveDateTime>,
     fields: HashMap<String, Value<String>>,
-    attachments: BTreeMap<String, Option<Content>>,
+    attachments: BTreeMap<String, Content>,
 }
 
-/// Every version of every entry.
-fn versions(db: &Database) -> HashMap<EntryId, Vec<Version>> {
+/// Every version of every entry, or `None` when one refers to a missing attachment.
+fn versions(db: &Database) -> Option<HashMap<EntryId, Vec<Version>>> {
     let digests = digests(db);
-    let version = |v: &EntryRef<'_>| Version {
-        modified: v.times.last_modification,
-        fields: v.fields.clone(),
-        attachments: attachments(v, &digests),
+    let version = |v: &EntryRef<'_>| {
+        Some(Version {
+            modified: v.times.last_modification,
+            fields: v.fields.clone(),
+            attachments: attachments(v, &digests)?,
+        })
     };
     db.iter_all_entries()
         .map(|e| {
@@ -154,16 +171,20 @@ fn versions(db: &Database) -> HashMap<EntryId, Vec<Version>> {
             let history = (0..count).filter_map(|i| e.historical(i));
             let all = std::iter::once(version(&e))
                 .chain(history.map(|v| version(&v)))
-                .collect();
-            (e.id(), all)
+                .collect::<Option<_>>()?;
+            Some((e.id(), all))
         })
         .collect()
 }
 
 /// Every merged version equals one of ours or theirs, attachments included.
 fn verify(merged: &Database, ours: &Database, theirs: &Database) -> bool {
-    let (ours, theirs) = (versions(ours), versions(theirs));
-    versions(merged).iter().all(|(id, merged)| {
+    let (Some(merged), Some(ours), Some(theirs)) =
+        (versions(merged), versions(ours), versions(theirs))
+    else {
+        return false;
+    };
+    merged.iter().all(|(id, merged)| {
         let o = ours.get(id).map_or(&[][..], Vec::as_slice);
         let t = theirs.get(id).map_or(&[][..], Vec::as_slice);
         merged.iter().all(|v| o.contains(v) || t.contains(v))
@@ -342,5 +363,19 @@ mod tests {
         crate_only.merge(&theirs).unwrap();
 
         assert!(!verify(&crate_only, &ours, &theirs));
+    }
+
+    #[test]
+    fn refuses_when_the_crate_drops_a_binary_theirs_still_uses() {
+        // theirs duplicated B (sharing its binary) and then deleted B for good
+        let (mut ours, _, b) = base_ab();
+        attach(&mut ours, b, 0, "x", b"X");
+        let mut theirs = ours.clone();
+        theirs.entry_mut(b).unwrap().track_changes().remove();
+        let c = add(&mut theirs, "C");
+        attach(&mut theirs, c, 1, "x", b"X");
+        assert_eq!(theirs.num_attachments(), 1);
+
+        assert!(merge(&ours, &theirs).is_none());
     }
 }
