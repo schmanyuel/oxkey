@@ -15,9 +15,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Deref;
 
 use chrono::NaiveDateTime;
-use keepass::db::{AttachmentId, EntryId, EntryRef, History, Value};
+use keepass::db::{AttachmentId, Entry, EntryId, EntryRef, GroupId, History, Times, Value};
 use keepass::Database;
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 /// `ours` (the open database) merged with `theirs` (the file's current content), or `None` when
 /// that is not provably safe.
@@ -65,6 +66,7 @@ pub(crate) fn merge(ours: &Database, theirs: &Database) -> Option<Database> {
     }
     take_newer_versions(&mut merged, ours, theirs)?;
     sort_histories(&mut merged, ours, theirs);
+    adopt_recycle_bin(&mut merged, theirs);
     merged.remove_unused_attachments();
     if let Some(holder) = holder {
         // References are rebuilt, so this deletes only binaries no version uses, and
@@ -73,7 +75,59 @@ pub(crate) fn merge(ours: &Database, theirs: &Database) -> Option<Database> {
         merged.remove_unused_attachments();
     }
 
-    verify(&merged, ours, theirs).then_some(merged)
+    (nothing_lost(&merged, ours, theirs) && verify(&merged, ours, theirs)).then_some(merged)
+}
+
+/// The crate never merges `meta`. Oxkey creates the recycle bin on first delete, so when the
+/// other app created it, take theirs; otherwise the next delete would create a second bin.
+fn adopt_recycle_bin(merged: &mut Database, theirs: &Database) {
+    let in_merged =
+        |uuid: Option<Uuid>| uuid.is_some_and(|u| merged.group(GroupId::from_uuid(u)).is_some());
+    if !in_merged(merged.meta.recyclebin_uuid) && in_merged(theirs.meta.recyclebin_uuid) {
+        merged.meta.recyclebin_uuid = theirs.meta.recyclebin_uuid;
+        merged.meta.recyclebin_changed = theirs.meta.recyclebin_changed;
+    }
+}
+
+/// Every entry and group of either side is in `merged`, unless the other side lacks it and
+/// recorded its deletion after its last change. The crate decides a group deletion from the
+/// group's direct children only and then removes it recursively, which can take along an
+/// entry the other side added or moved there later.
+fn nothing_lost(merged: &Database, ours: &Database, theirs: &Database) -> bool {
+    [(ours, theirs), (theirs, ours)]
+        .into_iter()
+        .all(|(side, other)| {
+            let kept = |uuid: Uuid, times: &Times, in_merged: bool, in_other: bool| {
+                in_merged || (!in_other && deleted_after(other, uuid, times))
+            };
+            side.iter_all_entries().all(|e| {
+                let id = e.id();
+                kept(
+                    id.uuid(),
+                    &e.times,
+                    merged.entry(id).is_some(),
+                    other.entry(id).is_some(),
+                )
+            }) && side.iter_all_groups().all(|g| {
+                let id = g.id();
+                kept(
+                    id.uuid(),
+                    &g.times,
+                    merged.group(id).is_some(),
+                    other.group(id).is_some(),
+                )
+            })
+        })
+}
+
+/// `db` recorded deleting `uuid` no earlier than `times` says it last changed. A missing time
+/// proves nothing.
+fn deleted_after(db: &Database, uuid: Uuid, times: &Times) -> bool {
+    let changed = times.last_modification.max(times.location_changed);
+    match (db.deleted_objects.get(&uuid), changed) {
+        (Some(Some(deleted)), Some(changed)) => *deleted >= changed,
+        _ => false,
+    }
 }
 
 /// Where theirs' version of an entry is newer, the crate copies its fields but keeps ours'
@@ -120,6 +174,8 @@ fn sort_histories(db: &mut Database, ours: &Database, theirs: &Database) {
             // newest first: reversed, so versions sharing a timestamp keep their oldest-first order
             versions.reverse();
             versions.sort_by_key(|v| v.times.last_modification);
+            // the crate files a version again when the other side's history already has it
+            versions.dedup_by(|b, a| same_version(a, b));
             // add_entry inserts at the front, so add newest first
             let mut sorted = History::default();
             for v in versions.into_iter().rev() {
@@ -128,6 +184,17 @@ fn sort_histories(db: &mut Database, ours: &Database, theirs: &Database) {
             e.history = Some(sorted);
         }
     });
+}
+
+/// Equal versions: same modification time and contents (other times and history aside).
+fn same_version(a: &Entry, b: &Entry) -> bool {
+    let contents = |e: &Entry| {
+        let mut e = e.clone();
+        e.times = Times::default();
+        e.history = None;
+        e
+    };
+    a.times.last_modification == b.times.last_modification && contents(a) == contents(b)
 }
 
 /// SHA-256 of an attachment's bytes, so versions compare without copying them.
@@ -203,7 +270,7 @@ fn verify(merged: &Database, ours: &Database, theirs: &Database) -> bool {
 mod tests {
     use super::{merge, verify};
     use chrono::{NaiveDate, NaiveDateTime};
-    use keepass::db::{EntryId, Value};
+    use keepass::db::{EntryId, GroupId, Times, Value};
     use keepass::Database;
 
     fn at(minute: u32) -> Option<NaiveDateTime> {
@@ -404,5 +471,111 @@ mod tests {
         let m = merge(&ours, &theirs).expect("merge");
         assert_eq!(get(&m, b, "Title").as_deref(), Some("B2"));
         assert_eq!(attachment(&m, a, None, "a.txt"), b"same");
+    }
+
+    fn group(db: &mut Database, parent: Option<GroupId>, name: &str) -> GroupId {
+        let parent = parent.unwrap_or_else(|| db.root().id());
+        let mut p = db.group_mut(parent).unwrap();
+        let mut g = p.add_group();
+        g.name = name.into();
+        g.times.last_modification = at(0);
+        g.times.location_changed = at(0);
+        g.id()
+    }
+
+    fn add_in(db: &mut Database, group: GroupId, title: &str) -> EntryId {
+        let mut g = db.group_mut(group).unwrap();
+        let mut e = g.add_entry();
+        e.set_unprotected("Title", title);
+        e.times.last_modification = at(0);
+        e.times.location_changed = at(0);
+        e.id()
+    }
+
+    fn delete_group(db: &mut Database, id: GroupId) {
+        db.group_mut(id).unwrap().track_changes().remove().unwrap();
+    }
+
+    #[test]
+    fn refuses_when_theirs_deletes_a_group_ours_added_an_entry_to() {
+        let mut base = Database::new();
+        let g = group(&mut base, None, "G");
+        let s = group(&mut base, Some(g), "S");
+        let mut ours = base.clone();
+        let mut theirs = base;
+        let x = add_in(&mut ours, s, "X");
+        // dated after the deletion below
+        ours.entry_mut(x).unwrap().times.last_modification =
+            Some(Times::now() + chrono::Duration::days(1));
+        delete_group(&mut theirs, g);
+
+        assert!(merge(&ours, &theirs).is_none());
+    }
+
+    #[test]
+    fn refuses_when_theirs_deletes_a_group_ours_moved_an_entry_into() {
+        let (mut base, a, _) = base_ab();
+        let g = group(&mut base, None, "G");
+        let mut ours = base.clone();
+        let mut theirs = base;
+        ours.entry_mut(a)
+            .unwrap()
+            .track_changes()
+            .move_to(g)
+            .unwrap();
+        delete_group(&mut theirs, g);
+
+        assert!(merge(&ours, &theirs).is_none());
+    }
+
+    #[test]
+    fn applies_a_group_deletion_ours_did_not_touch() {
+        let (mut base, a, _) = base_ab();
+        let g = group(&mut base, None, "G");
+        let c = add_in(&mut base, g, "C");
+        let mut ours = base.clone();
+        let mut theirs = base;
+        edit(&mut ours, a, 1, "Password", "ours");
+        delete_group(&mut theirs, g);
+
+        let m = merge(&ours, &theirs).expect("merge");
+        assert!(m.group(g).is_none());
+        assert!(m.entry(c).is_none());
+        assert_eq!(get(&m, a, "Password").as_deref(), Some("ours"));
+    }
+
+    #[test]
+    fn files_a_version_once_when_theirs_already_has_it() {
+        let (ours, a, _) = base_ab();
+        let mut theirs = ours.clone();
+        edit(&mut theirs, a, 1, "Password", "t1");
+        edit(&mut theirs, a, 2, "Password", "t2");
+
+        let m = merge(&ours, &theirs).expect("merge");
+        assert_eq!(get(&m, a, "Password").as_deref(), Some("t2"));
+        let e = m.entry(a).unwrap();
+        let passwords: Vec<_> = e
+            .history
+            .as_ref()
+            .unwrap()
+            .get_entries()
+            .iter()
+            .map(|v| v.get("Password").map(str::to_string))
+            .collect();
+        assert_eq!(passwords, [None, Some("t1".to_string())]);
+    }
+
+    #[test]
+    fn takes_the_recycle_bin_theirs_created() {
+        let ours = Database::new();
+        let mut theirs = ours.clone();
+        let bin = group(&mut theirs, None, "Recycle Bin");
+        theirs.meta.recyclebin_uuid = Some(bin.uuid());
+        theirs.meta.recyclebin_changed = at(5);
+
+        let m = merge(&ours, &theirs).expect("merge");
+        assert_eq!(m.meta.recyclebin_uuid, Some(bin.uuid()));
+        assert_eq!(m.meta.recyclebin_changed, at(5));
+        assert!(m.recycle_bin().is_some());
     }
 }

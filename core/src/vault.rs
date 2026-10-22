@@ -49,6 +49,10 @@ impl State {
 
     /// Records a save of the snapshot taken at `generation` that wrote `written`; `merged` is
     /// the database written if the save merged the file's changes into the snapshot.
+    // ponytail: the in-memory database is kept, not re-read. Once an attachment was removed (or
+    // history dropped the last user of a binary) its IDs have gaps the written file renumbers
+    // away, so later merges in this session refuse with ChangedOnDisk. Upgrade: re-parse the
+    // written bytes and keep that database (one more KDF run per save).
     fn saved(&mut self, generation: u64, written: &[u8], merged: Option<Database>) {
         let unchanged = self.generation == generation;
         match merged {
