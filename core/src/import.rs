@@ -68,6 +68,36 @@ pub fn read_import(text: String) -> Result<CsvTable, VaultError> {
     }
 }
 
+/// Reads an export file for review: a 1Password `.1pux` archive, or text as `read_import` takes
+/// it. Text that is not UTF-8 is read as Windows-1252, what older Windows exports use.
+#[uniffi::export]
+pub fn read_import_data(data: Vec<u8>) -> Result<CsvTable, VaultError> {
+    if data.starts_with(b"PK\x03\x04") || data.starts_with(b"PK\x05\x06") {
+        return crate::onepux::read(&data);
+    }
+    read_import(match String::from_utf8(data) {
+        Ok(text) => text,
+        Err(e) => windows_1252(e.as_bytes()),
+    })
+}
+
+/// Windows-1252 as the WHATWG spec defines it: the five undefined bytes map to the code point
+/// of the same value.
+fn windows_1252(bytes: &[u8]) -> String {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80..=0x9F => HIGH[usize::from(b - 0x80)],
+            _ => char::from(b),
+        })
+        .collect()
+}
+
 /// Reads CSV text with a header row and guesses the meaning of each column.
 #[uniffi::export]
 pub fn read_csv(text: String) -> Result<CsvTable, VaultError> {
@@ -542,5 +572,24 @@ mod tests {
         let keys: Vec<_> = c.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(keys, ["Password 2", "Password 3", "Field"]);
         assert!(c[1].protected && !c[0].protected);
+    }
+
+    #[test]
+    fn decodes_windows_1252() {
+        assert_eq!(windows_1252(b"Caf\xE9 \x80 \x93x\x94"), "Café € “x”");
+        assert_eq!(
+            windows_1252(b"\x81\x8D\x8F\x90\x9D"),
+            "\u{81}\u{8d}\u{8f}\u{90}\u{9d}"
+        );
+    }
+
+    #[test]
+    fn read_import_data_decodes_text() {
+        let t = read_import_data(b"name,password\nCaf\xE9,p\n".to_vec()).unwrap();
+        assert_eq!(t.rows, [vec!["Café", "p"]]);
+        assert_eq!(t.mapping, [Title, Password]);
+        let t = read_import_data("\u{feff}name,password\nx,p\n".as_bytes().to_vec()).unwrap();
+        assert_eq!(t.rows, [vec!["x", "p"]]);
+        assert!(read_import_data(crate::zip::archive(&[("a", b"x", false)])).is_err());
     }
 }
