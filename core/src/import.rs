@@ -3,7 +3,11 @@
 //! KeePass 2 XML and 1Password `.1pux`. `read_csv` guesses what each column is; the UI shows that
 //! for review before `Vault::import_csv` writes anything.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::{Cursor, Read, Seek},
+};
 
 use keepass::{
     db::{GroupId, Times},
@@ -69,14 +73,30 @@ pub fn read_import(text: String) -> Result<CsvTable, VaultError> {
     }
 }
 
-/// Reads an export file for review: a 1Password `.1pux` archive (not encrypted), or text as
+/// Reads an export held in memory: a 1Password `.1pux` archive (not encrypted), or text as
 /// `read_import` takes it. Text that is not UTF-8 is read as Windows-1252, what older Windows
 /// exports use.
 #[uniffi::export]
 pub fn read_import_data(data: Vec<u8>) -> Result<CsvTable, VaultError> {
-    if data.starts_with(b"PK\x03\x04") || data.starts_with(b"PK\x05\x06") {
-        return crate::onepux::read(&data);
+    read_source(&mut Cursor::new(data))
+}
+
+/// Like `read_import_data` for a file on disk. A `.1pux` is read in place, so its attachments
+/// never have to fit in memory or cross the FFI.
+#[uniffi::export]
+pub fn read_import_file(path: String) -> Result<CsvTable, VaultError> {
+    read_source(&mut File::open(path)?)
+}
+
+fn read_source(source: &mut (impl Read + Seek)) -> Result<CsvTable, VaultError> {
+    let mut magic = Vec::new();
+    source.by_ref().take(4).read_to_end(&mut magic)?;
+    source.rewind()?;
+    if magic == b"PK\x03\x04" || magic == b"PK\x05\x06" {
+        return crate::onepux::read(source);
     }
+    let mut data = Vec::new();
+    source.read_to_end(&mut data)?;
     read_import(match String::from_utf8(data) {
         Ok(text) => text,
         Err(e) => windows_1252(e.as_bytes()),

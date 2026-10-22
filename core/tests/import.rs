@@ -1,7 +1,8 @@
 use std::{fs, sync::Arc};
 
 use oxkey_core::{
-    read_csv, read_import, read_import_data, totp, GroupNode, ImportField, Vault, VaultError,
+    read_csv, read_import, read_import_data, read_import_file, totp, GroupNode, ImportField, Vault,
+    VaultError,
 };
 
 const PASSWORD: &str = "weakbox-test";
@@ -220,14 +221,11 @@ fn imports_bitwarden_json_with_cards_identities_and_hidden_fields() {
 fn imports_1pux() {
     let (_d, path) = temp_copy();
     let v = open(&path);
-    let table = read_import_data(
-        fs::read(format!(
-            "{}/tests/fixtures/sample.1pux",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap(),
-    )
-    .unwrap();
+    let sample = format!("{}/tests/fixtures/sample.1pux", env!("CARGO_MANIFEST_DIR"));
+    let table = read_import_file(sample.clone()).unwrap();
+    let in_memory = read_import_data(fs::read(&sample).unwrap()).unwrap();
+    assert_eq!(in_memory.headers, table.headers);
+    assert_eq!(in_memory.rows, table.rows);
     let mapping = |h: &str| table.mapping[table.headers.iter().position(|x| x == h).unwrap()];
     for (header, field) in [
         ("Vault", ImportField::Group),
@@ -387,4 +385,23 @@ fn imports_keepassxc_xml_export() {
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success());
     import_xml_and_check(&open(&path), String::from_utf8(out.stdout).unwrap());
+}
+
+#[test]
+fn read_import_file_decodes_latin1_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("export.csv");
+    fs::write(&path, b"name,password\nCaf\xE9,p\n").unwrap();
+    let table = read_import_file(path.to_str().unwrap().into()).unwrap();
+    assert_eq!(table.rows, [vec!["Café", "p"]]);
+}
+
+#[test]
+fn read_import_file_rejects_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("missing.1pux");
+    assert!(matches!(
+        read_import_file(path.to_str().unwrap().into()),
+        Err(VaultError::Io { .. })
+    ));
 }

@@ -3,7 +3,10 @@
 //! set, so the review sheet and `import_rows` handle both. Every item category works the same
 //! way: login fields and section fields become columns, archived items go to `Archive/<vault>`.
 
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    io::{Read, Seek},
+};
 
 use chrono::DateTime;
 use serde_json::Value;
@@ -28,7 +31,7 @@ const STANDARD: &[&str] = &[
     "Other URLs",
 ];
 
-pub(crate) fn read(archive: &[u8]) -> Result<CsvTable, VaultError> {
+pub(crate) fn read(archive: &mut (impl Read + Seek)) -> Result<CsvTable, VaultError> {
     let invalid = |message: &str| VaultError::InvalidOperation {
         message: message.into(),
     };
@@ -39,7 +42,7 @@ pub(crate) fn read(archive: &[u8]) -> Result<CsvTable, VaultError> {
     let accounts = json["accounts"].as_array().ok_or_else(not_1pux)?;
 
     let mut table = TableBuilder::default();
-    let (mut with_history, mut attachments) = (0, 0);
+    let (mut with_history, mut attachments, mut skipped) = (0, 0, 0);
     for account in accounts {
         let account_name = ["accountName", "email"]
             .iter()
@@ -90,7 +93,11 @@ pub(crate) fn read(archive: &[u8]) -> Result<CsvTable, VaultError> {
                             .iter()
                             .find_map(|k| non_empty(&f[*k]))
                             .unwrap_or("Field");
-                        fields.push((name, kind.as_str(), text(kind, value)));
+                        let Some(value) = text(kind, value) else {
+                            skipped += 1;
+                            continue;
+                        };
+                        fields.push((name, kind.as_str(), value));
                     }
                 }
 
@@ -211,6 +218,11 @@ pub(crate) fn read(archive: &[u8]) -> Result<CsvTable, VaultError> {
         1 => table.warn("1 attachment is not imported.".into()),
         n => table.warn(format!("{n} attachments are not imported.")),
     }
+    match skipped {
+        0 => {}
+        1 => table.warn("1 field is not imported.".into()),
+        n => table.warn(format!("{n} fields are not imported.")),
+    }
     Ok(table.finish())
 }
 
@@ -223,15 +235,20 @@ fn non_empty(value: &Value) -> Option<&str> {
     value.as_str().filter(|s| !s.trim().is_empty())
 }
 
-/// The text of a field value, `kind` being the single key of the `value` object.
-fn text(kind: &str, value: &Value) -> String {
+/// The text of a field value, `kind` being the single key of the `value` object. `None` when the
+/// value has content in a shape this importer does not know.
+fn text(kind: &str, value: &Value) -> Option<String> {
     let string = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    match kind {
-        "email" => string(&value["email_address"]),
-        "sshKey" => string(&value["privateKey"]),
-        "date" => value.as_i64().and_then(date).unwrap_or_default(),
-        "monthYear" => value.as_i64().map(month_year).unwrap_or_default(),
-        "address" => {
+    Some(match (kind, value) {
+        ("reference", _) => String::new(),
+        ("date", _) => value.as_i64().and_then(date).unwrap_or_default(),
+        ("monthYear", _) => value.as_i64().map(month_year).unwrap_or_default(),
+        // a plain value where the kind usually has an object
+        (_, Value::String(s)) => s.clone(),
+        (_, Value::Number(n)) => n.to_string(),
+        ("email", _) => string(&value["email_address"]),
+        ("sshKey", _) => string(&value["privateKey"]),
+        ("address", _) => {
             let part = |k: &str| non_empty(&value[k]).unwrap_or_default();
             let region: Vec<&str> = ["city", "state", "zip"]
                 .iter()
@@ -244,13 +261,10 @@ fn text(kind: &str, value: &Value) -> String {
                 .collect::<Vec<_>>()
                 .join("\n")
         }
-        "reference" => String::new(),
-        _ => match value {
-            Value::String(s) => s.clone(),
-            Value::Number(n) => n.to_string(),
-            _ => String::new(),
-        },
-    }
+        (_, Value::Object(o)) if !o.is_empty() => return None,
+        (_, Value::Array(a)) if !a.is_empty() => return None,
+        _ => String::new(),
+    })
 }
 
 /// Unix seconds -> "2020-01-01" (UTC).
@@ -262,9 +276,12 @@ fn date(seconds: i64) -> Option<String> {
     )
 }
 
-/// 202512 -> "12/2025".
+/// 202512 -> "12/2025". A value without a month 1-12 stays the raw number.
 fn month_year(value: i64) -> String {
-    format!("{:02}/{}", value % 100, value / 100)
+    match value % 100 {
+        1..=12 => format!("{:02}/{}", value % 100, value / 100),
+        _ => value.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -278,20 +295,39 @@ mod tests {
     #[test]
     fn rejects_zip_without_export_data() {
         let zip = crate::zip::archive(&[("export.attributes", b"{}", true)]);
-        assert!(is_invalid(read(&zip)));
+        assert!(is_invalid(read(&mut std::io::Cursor::new(zip))));
     }
 
     #[test]
     fn rejects_other_json() {
         let zip = crate::zip::archive(&[("export.data", br#"{"items": []}"#, true)]);
-        assert!(is_invalid(read(&zip)));
+        assert!(is_invalid(read(&mut std::io::Cursor::new(zip))));
     }
 
     #[test]
     fn formats_month_year_and_dates() {
         assert_eq!(month_year(202512), "12/2025");
         assert_eq!(month_year(200901), "01/2009");
+        assert_eq!(month_year(0), "0");
+        assert_eq!(month_year(2025), "2025");
+        assert_eq!(month_year(202513), "202513");
         assert_eq!(date(1577836800).as_deref(), Some("2020-01-01"));
         assert_eq!(date(i64::MAX), None);
+    }
+
+    #[test]
+    fn keeps_plain_values_and_counts_skipped_fields() {
+        let json = br#"{"accounts": [{"attrs": {}, "vaults": [{"attrs": {"name": "V"}, "items": [
+            {"overview": {"title": "T"}, "details": {"sections": [{"fields": [
+                {"title": "Mail", "value": {"email": "x@y"}},
+                {"title": "Weird", "value": {"hologram": {"a": 1}}},
+                {"title": "Weirder", "value": {"hologram": [1]}},
+                {"title": "Ref", "value": {"reference": "abc"}}
+            ]}]}}]}]}]}"#;
+        let zip = crate::zip::archive(&[("export.data", json, true)]);
+        let table = read(&mut std::io::Cursor::new(zip)).unwrap();
+        let col = table.headers.iter().position(|h| h == "Mail").unwrap();
+        assert_eq!(table.rows[0][col], "x@y");
+        assert_eq!(table.warnings, ["2 fields are not imported."]);
     }
 }

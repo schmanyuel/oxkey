@@ -430,9 +430,10 @@ final class VaultSession {
     var importRequested = false
 
     /// Reads an export for review: 1Password 1PUX, Bitwarden JSON, KeePass XML or CSV (UTF-8 or Windows
-    /// Latin-1); the core tells them apart.
+    /// Latin-1); the core tells them apart. The core reads the file itself, so a large 1PUX is never
+    /// loaded into memory here.
     static func readImport(at url: URL) throws -> CsvTable {
-        try OxkeyKit.readImportData(data: Data(contentsOf: url))
+        try OxkeyKit.readImportFile(path: url.path)
     }
 
     /// Imports into a new group below the root and selects that group.

@@ -14,7 +14,9 @@ mod zip;
 
 pub use error::VaultError;
 pub use generator::{generate_passphrase, generate_password, GeneratedPassword, PasswordOptions};
-pub use import::{read_csv, read_import, read_import_data, CsvTable, ImportField, ImportResult};
+pub use import::{
+    read_csv, read_import, read_import_data, read_import_file, CsvTable, ImportField, ImportResult,
+};
 pub use model::{
     AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntryIcon, EntrySummary, GroupNode,
     HistoryVersion,
