@@ -429,14 +429,10 @@ final class VaultSession {
     /// Set by the Import menu command; the import flow asks for a file.
     var importRequested = false
 
-    /// Reads an export for review: Bitwarden JSON, KeePass XML or CSV, as UTF-8 or Windows Latin-1 (older
-    /// spreadsheet exports).
+    /// Reads an export for review: 1Password 1PUX, Bitwarden JSON, KeePass XML or CSV (UTF-8 or Windows
+    /// Latin-1); the core tells them apart.
     static func readImport(at url: URL) throws -> CsvTable {
-        let data = try Data(contentsOf: url)
-        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else {
-            throw VaultError.InvalidOperation(message: "The file is not text.")
-        }
-        return try OxkeyKit.readImport(text: text)
+        try OxkeyKit.readImportData(data: Data(contentsOf: url))
     }
 
     /// Imports into a new group below the root and selects that group.

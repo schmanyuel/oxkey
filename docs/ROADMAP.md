@@ -25,7 +25,7 @@ All items below are committed follow-ups, roughly in order.
   so Android reuses it; columns are reviewed and mapped before anything is written
 - [x] Import Bitwarden JSON (unencrypted): logins, notes, cards, identities, SSH keys, custom fields
 - [x] Import KeePass 2 XML (KeePass, KeePassXC); attachments and history are reported, not imported
-- [ ] Import 1Password 1PUX (same flow as CSV; needs a zip reader)
+- [x] Import 1Password 1PUX (same flow as CSV)
 - [x] Auto-lock on idle / sleep / screen lock
 - [x] Auto-save after every edit (core saves a snapshot, so edits continue during the KDF)
 - [x] Tags, custom icons, favicons

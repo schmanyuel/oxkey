@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import OxkeyKit
 
-/// File > Import…: pick a CSV, Bitwarden JSON or KeePass XML export, review the columns, import.
+/// File > Import…: pick a 1Password 1PUX, Bitwarden JSON, KeePass XML or CSV export, review the columns, import.
 struct ImportFlow: ViewModifier {
     @Bindable var session: VaultSession
 
@@ -13,6 +13,7 @@ struct ImportFlow: ViewModifier {
             .fileImporter(
                 isPresented: $session.importRequested,
                 allowedContentTypes: [.commaSeparatedText, .tabSeparatedText, .json, .xml, .plainText]
+                    + [UTType(filenameExtension: "1pux")].compactMap { $0 }
             ) { result in
                 do {
                     let url = try result.get()
