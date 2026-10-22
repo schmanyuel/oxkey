@@ -42,3 +42,6 @@ echo "$PW" | "$K" ls -q kdbx4-password.kdbx >/dev/null
 echo "$PW" | "$K" ls -q -k test.keyx kdbx4-keyfile.kdbx >/dev/null
 echo "$PW" | "$K" ls -q kdbx40-keepassxc.kdbx >/dev/null
 chmod 644 ./*.kdbx
+
+# 1Password export (zip of export.attributes + export.data). Not a KDBX; needs only zip.
+(cd 1pux && rm -f ../sample.1pux && zip -X -q ../sample.1pux export.attributes export.data)

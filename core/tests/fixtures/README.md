@@ -14,6 +14,8 @@ Test password for every database: `weakbox-test`.
 | `test.keyx` | KeePass XML key file v2 | n/a | made by `keepassxc-cli db-create --set-key-file` |
 | `garbage.kdbx` | first 200 bytes of `kdbx4-password.kdbx` | n/a | truncated, must be `InvalidFile` |
 | `fixture.xml` | KeePass 2 XML source | n/a | synthetic, input for `make-fixtures.sh` |
+| `1pux/export.data`, `1pux/export.attributes` | 1Password 1PUX export contents (JSON) | n/a | synthetic: 5 items in vault Personal (Login, Credit Card, Identity, Database, archived Secure Note); input for `sample.1pux` |
+| `sample.1pux` | zip of the two files above | n/a | built with `zip -X` by `make-fixtures.sh`; tests read the committed file |
 
 ## Content (identical in all databases)
 

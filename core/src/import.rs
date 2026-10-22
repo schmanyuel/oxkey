@@ -1,6 +1,7 @@
 //! Import from other password managers. CSV: browser exports (Chrome, Edge, Firefox, Safari),
-//! Bitwarden, 1Password and KeePassXC CSV, or any CSV with a header row. `read_csv` guesses
-//! what each column is; the UI shows that for review before `Vault::import_csv` writes anything.
+//! Bitwarden, 1Password and KeePassXC CSV, or any CSV with a header row. Also Bitwarden JSON,
+//! KeePass 2 XML and 1Password `.1pux`. `read_csv` guesses what each column is; the UI shows that
+//! for review before `Vault::import_csv` writes anything.
 
 use std::collections::{HashMap, HashSet};
 
@@ -68,8 +69,9 @@ pub fn read_import(text: String) -> Result<CsvTable, VaultError> {
     }
 }
 
-/// Reads an export file for review: a 1Password `.1pux` archive, or text as `read_import` takes
-/// it. Text that is not UTF-8 is read as Windows-1252, what older Windows exports use.
+/// Reads an export file for review: a 1Password `.1pux` archive (not encrypted), or text as
+/// `read_import` takes it. Text that is not UTF-8 is read as Windows-1252, what older Windows
+/// exports use.
 #[uniffi::export]
 pub fn read_import_data(data: Vec<u8>) -> Result<CsvTable, VaultError> {
     if data.starts_with(b"PK\x03\x04") || data.starts_with(b"PK\x05\x06") {

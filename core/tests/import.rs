@@ -1,6 +1,8 @@
 use std::{fs, sync::Arc};
 
-use oxkey_core::{read_csv, read_import, totp, GroupNode, ImportField, Vault, VaultError};
+use oxkey_core::{
+    read_csv, read_import, read_import_data, totp, GroupNode, ImportField, Vault, VaultError,
+};
 
 const PASSWORD: &str = "weakbox-test";
 
@@ -212,6 +214,109 @@ fn imports_bitwarden_json_with_cards_identities_and_hidden_fields() {
     assert_eq!(field(&me, "First Name").value, "Alice");
     assert!(field(&me, "Ssn").protected);
     assert_eq!(v.entry(title("Note")).unwrap().notes, "just text");
+}
+
+#[test]
+fn imports_1pux() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let table = read_import_data(
+        fs::read(format!(
+            "{}/tests/fixtures/sample.1pux",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let mapping = |h: &str| table.mapping[table.headers.iter().position(|x| x == h).unwrap()];
+    for (header, field) in [
+        ("Vault", ImportField::Group),
+        ("Title", ImportField::Title),
+        ("Username", ImportField::Username),
+        ("Password", ImportField::Password),
+        ("URL", ImportField::Url),
+        ("Notes", ImportField::Notes),
+        ("Tags", ImportField::Tags),
+        ("TOTP", ImportField::Otp),
+        ("PIN", ImportField::ProtectedCustom),
+        ("number", ImportField::ProtectedCustom),
+    ] {
+        assert_eq!(mapping(header), field, "{header}");
+    }
+    assert_eq!(
+        table.warnings,
+        [
+            "The 1Password password history of 1 item is not imported.",
+            "1 attachment is not imported."
+        ]
+    );
+
+    let r = v
+        .import_csv(v.root().id, "1Password".into(), table)
+        .unwrap();
+    assert_eq!(r.entries, 5);
+    let top = find_group(&v.root(), "1Password").unwrap();
+    let personal = find_group(&top, "Personal").unwrap();
+    let mut titles: Vec<_> = personal.entries.iter().map(|e| e.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["DB", "Mail", "Me", "Visa"]);
+    let archived = find_group(&find_group(&top, "Archive").unwrap(), "Personal").unwrap();
+    assert_eq!(archived.entries.len(), 1);
+    assert_eq!(archived.entries[0].title, "Old");
+    assert_eq!(
+        v.entry(archived.entries[0].id.clone()).unwrap().notes,
+        "gone"
+    );
+
+    let entry = |t: &str| {
+        let id = personal.entries.iter().find(|e| e.title == t).unwrap();
+        v.entry(id.id.clone()).unwrap()
+    };
+    let field = |e: &oxkey_core::EntryDetail, k: &str| {
+        e.custom_fields
+            .iter()
+            .find(|f| f.key == k)
+            .cloned()
+            .unwrap()
+    };
+    let mail = entry("Mail");
+    assert_eq!(
+        (
+            mail.username.as_str(),
+            mail.password.as_str(),
+            mail.url.as_str(),
+            mail.notes.as_str()
+        ),
+        (
+            "alice",
+            "mail-secret",
+            "https://mail.example",
+            "multi\nline"
+        )
+    );
+    assert_eq!(field(&mail, "Other URLs").value, "https://webmail.example");
+    assert!(mail
+        .custom_fields
+        .iter()
+        .any(|f| f.value == "not-the-password"));
+    assert!(field(&mail, "PIN").protected);
+    assert_eq!(mail.tags, ["Work", "Mail"]);
+    assert!(totp(mail.custom_fields.clone(), 59).unwrap().is_some());
+
+    let visa = entry("Visa");
+    assert_eq!(field(&visa, "expiry").value, "12/2025");
+    assert_eq!(field(&visa, "valid from").value, "2020-01-01");
+    assert!(field(&visa, "number").protected);
+    let me = entry("Me");
+    assert_eq!(
+        field(&me, "address").value,
+        "1 Main St\nSpringfield IL 62701\nus"
+    );
+    assert_eq!(field(&me, "email").value, "a@example.org");
+    let db = entry("DB");
+    assert_eq!(db.password, "db-secret");
+    assert!(!db.custom_fields.iter().any(|f| f.value == "db-secret"));
+    assert_eq!(field(&db, "server").value, "db.example");
 }
 
 #[test]

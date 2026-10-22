@@ -1,0 +1,107 @@
+{
+  "accounts": [
+    {
+      "attrs": { "accountName": "Alice", "email": "a@example.org" },
+      "vaults": [
+        {
+          "attrs": { "name": "Personal" },
+          "items": [
+            {
+              "uuid": "00000000000000000000000001",
+              "state": "active",
+              "categoryUuid": "001",
+              "overview": {
+                "title": "Mail",
+                "url": "https://mail.example",
+                "urls": [
+                  { "label": "", "url": "https://mail.example" },
+                  { "label": "webmail", "url": "https://webmail.example" }
+                ],
+                "tags": ["Work", "Mail"]
+              },
+              "details": {
+                "loginFields": [
+                  { "value": "alice", "name": "username", "fieldType": "T", "designation": "username" },
+                  { "value": "mail-secret", "name": "password", "fieldType": "P", "designation": "password" }
+                ],
+                "notesPlain": "multi\nline",
+                "sections": [
+                  {
+                    "title": "",
+                    "fields": [
+                      { "title": "one-time password", "id": "totp", "value": { "totp": "otpauth://totp/Mail?secret=JBSWY3DPEHPK3PXP" } },
+                      { "title": "PIN", "id": "pin", "value": { "concealed": "1234" } },
+                      { "title": "Password", "id": "pw", "value": { "string": "not-the-password" } }
+                    ]
+                  }
+                ],
+                "passwordHistory": [ { "value": "old-mail-secret", "time": 1600000000 } ]
+              }
+            },
+            {
+              "uuid": "00000000000000000000000002",
+              "state": "active",
+              "categoryUuid": "002",
+              "overview": { "title": "Visa" },
+              "details": {
+                "sections": [
+                  {
+                    "title": "",
+                    "fields": [
+                      { "title": "cardholder", "id": "cardholder", "value": { "string": "Alice" } },
+                      { "title": "number", "id": "ccnum", "value": { "creditCardNumber": "4111111111111111" } },
+                      { "title": "expiry", "id": "expiry", "value": { "monthYear": 202512 } },
+                      { "title": "valid from", "id": "validFrom", "value": { "date": 1577836800 } }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "uuid": "00000000000000000000000003",
+              "state": "active",
+              "categoryUuid": "004",
+              "overview": { "title": "Me" },
+              "details": {
+                "sections": [
+                  {
+                    "title": "Address",
+                    "fields": [
+                      { "title": "address", "id": "address", "value": { "address": { "street": "1 Main St", "city": "Springfield", "state": "IL", "zip": "62701", "country": "us" } } },
+                      { "title": "email", "id": "email", "value": { "email": { "email_address": "a@example.org" } } },
+                      { "title": "scan", "id": "scan", "value": { "file": { "attachmentId": "f1", "fileName": "id.png", "documentId": "d1", "decryptedSize": 10 } } }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "uuid": "00000000000000000000000004",
+              "state": "active",
+              "categoryUuid": "102",
+              "overview": { "title": "DB" },
+              "details": {
+                "sections": [
+                  {
+                    "title": "",
+                    "fields": [
+                      { "title": "password", "id": "password", "value": { "concealed": "db-secret" } },
+                      { "title": "server", "id": "server", "value": { "string": "db.example" } }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "uuid": "00000000000000000000000005",
+              "state": "archived",
+              "categoryUuid": "003",
+              "overview": { "title": "Old" },
+              "details": { "notesPlain": "gone" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
