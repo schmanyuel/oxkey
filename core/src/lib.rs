@@ -5,6 +5,7 @@ mod error;
 mod generator;
 mod import;
 mod keepass_xml;
+mod merge;
 mod model;
 mod onepux;
 mod save;

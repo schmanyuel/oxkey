@@ -9,7 +9,7 @@ publish = false
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
-keepass = { version = "0.17", features = ["save_kdbx4"] }
+keepass = { version = "0.17", features = ["save_kdbx4", "_merge"] }
 argon2 = { package = "rust-argon2", version = "3.0" }  # same as keepass; names the KDF version
 getrandom = "0.4"
 sha2 = "0.11.1"
