@@ -64,7 +64,7 @@ pub(crate) fn merge(ours: &Database, theirs: &Database) -> Option<Database> {
         return None;
     }
     take_newer_versions(&mut merged, ours, theirs)?;
-    sort_histories(&mut merged);
+    sort_histories(&mut merged, ours, theirs);
     merged.remove_unused_attachments();
     if let Some(holder) = holder {
         // References are rebuilt, so this deletes only binaries no version uses, and
@@ -105,13 +105,19 @@ fn take_newer_versions(merged: &mut Database, ours: &Database, theirs: &Database
     Some(())
 }
 
-/// The crate leaves merged histories newest first; KeePass keeps them oldest first and trims
-/// from the front (see `move_snapshot_last` in vault.rs).
-fn sort_histories(db: &mut Database) {
+/// The crate leaves the histories it merged newest first; KeePass keeps them oldest first and
+/// trims from the front (see `move_snapshot_last` in vault.rs). A history equal to ours' or
+/// theirs' was not rebuilt and is already in file order, so it is left alone.
+fn sort_histories(db: &mut Database, ours: &Database, theirs: &Database) {
     db.foreach_entry_mut(|mut e| {
+        let id = e.id();
+        let side = |db: &Database| db.entry(id).and_then(|o| o.history.clone());
+        if e.history.is_none() || [side(ours), side(theirs)].contains(&e.history) {
+            return;
+        }
         if let Some(history) = e.history.take() {
             let mut versions = history.get_entries().clone();
-            // reversed first, so versions sharing a timestamp keep their oldest-first order
+            // newest first: reversed, so versions sharing a timestamp keep their oldest-first order
             versions.reverse();
             versions.sort_by_key(|v| v.times.last_modification);
             // add_entry inserts at the front, so add newest first

@@ -661,3 +661,26 @@ fn merges_an_entry_added_by_keepassxc() {
     assert!(xml.contains("Added By KeePassXC"));
     assert!(xml.contains("Edited By Oxkey"));
 }
+
+#[test]
+fn merge_keeps_history_order_of_untouched_entries() {
+    let (_d, path) = temp_copy();
+    let passwords = |db: &Database| {
+        let e = bank(db);
+        let history = e.history.as_ref().unwrap().get_entries();
+        history
+            .iter()
+            .map(|h| h.get(fields::PASSWORD).unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let before = passwords(&parse(&fs::read(&path).unwrap()));
+    assert_eq!(before, ["old-pass-1", "old-pass-2"]); // both stamped 2026-01-01 00:00:00
+
+    let (a, b) = (open(&path), open(&path));
+    edit_password(&a, "Visa", "Visa", "from-a");
+    assert!(!a.save().unwrap());
+    edit_password(&b, "Root Note", "Root Note", "from-b");
+    assert!(b.save().unwrap());
+
+    assert_eq!(passwords(&parse(&fs::read(&path).unwrap())), before);
+}
