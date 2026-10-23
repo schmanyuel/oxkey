@@ -23,11 +23,12 @@ struct OxkeyApp: App {
                     UnlockView()
                 }
             }
-            .environment(session)
             .background(WindowGuard(session: session))
             .background(MainWindowOpener(quickSearch: quickSearch))
             .modifier(SessionDialogs(session: session))
             .modifier(ImportFlow(session: session))
+            // last, so the sheets above (import review) see the session too
+            .environment(session)
             .onAppear { appDelegate.session = session }
         }
         .defaultSize(width: 960, height: 600)
