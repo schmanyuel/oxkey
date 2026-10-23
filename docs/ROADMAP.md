@@ -48,11 +48,18 @@ All items below are committed follow-ups, roughly in order.
 
 ## Browser
 
-Decision (2026-10-23): the goal is Oxkey's own browser extension with the WASM core (see the
-next section). It works without the desktop app and is the client for the self-hosted server.
+Decision (2026-10-23): Oxkey's own browser extension. The first version gets its data from the
+running Mac app over native messaging (`docs/specs/2026-10-23-browser-extension.md`); the WASM
+core with a server source stays the later item in "Self-hosted sync server + browser extension".
 KeePassXC-Browser would need the Mac app running and cannot reach a remote vault.
 
-- [ ] Own browser extension with WASM core: see "Self-hosted sync server + browser extension"
+- [ ] Browser extension via the Mac app (native messaging, MV3) for Brave, Helium,
+  ungoogled-Chromium and Firefox: keyboard-first dropdown under login and one-time-code fields,
+  save/update card, generator that saves the entry at once, toolbar popup with search and new
+  entry. Ports are part of the site (core matching, also for macOS AutoFill). Personal
+  distribution (unpacked, Firefox unlisted). Plan: `docs/superpowers/plans/2026-10-24-browser-extension.md`
+- [ ] Later: own browser extension with WASM core and server source: see "Self-hosted sync server
+  + browser extension"
 - [ ] Maybe later: KeePassXC-Browser native-messaging protocol in the Mac app (reuse the existing
   extension). Its protocol docs live in a GPL repository; check the clean-room rule first
 
@@ -80,8 +87,8 @@ server only stores encrypted `.kdbx` files and wrapped keys. Decryption only hap
   - Volume for data, a backup of old versions (keep the last N), `docker compose` example
 - [ ] **Browser extension (WebExtension, Chrome + Firefox) with WASM core.** Vault source is one of:
   - **Server:** fetch the `.kdbx` from the API and unlock locally. Works without the desktop app
-  - **Local via desktop app:** native messaging to the Oxkey Mac app (the Strongbox way;
-    own protocol, uses the app's unlocked vault and Touch ID)
+  - **Local via desktop app:** native messaging to the Oxkey Mac app (first version, see
+    "Browser"); the server/WASM source answers the same request protocol
   - **Local file:** File System Access API (Chromium only; Firefox has no persistent file handles)
 - [ ] **Multi-user:** several users on one server, each with their own vaults, plus shared vaults
   (family, team). Unit of sharing is a whole vault (one `.kdbx`), not single entries as in Psono:
