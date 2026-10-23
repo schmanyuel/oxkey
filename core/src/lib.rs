@@ -9,6 +9,7 @@ mod keepass_xml;
 mod merge;
 mod model;
 mod onepux;
+mod psono;
 mod save;
 mod totp;
 mod vault;

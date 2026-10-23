@@ -405,3 +405,51 @@ fn read_import_file_rejects_missing_file() {
         Err(VaultError::Io { .. })
     ));
 }
+
+/// Synthetic Psono CSV export, cut down to the columns the rows use.
+const PSONO: &str = "path,type,urlfilter,website_password_title,website_password_url,website_password_username,website_password_password,website_password_notes,website_password_auto_submit,website_password_url_filter,website_password_totp_period,website_password_totp_algorithm,website_password_totp_digits,website_password_totp_code,application_password_title,application_password_username,application_password_password,passkey_title,passkey_private_key,credit_card_title,credit_card_number,custom_fields,tags
+\\,website_password,mail.example,Mail,https://mail.example,alice,mail-secret,,true,mail.example,30,SHA1,6,JBSWY3DPEHPK3PXP,,,,,,,,\"[{\"\"name\"\":\"\"PIN\"\",\"\"type\"\":\"\"password\"\",\"\"value\"\":\"\"1234\"\"}]\",\"[\"\"work\"\",\"\"mail\"\"]\"
+\\Work\\Dev\\,website_password,git.example,Git,https://git.example,bob,git-secret,,,git.example,30,SHA1,6,,,,,,,,,[],[]
+\\Work\\,application_password,,,,,,,,,,,,,App,carol,app-secret,,,,,[],[]
+\\,passkey,,,,,,,,,,,,,,,,Key,secret-key,,,[],[]
+\\,credit_card,,,,,,,,,,,,,,,,,,Visa,4111111111111111,[],[]
+";
+
+#[test]
+fn imports_psono_csv() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let table = read_import(PSONO.into()).unwrap();
+    assert_eq!(table.rows.len(), 4); // the passkey is left out and reported
+    assert_eq!(table.warnings.len(), 1);
+    assert!(!table.mapping.contains(&ImportField::Ignore));
+    let r = v.import_csv(v.root().id, "Psono".into(), table).unwrap();
+    assert_eq!(r.entries, 4);
+
+    let top = find_group(&v.root(), "Psono").unwrap();
+    let mail = v.entry(top.entries[0].id.clone()).unwrap();
+    assert_eq!(
+        (mail.title.as_str(), mail.username.as_str(), mail.password.as_str(), mail.url.as_str()),
+        ("Mail", "alice", "mail-secret", "https://mail.example")
+    );
+    assert_eq!(mail.tags, ["work", "mail"]);
+    assert!(mail
+        .custom_fields
+        .iter()
+        .any(|f| f.key == "PIN" && f.value == "1234" && f.protected));
+    assert_eq!(totp(mail.custom_fields, 59).unwrap().unwrap().code.len(), 6);
+
+    let card = v.entry(top.entries[1].id.clone()).unwrap();
+    assert_eq!(card.title, "Visa");
+    assert!(card
+        .custom_fields
+        .iter()
+        .any(|f| f.key == "Number" && f.value == "4111111111111111" && f.protected));
+
+    // `\Work\Dev\` becomes Work > Dev
+    let work = top.children.iter().find(|g| g.name == "Work").unwrap();
+    let app = v.entry(work.entries[0].id.clone()).unwrap();
+    assert_eq!((app.title.as_str(), app.password.as_str()), ("App", "app-secret"));
+    assert_eq!(work.children[0].name, "Dev");
+    assert_eq!(work.children[0].entries[0].title, "Git");
+}

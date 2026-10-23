@@ -1,5 +1,5 @@
 //! Import from other password managers. CSV: browser exports (Chrome, Edge, Firefox, Safari),
-//! Bitwarden, 1Password and KeePassXC CSV, or any CSV with a header row. Also Bitwarden JSON,
+//! Bitwarden, 1Password, KeePassXC and Psono CSV, or any CSV with a header row. Also Bitwarden JSON,
 //! KeePass 2 XML and 1Password `.1pux`. `read_csv` guesses what each column is; the UI shows that
 //! for review before `Vault::import_csv` writes anything.
 
@@ -135,6 +135,9 @@ pub fn read_csv(text: String) -> Result<CsvTable, VaultError> {
         .collect();
     for row in &mut rows {
         row.resize(headers.len(), String::new());
+    }
+    if crate::psono::is_psono(&headers) {
+        return Ok(crate::psono::read(&headers, &rows));
     }
     let mapping = guess_mapping(&headers);
     Ok(CsvTable {
