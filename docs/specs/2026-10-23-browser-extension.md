@@ -162,7 +162,7 @@ events. This set is the seam a later server/WASM source implements as well.
 | `hello` / `pair` | state, database name, paired? | pairing and challenge |
 | `status` | `locked` / `unlocked`, database name | pushed as event on change |
 | `unlock` | status | triggers Touch ID / main window in the app |
-| `entries_for_url(url)` | `EntrySummary[]` (+ has TOTP) | `Vault::entries_for_url` |
+| `entries_for_url(url)` | `EntrySummary[]` (+ has TOTP) | `Vault::entries_for_url`, host + port |
 | `search(query)` / `recent()` | `EntrySummary[]` | `Vault::search` |
 | `credentials(entry_id, url)` | username, password | only on a fill action |
 | `totp(entry_id)` | code, remaining seconds | `totp()` in `core/src/totp.rs` |
@@ -229,6 +229,24 @@ light/dark, motion) is designed together with the user during implementation, us
   once (goal 4). After the submit, the card asks "Update the existing entry for <host>?"; on yes the
   new password moves into the existing entry (old one into its history) and the just-created entry
   is deleted; on no both stay.
+- **Ports are part of the site** (user's requirement, important). Today `url_host` in
+  `core/src/autofill.rs` drops the port, so `host.ts.net:5005` and
+  `host.ts.net:4005` count as the same site. The core changes to match on host
+  **and** port:
+  - The effective port is the explicit port, else the scheme default (http 80, https 443); a bare
+    domain without scheme and port counts as default.
+  - An entry with a non-default port matches only pages with exactly that port (`:5005` never
+    fills on `:4005` or on the plain host).
+  - An entry without a port (or with a default port) matches only pages on a default port, so it
+    does not fill on `:5005` either.
+  - The parent-domain rule stays, with the port compared as above (`example.com:8443` fits
+    `login.example.com:8443`). IPs and single labels still only fit themselves, port included.
+  - The same rule applies to every caller: browser lookups, the save/update decision, and the
+    macOS AutoFill extension (`entries_for_url`, `credential_identities`: the identity's host
+    carries the port when it is not default). Titles and URLs prefilled for new entries keep the
+    port (`https://host:5005`).
+  - Tests in the core cover both ts.net ports, default vs explicit `:443`, IPv6 with port, and the
+    parent-domain case with a port.
 - **Ambiguous update target.** Entries for the exact host rank before parent-domain entries. If
   several entries still match the submitted username, the save card lets the user pick one.
 - **Plain http.** On an `http://` page, matching entries are still offered, but the dropdown shows a
