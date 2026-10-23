@@ -1,5 +1,6 @@
 //! Oxkey core: KDBX open/browse/edit/save, exposed to native UIs via UniFFI.
 
+mod autofill;
 mod bitwarden;
 mod error;
 mod generator;
@@ -19,8 +20,8 @@ pub use import::{
     read_csv, read_import, read_import_data, read_import_file, CsvTable, ImportField, ImportResult,
 };
 pub use model::{
-    AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntryIcon, EntrySummary, GroupNode,
-    HistoryVersion,
+    AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
+    EntrySummary, GroupNode, HistoryVersion,
 };
 pub use totp::{totp, TotpCode};
 pub use vault::Vault;

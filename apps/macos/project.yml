@@ -24,8 +24,10 @@ targets:
       - path: Oxkey/AppIcon.icon
         type: file
         buildPhase: resources
+      - path: Shared
     dependencies:
       - package: OxkeyKit
+      - target: OxkeyAutoFill
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.oxkey.Oxkey
@@ -38,6 +40,26 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Oxkey/Oxkey.entitlements
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # Password AutoFill (System Settings > General > AutoFill & Passwords). Sandboxed, as every app
+  # extension: it reads the database the app shares through the app group (AutoFillShare).
+  OxkeyAutoFill:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: OxkeyAutoFill
+      - path: Shared
+    dependencies:
+      - package: OxkeyKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.oxkey.Oxkey.AutoFill
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: OxkeyAutoFill/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Oxkey
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: OxkeyAutoFill/OxkeyAutoFill.entitlements
   OxkeyTests:
     type: bundle.unit-test
     platform: macOS

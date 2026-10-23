@@ -22,6 +22,15 @@ pub struct EntrySummary {
     pub icon: EntryIcon,
 }
 
+/// An entry as a suggestion for the system's AutoFill: where and as whom it logs in. No password.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CredentialIdentity {
+    pub entry_id: String,
+    /// Lowercase host of the entry's URL, without `www.`.
+    pub host: String,
+    pub username: String,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GroupNode {
     pub id: String,

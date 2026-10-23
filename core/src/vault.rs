@@ -18,12 +18,13 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
+    autofill::{host_matches, url_host},
     error::VaultError,
     import::{import_rows, CsvTable, ImportResult},
     merge,
     model::{
-        AttachmentInfo, CustomField, EntryDetail, EntryDraft, EntryIcon, EntrySummary, GroupNode,
-        HistoryVersion,
+        AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
+        EntrySummary, GroupNode, HistoryVersion,
     },
     save::{file_sha256, write_atomically},
 };
@@ -263,11 +264,52 @@ impl Vault {
         if words.is_empty() {
             return Vec::new();
         }
-        let st = self.lock();
-        let bin = st.db.recycle_bin().map(|g| g.id());
         let mut hits = Vec::new();
-        search_group(st.db.root(), &words, bin, &mut hits);
+        self.visit_entries(|e| {
+            let haystack = [fields::TITLE, fields::USERNAME, fields::URL, fields::NOTES]
+                .iter()
+                .map(|k| field(e, k))
+                .chain(e.tags.iter().cloned())
+                .collect::<Vec<_>>()
+                .join("\n")
+                .to_lowercase();
+            if words.iter().all(|w| haystack.contains(w.as_str())) {
+                hits.push(entry_summary(e));
+            }
+        });
         hits
+    }
+
+    /// Entries for an AutoFill request from `url` (a web address or a bare domain): those whose
+    /// URL has the same host or a parent domain of it, ignoring `www.`. Tree order, recycle bin
+    /// skipped. Nothing for an address that is not http(s).
+    pub fn entries_for_url(&self, url: String) -> Vec<EntrySummary> {
+        let Some(service) = url_host(&url) else {
+            return Vec::new();
+        };
+        let mut hits = Vec::new();
+        self.visit_entries(|e| {
+            if url_host(&field(e, fields::URL)).is_some_and(|h| host_matches(&h, &service)) {
+                hits.push(entry_summary(e));
+            }
+        });
+        hits
+    }
+
+    /// Every entry with a web URL, as the system's AutoFill suggestions (host and username, no
+    /// password). Tree order, recycle bin skipped.
+    pub fn credential_identities(&self) -> Vec<CredentialIdentity> {
+        let mut identities = Vec::new();
+        self.visit_entries(|e| {
+            if let Some(host) = url_host(&field(e, fields::URL)) {
+                identities.push(CredentialIdentity {
+                    entry_id: e.id().uuid().to_string(),
+                    host,
+                    username: field(e, fields::USERNAME),
+                });
+            }
+        });
+        identities
     }
 
     pub fn entry(&self, id: String) -> Result<EntryDetail, VaultError> {
@@ -800,6 +842,13 @@ impl Vault {
         // stays structurally valid. Keep serving it rather than bricking an open vault.
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    /// Calls `f` for every entry in tree order, outside the recycle bin.
+    fn visit_entries(&self, mut f: impl FnMut(&EntryRef<'_>)) {
+        let st = self.lock();
+        let bin = st.db.recycle_bin().map(|g| g.id());
+        visit_group(st.db.root(), bin, &mut f);
+    }
 }
 
 /// Settings for new databases. The keepass crate's default KDF (Argon2d, 1 MiB) is far too weak,
@@ -1107,29 +1156,16 @@ fn group_node(g: GroupRef<'_>) -> GroupNode {
     }
 }
 
-fn search_group(
-    g: GroupRef<'_>,
-    words: &[String],
-    bin: Option<GroupId>,
-    hits: &mut Vec<EntrySummary>,
-) {
+/// Calls `f` for every entry below `g` in tree order, skipping the group `bin` and its contents.
+fn visit_group(g: GroupRef<'_>, bin: Option<GroupId>, f: &mut impl FnMut(&EntryRef<'_>)) {
     if Some(g.id()) == bin {
         return;
     }
     for e in g.entries() {
-        let haystack = [fields::TITLE, fields::USERNAME, fields::URL, fields::NOTES]
-            .iter()
-            .map(|k| field(&e, k))
-            .chain(e.tags.iter().cloned())
-            .collect::<Vec<_>>()
-            .join("\n")
-            .to_lowercase();
-        if words.iter().all(|w| haystack.contains(w.as_str())) {
-            hits.push(entry_summary(&e));
-        }
+        f(&e);
     }
     for child in g.groups() {
-        search_group(child, words, bin, hits);
+        visit_group(child, bin, f);
     }
 }
 

@@ -218,6 +218,28 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNil(VaultSession(defaults: defaults).fileURL)
     }
 
+    func testSharesDatabaseWithAutoFillAfterOpenAndSave() async throws {
+        let url = try tempCopy()
+        let shareDir = url.deletingLastPathComponent().appendingPathComponent("autofill")
+        let share = AutoFillShare(directory: shareDir)
+        XCTAssertNil(share.load())
+
+        let session = VaultSession(autoFill: share, defaults: testDefaults())
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        await session.autoFillSharing?.value
+        var shared = try XCTUnwrap(share.load())
+        XCTAssertEqual(shared.source.path, url.path)
+        XCTAssertEqual(shared.database, try Data(contentsOf: url))
+
+        _ = try session.createGroup(parentId: XCTUnwrap(session.root?.id), name: "New")
+        try await session.save()
+        await session.autoFillSharing?.value
+        shared = try XCTUnwrap(share.load())
+        XCTAssertEqual(shared.database, try Data(contentsOf: url))
+        let vault = try Vault.openBytes(data: shared.database, password: "weakbox-test", keyfile: nil)
+        XCTAssertTrue(vault.root().children.contains { $0.name == "New" })
+    }
+
     func testQuickSearchCopiesFieldsOfHits() async throws {
         let pb = NSPasteboard(name: .init(UUID().uuidString))
         let session = VaultSession(clipboard: Clipboard(pasteboard: pb), defaults: testDefaults())

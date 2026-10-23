@@ -8,7 +8,7 @@ struct OxkeyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
-        let session = VaultSession()
+        let session = VaultSession(autoFill: AutoFillShare())
         _session = State(initialValue: session)
         _quickSearch = State(initialValue: QuickSearch(session: session))
     }

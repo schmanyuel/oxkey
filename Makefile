@@ -16,7 +16,7 @@ $(XCFRAMEWORK): $(shell find core/src uniffi-bindgen/src -type f) core/Cargo.tom
 	scripts/build-xcframework.sh
 
 # XcodeGen also picks up added or removed Swift files
-$(PROJECT): apps/macos/project.yml $(wildcard apps/macos/Oxkey/*.swift apps/macos/OxkeyTests/*.swift)
+$(PROJECT): apps/macos/project.yml $(wildcard apps/macos/*/*.swift)
 	cd apps/macos && xcodegen -q
 
 # Quits Oxkey normally, so unsaved changes are saved or asked about, and waits up to 30 s.

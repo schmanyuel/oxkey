@@ -79,6 +79,10 @@ final class VaultSession {
     @ObservationIgnored private var upgradeThen: PendingAction?
     @ObservationIgnored let clipboard: Clipboard
     @ObservationIgnored let touchID: TouchIDStore
+    /// nil: the database is not shared with the AutoFill extension (tests).
+    @ObservationIgnored private let autoFill: AutoFillShare?
+    /// The last hand-over to the AutoFill extension; tests await it.
+    @ObservationIgnored private(set) var autoFillSharing: Task<Void, Never>?
     @ObservationIgnored let defaults: UserDefaults
     /// Lock/open/quit/close requested while a save was running: done once it finished.
     @ObservationIgnored private var afterSave: PendingAction?
@@ -89,9 +93,15 @@ final class VaultSession {
     private var attempt = 0
     @ObservationIgnored private var offeredLaunchTouchID = false
 
-    init(clipboard: Clipboard = Clipboard(), touchID: TouchIDStore = TouchIDStore(), defaults: UserDefaults = .standard) {
+    init(
+        clipboard: Clipboard = Clipboard(),
+        touchID: TouchIDStore = TouchIDStore(),
+        autoFill: AutoFillShare? = nil,
+        defaults: UserDefaults = .standard
+    ) {
         self.clipboard = clipboard
         self.touchID = touchID
+        self.autoFill = autoFill
         self.defaults = defaults
         Preferences.register(in: defaults)
         // previews left behind by a crash
@@ -198,6 +208,7 @@ final class VaultSession {
             selectedEntryId = nil
             state = .unlocked
             defaults.set(fileURL.path, forKey: Preferences.lastDatabase)
+            shareWithAutoFill()
             switch remember {
             case .none: break
             case .some(.none): touchID.remove(for: fileURL)
@@ -638,7 +649,21 @@ final class VaultSession {
         }
         isDirty = vault.isDirty()
         lastSaved = .now
+        shareWithAutoFill()
         return true
+    }
+
+    /// Gives the AutoFill extension the file as now on disk and the current suggestions, in the
+    /// background. A failure keeps the previous copy; AutoFill then offers older data.
+    private func shareWithAutoFill() {
+        guard let autoFill, let vault, let fileURL else { return }
+        let identities = vault.credentialIdentities()
+        let previous = autoFillSharing
+        autoFillSharing = Task {
+            // one at a time, so an older file never replaces a newer copy
+            await previous?.value
+            try? await autoFill.publish(database: fileURL, identities: identities)
+        }
     }
 
     /// Text of the error alert; after ChangedOnDisk it says that reopening drops the edits.
