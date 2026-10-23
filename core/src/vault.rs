@@ -26,6 +26,7 @@ use crate::{
         AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
         EntrySummary, GroupNode, HistoryVersion,
     },
+    passkey::{is_passkey_field, passkey},
     save::{file_sha256, write_atomically},
 };
 
@@ -1028,7 +1029,11 @@ fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
         .iter()
         .all(|(k, v)| e.get(k).unwrap_or_default() == *v);
     let custom = d.custom_fields.as_ref().is_none_or(|list| {
-        let current = e.fields.keys().filter(|k| !is_standard(k)).count();
+        let current = e
+            .fields
+            .keys()
+            .filter(|k| !is_standard(k) && !is_passkey_field(k))
+            .count();
         list.len() == current
             && list.iter().all(|f| {
                 e.fields
@@ -1092,8 +1097,9 @@ pub(crate) fn set_fields(e: &mut Entry, d: &EntryDraft) {
         }
     }
     if let Some(list) = &d.custom_fields {
-        e.fields
-            .retain(|k, _| is_standard(k) || list.iter().any(|f| f.key == *k));
+        e.fields.retain(|k, _| {
+            is_standard(k) || is_passkey_field(k) || list.iter().any(|f| f.key == *k)
+        });
         for f in list {
             if f.protected {
                 e.set_protected(&f.key, &f.value);
@@ -1173,7 +1179,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
     let mut custom_fields: Vec<CustomField> = e
         .fields
         .iter()
-        .filter(|(k, _)| !is_standard(k))
+        .filter(|(k, _)| !is_standard(k) && !is_passkey_field(k))
         .map(|(k, v)| CustomField {
             key: k.clone(),
             value: v.get().clone(),
@@ -1202,6 +1208,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         tags: e.tags.clone(),
         icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
         attachments,
+        passkey: passkey(|k| e.get(k).map(String::from)),
     }
 }
 

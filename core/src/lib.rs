@@ -9,6 +9,7 @@ mod keepass_xml;
 mod merge;
 mod model;
 mod onepux;
+mod passkey;
 mod psono;
 mod save;
 mod totp;
@@ -22,7 +23,7 @@ pub use import::{
 };
 pub use model::{
     AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
-    EntrySummary, GroupNode, HistoryVersion,
+    EntrySummary, GroupNode, HistoryVersion, Passkey,
 };
 pub use totp::{totp, TotpCode};
 pub use vault::Vault;

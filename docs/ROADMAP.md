@@ -36,7 +36,10 @@ All items below are committed follow-ups, roughly in order.
   core, encrypted copy shared through the app group, Touch ID or password on every request.
   Opt-in build (`OXKEY_AUTOFILL=1`) until there is a paid Developer Program team
 - [ ] AutoFill: key file databases, one-time codes (macOS 15 `prepareOneTimeCodeCredentialList`)
-- [ ] Passkeys
+- [x] Passkeys: store and view (KeePassXC `KPEX_PASSKEY_*` fields, Bitwarden JSON import), private key
+  only after Touch ID
+- [ ] Passkeys: sign in and create through the AutoFill extension (needs a paid team), export via
+  Credential Exchange (macOS 26)
 - [ ] YubiKey challenge-response
 - [ ] SSH agent (KeeAgent-compatible)
 - [ ] Database audit (weak, reused, HIBP k-anonymity)

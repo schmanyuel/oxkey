@@ -51,6 +51,7 @@ uniffi-bindgen/           binding generator binary used by the build script
 - KDBX 3.1 opens fine; `needs_format_upgrade`/`upgrade_format` move it to KDBX 4 only after user confirmation. KDBX 4.0 is bumped to 4.1 on open.
 - Attachments: never call the crate's `remove_attachment_by_name`/`add_attachment` over an existing name directly; they drop the history's references and can delete a binary that history still needs. Use `detach_attachment` in `vault.rs`, and `remove_unused_attachments()` after history shifts.
 - `model.rs`: FFI records (`GroupNode`, `EntrySummary`, `EntryDetail`, `EntryDraft`, `CustomField`, `EntryIcon`). `EntryDraft` is the full edit payload; saving an entry keeps history.
+- `passkey.rs`: KeePassXC's `KPEX_PASSKEY_*` fields as `EntryDetail.passkey` (left out of `custom_fields`; `set_fields` keeps them when the editor replaces custom fields), P-256 public key derived with `p256`.
 - `totp.rs` (KeePassXC `otp`, KeePass `TimeOtp-*`, legacy seeds, Steam), `generator.rs` (char sets, embedded EFF diceware wordlist), `error.rs` (`VaultError`, mapped to UI text in `VaultSession.message(for:)`).
 - Tests are integration tests in `core/tests/` (`open`, `edit`, `save`, `create`) against synthetic fixtures in `core/tests/fixtures/` (regenerate with `make-fixtures.sh`).
 

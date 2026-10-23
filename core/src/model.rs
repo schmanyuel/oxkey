@@ -68,6 +68,22 @@ pub struct EntryDetail {
     pub icon: EntryIcon,
     /// Sorted by name.
     pub attachments: Vec<AttachmentInfo>,
+    /// Stored in `KPEX_PASSKEY_*` fields, which `custom_fields` leaves out.
+    pub passkey: Option<Passkey>,
+}
+
+/// A passkey in KeePassXC's format. Credential ID and user handle are base64url, as stored.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Passkey {
+    /// The website's domain (WebAuthn relying party ID).
+    pub relying_party: String,
+    pub username: String,
+    pub credential_id: String,
+    pub user_handle: String,
+    /// PEM, derived from the private key; `None` if it is not a P-256 (ES256) key.
+    pub public_key: Option<String>,
+    /// PKCS#8 PEM.
+    pub private_key: String,
 }
 
 /// An older version of an entry, from its history.

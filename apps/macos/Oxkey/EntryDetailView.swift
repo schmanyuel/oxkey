@@ -31,6 +31,10 @@ struct EntryDetailView: View {
                 }
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
 
+                if let passkey = entry.passkey {
+                    PasskeySection(passkey: passkey)
+                }
+
                 if !entry.notes.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Notes").font(.subheadline).foregroundStyle(.secondary)
@@ -44,6 +48,38 @@ struct EntryDetailView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The entry's passkey (KeePassXC's `KPEX_PASSKEY_*` fields), read-only. The private key is shown
+/// or copied only after Touch ID.
+private struct PasskeySection: View {
+    let passkey: Passkey
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Passkey").font(.subheadline).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                FieldRow(label: "Website", value: passkey.relyingParty)
+                FieldRow(label: "Username", value: passkey.username)
+                FieldRow(label: "Credential ID", value: passkey.credentialId, monospaced: true)
+                FieldRow(label: "User Handle", value: passkey.userHandle, monospaced: true)
+                if let publicKey = passkey.publicKey {
+                    FieldRow(label: "Public Key", value: publicKey, monospaced: true)
+                } else {
+                    Text("Public key unknown: only P-256 (ES256) keys are read.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                }
+                FieldRow(
+                    label: "Private Key", value: passkey.privateKey, isSecret: true,
+                    confirmReason: "show the private key of the passkey for \u{201C}\(passkey.relyingParty)\u{201D}"
+                )
+            }
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }
@@ -360,6 +396,9 @@ private struct FieldRow: View {
     let label: String
     let value: String
     var isSecret = false
+    var monospaced = false
+    /// Set: revealing and copying ask for Touch ID first, with this reason.
+    var confirmReason: String?
 
     @State private var revealed = false
     @State private var copied = false
@@ -372,20 +411,24 @@ private struct FieldRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(label).font(.subheadline).foregroundStyle(.secondary)
                         Text(isSecret && !revealed ? "••••••••••" : value)
-                            .font(isSecret && revealed ? .body.monospaced() : .body)
+                            .font(monospaced || (isSecret && revealed) ? .body.monospaced() : .body)
                             .textSelection(.enabled)
                     }
                     Spacer()
                     if isSecret {
-                        Button { revealed.toggle() } label: {
+                        Button {
+                            if revealed { revealed = false } else { confirmed { revealed = true } }
+                        } label: {
                             Image(systemName: revealed ? "eye.slash" : "eye")
                         }
                         .help(revealed ? "Hide" : "Reveal")
                     }
                     Button {
-                        session.clipboard.copy(value)
-                        copied = true
-                        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                        confirmed {
+                            session.clipboard.copy(value)
+                            copied = true
+                            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                        }
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     }
@@ -397,5 +440,11 @@ private struct FieldRow: View {
                 Divider().padding(.leading, 14)
             }
         }
+    }
+
+    /// Runs `action`, after Touch ID if the row asks for it.
+    private func confirmed(_ action: @escaping () -> Void) {
+        guard let confirmReason else { return action() }
+        Task { if await TouchIDStore.confirmOwner(reason: confirmReason) { action() } }
     }
 }

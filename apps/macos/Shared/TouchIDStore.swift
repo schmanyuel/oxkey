@@ -23,6 +23,12 @@ struct TouchIDStore: Sendable {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
     }
 
+    /// Asks for Touch ID (or the Mac's login password) before a secret is shown, e.g. a passkey's
+    /// private key. False if the user cancels.
+    static func confirmOwner(reason: String) async -> Bool {
+        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
     /// Checks for an item without showing Touch ID.
     func hasCredential(for database: URL) -> Bool {
         let context = LAContext()

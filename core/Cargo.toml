@@ -25,3 +25,5 @@ serde = { version = "1", features = ["derive"] }
 quick-xml = { version = "0.42", features = ["serialize"] }
 flate2 = "1"
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "pkcs8", "pem", "std"] }
+base64 = "0.22"

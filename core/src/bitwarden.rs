@@ -1,15 +1,18 @@
 //! Bitwarden JSON export (File > Export vault > .json, not encrypted). Turned into the same
 //! `CsvTable` as a CSV import, with the mapping already set, so the review sheet and
 //! `import_rows` handle both. Logins, secure notes, cards, identities and SSH keys; custom fields
-//! become columns of their own.
+//! become columns of their own. A login's passkey becomes KeePassXC's `KPEX_PASSKEY_*` fields.
 
 use std::collections::HashMap;
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::{
     error::VaultError,
     import::{CsvTable, ImportField, TableBuilder},
+    passkey,
 };
 
 /// Values that stay hidden until revealed, by their key in the item's `card`, `identity` or
@@ -46,6 +49,8 @@ pub(crate) fn read(text: &str) -> Result<CsvTable, VaultError> {
 
     let mut table = TableBuilder::default();
     let mut with_history = 0;
+    let mut unreadable_passkeys = 0;
+    let mut extra_passkeys = 0;
     for item in items {
         let mut set = |name: &str, field: ImportField, value: &Value| {
             let text = match value {
@@ -77,6 +82,22 @@ pub(crate) fn read(text: &str) -> Result<CsvTable, VaultError> {
             set("Other URLs", ImportField::Custom, &rest.join("\n").into());
         }
         set("TOTP", ImportField::Otp, &login["totp"]);
+        let passkeys = login["fido2Credentials"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        if let Some(first) = passkeys.first() {
+            match passkey_fields(first) {
+                Some(fields) => {
+                    for (name, field, value) in fields {
+                        set(name, field, &value.into());
+                    }
+                }
+                None => unreadable_passkeys += 1,
+            }
+            if passkeys.len() > 1 {
+                extra_passkeys += 1;
+            }
+        }
         set("Notes", ImportField::Notes, &item["notes"]);
         for (section, prefix) in [("card", "Card "), ("identity", ""), ("sshKey", "SSH ")] {
             for (key, value) in item[section].as_object().into_iter().flatten() {
@@ -108,10 +129,68 @@ pub(crate) fn read(text: &str) -> Result<CsvTable, VaultError> {
     if with_history > 0 {
         table.warn(format!(
             "The Bitwarden password history of {with_history} {} is not imported.",
-            if with_history == 1 { "item" } else { "items" }
+            item_word(with_history)
+        ));
+    }
+    if unreadable_passkeys > 0 {
+        table.warn(format!(
+            "The passkey of {unreadable_passkeys} {} is not imported: only P-256 (ES256) keys are supported.",
+            item_word(unreadable_passkeys)
+        ));
+    }
+    if extra_passkeys > 0 {
+        table.warn(format!(
+            "{extra_passkeys} {} more than one passkey; only the first one is imported.",
+            if extra_passkeys == 1 {
+                "item has"
+            } else {
+                "items have"
+            }
         ));
     }
     Ok(table.finish())
+}
+
+fn item_word(n: usize) -> &'static str {
+    if n == 1 {
+        "item"
+    } else {
+        "items"
+    }
+}
+
+/// A Bitwarden `fido2Credentials` item as `KPEX_PASSKEY_*` fields. Bitwarden stores the key as
+/// base64url PKCS#8 DER and the credential ID as a UUID (or `b64.` + base64url); KeePassXC wants
+/// PEM and the base64url of the ID's bytes. `None` if the key cannot be read.
+fn passkey_fields(p: &Value) -> Option<[(&'static str, ImportField, String); 5]> {
+    let key = p["keyValue"]
+        .as_str()?
+        .trim_end_matches('=')
+        .replace('+', "-")
+        .replace('/', "_");
+    let private_key = passkey::pem_from_der(&URL_SAFE_NO_PAD.decode(key).ok()?)?;
+    let id = p["credentialId"].as_str()?;
+    let credential_id = match (id.strip_prefix("b64."), Uuid::parse_str(id)) {
+        (Some(b64), _) => b64.to_string(),
+        (None, Ok(uuid)) => URL_SAFE_NO_PAD.encode(uuid.as_bytes()),
+        (None, Err(_)) => id.to_string(),
+    };
+    let text = |k: &str| p[k].as_str().unwrap_or_default().to_string();
+    Some([
+        (passkey::RELYING_PARTY, ImportField::Custom, text("rpId")),
+        (passkey::USERNAME, ImportField::Custom, text("userName")),
+        (passkey::CREDENTIAL_ID, ImportField::Custom, credential_id),
+        (
+            passkey::USER_HANDLE,
+            ImportField::Custom,
+            text("userHandle"),
+        ),
+        (
+            passkey::PRIVATE_KEY_PEM,
+            ImportField::ProtectedCustom,
+            private_key,
+        ),
+    ])
 }
 
 /// "cardholderName" -> "Cardholder Name", "address1" -> "Address 1".
@@ -147,6 +226,33 @@ mod tests {
         assert!(read(r#"{"passwordProtected": true}"#).is_err());
         assert!(read(r#"{"foo": 1}"#).is_err());
         assert!(read("{not json").is_err());
+    }
+
+    #[test]
+    fn passkeys_become_keepassxc_fields() {
+        let t = read(
+            r#"{"items": [
+                {"type": 1, "name": "A", "login": {"username": "me", "fido2Credentials": [{
+                    "credentialId": "00112233-4455-6677-8899-aabbccddeeff",
+                    "keyType": "public-key", "keyAlgorithm": "ECDSA", "keyCurve": "P-256",
+                    "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgzSN9gY-P1aSAnVdBl5gm1X5G3NTQWOXcJS-x8mL-EtyhRANCAAT140js3buZu0cFAXzF_WfLG_jA5-iliq6ytoTpgRU5yuUME46d3i4edGbfi2ZX_djWPAd1_z8_CyynI-VjYF6j",
+                    "rpId": "example.com", "userHandle": "dXNlcg", "userName": "me@example.com"
+                }]}},
+                {"type": 1, "name": "B", "login": {"fido2Credentials": [
+                    {"credentialId": "x", "keyValue": "AAAA"}, {"credentialId": "y", "keyValue": "AAAA"}
+                ]}}
+            ]}"#,
+        )
+        .unwrap();
+        let col = |name: &str| t.headers.iter().position(|h| h == name).unwrap();
+        let row = &t.rows[0];
+        assert_eq!(row[col(passkey::RELYING_PARTY)], "example.com");
+        assert_eq!(row[col(passkey::USERNAME)], "me@example.com");
+        assert_eq!(row[col(passkey::CREDENTIAL_ID)], "ABEiM0RVZneImaq7zN3u_w");
+        assert_eq!(row[col(passkey::USER_HANDLE)], "dXNlcg");
+        assert_eq!(row[col(passkey::PRIVATE_KEY_PEM)], passkey::tests::PRIVATE);
+        assert_eq!(t.mapping[col(passkey::PRIVATE_KEY_PEM)], ProtectedCustom);
+        assert_eq!(t.warnings.len(), 2, "{:?}", t.warnings);
     }
 
     #[test]
