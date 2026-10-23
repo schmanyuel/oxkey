@@ -44,14 +44,20 @@ All items below are committed follow-ups, roughly in order.
 
 ## Browser
 
-- [ ] KeePassXC-Browser native-messaging protocol in the Mac app (reuse existing extension)
-- [ ] Own browser extension (only if KeePassXC-Browser is not enough)
+Decision (2026-10-23): the goal is Oxkey's own browser extension with the WASM core (see the
+next section). It works without the desktop app and is the client for the self-hosted server.
+KeePassXC-Browser would need the Mac app running and cannot reach a remote vault.
+
+- [ ] Own browser extension with WASM core: see "Self-hosted sync server + browser extension"
+- [ ] Maybe later: KeePassXC-Browser native-messaging protocol in the Mac app (reuse the existing
+  extension). Its protocol docs live in a GPL repository; check the clean-room rule first
 
 ## Self-hosted sync server + browser extension
 
-Goal: a small Docker service on the user's own server. The browser extension (and later every
-client) can load and save the vault there, or work against a local database as Strongbox does.
-Zero-knowledge: the server only stores the encrypted `.kdbx`. Decryption only happens in clients.
+Goal: a small Docker service on the user's own server, similar to Psono: remote access to the
+vaults from the browser extension (and later every client), for several users who can share
+vaults. Clients can also work against a local database as Strongbox does. Zero-knowledge: the
+server only stores encrypted `.kdbx` files and wrapped keys. Decryption only happens in clients.
 
 - [ ] **Core as bytes API** (planned in MVP Task 3): `Vault::open_bytes` / `Vault::to_bytes`, so
   clients without a file path (WASM, Android `content://`, server sync) use the same core.
@@ -65,13 +71,26 @@ Zero-knowledge: the server only stores the encrypted `.kdbx`. Decryption only ha
   - `GET /api/vaults/{id}` returns the bytes plus `ETag`
   - `PUT /api/vaults/{id}` with `If-Match`; on a stale ETag it returns `412 Precondition Failed`
     (same idea as `ChangedOnDisk` in the core)
-  - Auth: per-device API tokens. HTTPS only, behind a reverse proxy such as Caddy or Traefik
+  - Auth: user accounts (see Multi-user below) with per-device API tokens. HTTPS only, behind a
+    reverse proxy such as Caddy or Traefik
   - Volume for data, a backup of old versions (keep the last N), `docker compose` example
 - [ ] **Browser extension (WebExtension, Chrome + Firefox) with WASM core.** Vault source is one of:
   - **Server:** fetch the `.kdbx` from the API and unlock locally. Works without the desktop app
   - **Local via desktop app:** native messaging to the Oxkey Mac app (the Strongbox way;
-    KeePassXC-Browser protocol, see Browser section)
+    own protocol, uses the app's unlocked vault and Touch ID)
   - **Local file:** File System Access API (Chromium only; Firefox has no persistent file handles)
+- [ ] **Multi-user:** several users on one server, each with their own vaults, plus shared vaults
+  (family, team). Unit of sharing is a whole vault (one `.kdbx`), not single entries as in Psono:
+  it fits KDBX and keeps every vault readable by KeePass. Planned shape:
+  - Server: user accounts (login with a server password and TOTP 2FA), devices/tokens per user,
+    an admin who invites users, per-vault members with a role (read or read/write)
+  - Keys: every user has an X25519 key pair; the private key is encrypted with a key derived from
+    the user's password and only unwrapped in clients. A shared vault is opened with a random
+    vault secret (used as the KDBX key file), wrapped for each member's public key. The server
+    stores the wrapped secrets and never sees one in the clear
+  - Removing a member rotates the vault secret (re-encrypt the `.kdbx`, wrap for the others)
+  - Read-only members: the server refuses their `PUT`
+  - Open: personal vaults keep a KeePass master password (portable) or also use a wrapped secret
 - [ ] Mac and Android apps can use the server as a sync source (same API)
 - [ ] Merge on conflict becomes important here (many devices write the same file); see Mac app list
 
