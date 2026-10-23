@@ -1,6 +1,6 @@
 # make install: build the Mac app and put it into /Applications. Free-team builds expire after
-# 7 days; run it again then. The Rust core and the Xcode project are only rebuilt when their
-# inputs changed.
+# 7 days; run it again then. The Rust core is only rebuilt when its inputs changed.
+# OXKEY_AUTOFILL=1 adds the Password AutoFill extension (needs a paid Developer Program team).
 
 XCFRAMEWORK := apps/macos/OxkeyKit/OxkeyCoreFFI.xcframework/Info.plist
 PROJECT := apps/macos/Oxkey.xcodeproj/project.pbxproj
@@ -15,8 +15,10 @@ build: $(XCFRAMEWORK) $(PROJECT)
 $(XCFRAMEWORK): $(shell find core/src uniffi-bindgen/src -type f) core/Cargo.toml Cargo.lock
 	scripts/build-xcframework.sh
 
-# XcodeGen also picks up added or removed Swift files
-$(PROJECT): apps/macos/project.yml $(wildcard apps/macos/*/*.swift)
+# XcodeGen also picks up added or removed Swift files. Runs every time, so switching
+# OXKEY_AUTOFILL takes effect; XcodeGen leaves an unchanged project file alone.
+.PHONY: $(PROJECT)
+$(PROJECT):
 	cd apps/macos && xcodegen -q
 
 # Quits Oxkey normally, so unsaved changes are saved or asked about, and waits up to 30 s.

@@ -1,0 +1,26 @@
+# Included by project.yml when OXKEY_AUTOFILL=1. XcodeGen merges it additively: the Oxkey target
+# gains the dependency (which embeds the extension) on top of its own.
+targets:
+  Oxkey:
+    dependencies:
+      - target: OxkeyAutoFill
+  # Password AutoFill (System Settings > General > AutoFill & Passwords). Sandboxed, as every app
+  # extension: it reads the database the app shares through the app group (AutoFillShare).
+  OxkeyAutoFill:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: OxkeyAutoFill
+      - path: Shared
+    dependencies:
+      - package: OxkeyKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.oxkey.Oxkey.AutoFill
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: OxkeyAutoFill/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Oxkey
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: OxkeyAutoFill/OxkeyAutoFill.entitlements

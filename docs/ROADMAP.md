@@ -32,7 +32,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Merge on external change (instead of refusing save); refuses when attachments do not line up
   (keepass crate limitation) and keeps this database's settings over the other file's
 - [x] macOS Password AutoFill extension (ASCredentialProviderViewController): URL matching in the
-  core, encrypted copy shared through the app group, Touch ID or password on every request
+  core, encrypted copy shared through the app group, Touch ID or password on every request.
+  Opt-in build (`OXKEY_AUTOFILL=1`) until there is a paid Developer Program team
 - [ ] AutoFill: key file databases, one-time codes (macOS 15 `prepareOneTimeCodeCredentialList`)
 - [ ] Passkeys
 - [ ] YubiKey challenge-response
