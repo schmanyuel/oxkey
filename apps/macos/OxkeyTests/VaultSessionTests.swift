@@ -860,4 +860,50 @@ final class VaultSessionTests: XCTestCase {
         session.lock()
         XCTAssertTrue(session.iconCache.isEmpty)
     }
+
+    private func sessionWithSite(_ defaults: UserDefaults, favicon: @escaping @Sendable (URL) async throws -> Data)
+        async throws -> (VaultSession, String) {
+        let session = VaultSession(defaults: defaults, fetchFavicon: favicon)
+        await session.unlock(fileURL: try tempCopy(), password: "weakbox-test", keyfileURL: nil)
+        let id = try session.saveEntry(groupId: try XCTUnwrap(session.root?.id), draft: EntryDraft(
+            id: nil, title: "Site", username: "", password: "", url: " https://example.org/login ", notes: ""))
+        return (session, id)
+    }
+
+    func testSavedEntryWithDefaultIconGetsFavicon() async throws {
+        let png = try samplePNG()
+        let (session, id) = try await sessionWithSite(testDefaults()) { url in
+            XCTAssertEqual(url.host(), "example.org")
+            return png
+        }
+        session.downloadIconIfDefault(entryId: id)
+        await session.iconDownload?.value
+        guard case .custom(let iconId) = session.entry(id: id)?.icon else { return XCTFail("no favicon set") }
+        XCTAssertNotNil(session.iconImage(id: iconId))
+    }
+
+    func testNoFaviconWhenOffOrIconChosen() async throws {
+        let defaults = testDefaults()
+        defaults.set(false, forKey: Preferences.downloadIcons)
+        let (session, id) = try await sessionWithSite(defaults) { _ in
+            XCTFail("website contacted")
+            throw URLError(.cancelled)
+        }
+        session.downloadIconIfDefault(entryId: id)
+        XCTAssertNil(session.iconDownload)
+
+        defaults.set(true, forKey: Preferences.downloadIcons)
+        try session.setEntryIcon(entryId: id, icon: .builtin(index: 19))
+        session.downloadIconIfDefault(entryId: id)
+        XCTAssertNil(session.iconDownload)
+    }
+
+    func testFaviconDroppedWhenIconChangedMeanwhile() async throws {
+        let png = try samplePNG()
+        let (session, id) = try await sessionWithSite(testDefaults()) { _ in png }
+        session.downloadIconIfDefault(entryId: id)
+        try session.setEntryIcon(entryId: id, icon: .builtin(index: 19)) // before the download finishes
+        await session.iconDownload?.value
+        XCTAssertEqual(session.entry(id: id)?.icon, .builtin(index: 19))
+    }
 }

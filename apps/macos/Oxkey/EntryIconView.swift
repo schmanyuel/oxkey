@@ -101,12 +101,7 @@ struct IconPickerView: View {
         .buttonStyle(.borderless)
     }
 
-    /// The URL field as an http(s) URL, if it is one.
-    private var siteURL: URL? {
-        guard let url = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
-              ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
-        return url
-    }
+    private var siteURL: URL? { Favicon.siteURL(url) }
 
     private func downloadFavicon() {
         guard let siteURL else { return }

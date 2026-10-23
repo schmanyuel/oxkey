@@ -1,7 +1,8 @@
 import AppKit
 import Foundation
 
-/// Downloads a website's icon. Only called when the user asks for it in the icon picker.
+/// Downloads a website's icon. Called when the user asks for it in the icon picker, and after an
+/// entry with the default icon is saved while `Preferences.downloadIcons` is on.
 enum Favicon {
     struct NotFound: LocalizedError {
         let host: String
@@ -12,6 +13,13 @@ enum Favicon {
     private static let maxCandidates = 5
     private static let userAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+
+    /// An entry's URL field as an http(s) URL, if it is one.
+    static func siteURL(_ text: String) -> URL? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else { return nil }
+        return url
+    }
 
     /// The site's icon as a 64×64 PNG: the best `<link rel="icon">` of its start page, else
     /// `/favicon.ico`. https only; an http URL is upgraded.

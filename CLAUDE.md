@@ -59,7 +59,7 @@ uniffi-bindgen/           binding generator binary used by the build script
 - `TouchIDStore`: master password in the data-protection keychain with `.biometryCurrentSet`; needs a team-signed build (`DEVELOPMENT_TEAM` in `project.yml`). App runs without App Sandbox (atomic save writes next to the database).
 - `QuickSearch` (global panel, shortcut configurable in Settings, default Shift+Cmd+Space), `AutoLockMonitor` (idle/sleep/screen lock), `Clipboard` (30 s clear, local-only).
 - AutoFill: the sandboxed extension cannot read the database path, so `AutoFillShare` copies the encrypted file plus its original path into the app group container after every open and save (only while Oxkey is enabled in the AutoFill settings) and replaces the system's suggestions (`ASCredentialIdentityStore`) with `Vault::credential_identities`. The extension unlocks that copy with `Vault::open_bytes` on every request (Touch ID item shared via the keychain access group); URL matching is `Vault::entries_for_url`. The extension target lives in `apps/macos/autofill.yml`, included only with `OXKEY_AUTOFILL=1`: its entitlement needs a paid Developer Program team, the default build (free team) has no extension and `AutoFillShare` then never shares anything.
-- `Favicon.swift` is the app's only network access; it runs only when the user asks to download an entry icon.
+- `Favicon.swift` is the app's only network access: when the user asks to download an entry icon, and after saving an entry with a URL and the default icon (`VaultSession.downloadIconIfDefault`, off with `Preferences.downloadIcons`).
 - App tests in `apps/macos/OxkeyTests/` exercise `VaultSession` against real temp databases.
 
 ## Docs

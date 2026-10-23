@@ -195,10 +195,11 @@ struct EntryEditorView: View {
 
 extension EntryEditorView {
     /// Only an icon the user picked in this editor is sent, so history gets no pointless version.
+    /// Without one, the website's favicon may replace the default icon.
     private func applyIcon(to id: String) {
         do {
             switch iconChoice {
-            case nil: break
+            case nil: session.downloadIconIfDefault(entryId: id)
             case .builtin(let index): try session.setEntryIcon(entryId: id, icon: .builtin(index: index))
             case .image(let png): try session.setEntryIconImage(entryId: id, png: png)
             }

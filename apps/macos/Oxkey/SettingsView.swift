@@ -15,12 +15,14 @@ enum Preferences {
     static let quickSearchKeyCode = "quickSearchKeyCode"
     /// Int: Carbon modifier flags of the Quick Search shortcut.
     static let quickSearchModifiers = "quickSearchModifiers"
+    /// Bool: an entry saved with a URL and the default icon gets the website's favicon.
+    static let downloadIcons = "downloadIcons"
     /// String: path of the database opened or created last, chosen again at launch.
     static let lastDatabase = "lastDatabase"
 
     static func register(in defaults: UserDefaults) {
         defaults.register(defaults: [
-            autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true,
+            autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true, downloadIcons: true,
             quickSearchKeyCode: Int(Shortcut.standard.keyCode),
             quickSearchModifiers: Int(Shortcut.standard.modifiers),
         ])
@@ -33,6 +35,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.autoLockMinutes) private var autoLockMinutes = 5
     @AppStorage(Preferences.lockOnSleep) private var lockOnSleep = true
     @AppStorage(Preferences.quickSearch) private var quickSearchOn = true
+    @AppStorage(Preferences.downloadIcons) private var downloadIcons = true
     @AppStorage(Preferences.quickSearchKeyCode) private var keyCode = Int(Shortcut.standard.keyCode)
     @AppStorage(Preferences.quickSearchModifiers) private var modifiers = Int(Shortcut.standard.modifiers)
     @Environment(QuickSearch.self) private var quickSearch
@@ -47,6 +50,13 @@ struct SettingsView: View {
                 Toggle("Save changes automatically", isOn: $autoSave)
             } footer: {
                 Text("KDBX 3.1 databases are saved by hand, because the first save upgrades them to KDBX 4.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Download website icons automatically", isOn: $downloadIcons)
+            } footer: {
+                Text("When you save an entry that has a URL and the default icon, Oxkey contacts that website and uses its favicon as the entry's icon.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

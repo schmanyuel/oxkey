@@ -84,6 +84,9 @@ final class VaultSession {
     /// The last hand-over to the AutoFill extension; tests await it.
     @ObservationIgnored private(set) var autoFillSharing: Task<Void, Never>?
     @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored private let fetchFavicon: @Sendable (URL) async throws -> Data
+    /// The last automatic favicon download; tests await it.
+    @ObservationIgnored private(set) var iconDownload: Task<Void, Never>?
     /// Lock/open/quit/close requested while a save was running: done once it finished.
     @ObservationIgnored private var afterSave: PendingAction?
     @ObservationIgnored private var vault: Vault?
@@ -97,12 +100,14 @@ final class VaultSession {
         clipboard: Clipboard = Clipboard(),
         touchID: TouchIDStore = TouchIDStore(),
         autoFill: AutoFillShare? = nil,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        fetchFavicon: @escaping @Sendable (URL) async throws -> Data = { try await Favicon.fetch(for: $0) }
     ) {
         self.clipboard = clipboard
         self.touchID = touchID
         self.autoFill = autoFill
         self.defaults = defaults
+        self.fetchFavicon = fetchFavicon
         Preferences.register(in: defaults)
         // previews left behind by a crash
         Self.removePreviews()
@@ -390,6 +395,24 @@ final class VaultSession {
     func setEntryIcon(entryId: String, icon: EntryIcon) throws {
         try mutate { try $0.setEntryIcon(entryId: entryId, icon: icon) }
     }
+
+    /// With `Preferences.downloadIcons` on, fetches the favicon of the entry's website in the
+    /// background and makes it the icon, if the entry still has the default icon and the same URL
+    /// by then. Failures are silent: the entry keeps its icon.
+    func downloadIconIfDefault(entryId: String) {
+        guard defaults.bool(forKey: Preferences.downloadIcons), let entry = entry(id: entryId),
+              entry.icon == Self.defaultIcon, let site = Favicon.siteURL(entry.url) else { return }
+        let token = attempt
+        let fetch = fetchFavicon
+        iconDownload = Task {
+            guard let png = try? await fetch(site), token == attempt,
+                  let now = self.entry(id: entryId), now.icon == Self.defaultIcon, now.url == entry.url
+            else { return }
+            try? setEntryIconImage(entryId: entryId, png: png)
+        }
+    }
+
+    private static let defaultIcon = EntryIcon.builtin(index: 0)
 
     /// Gives the entry a custom icon from PNG data; returns the icon id.
     @discardableResult
