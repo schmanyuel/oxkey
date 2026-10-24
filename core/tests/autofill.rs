@@ -372,3 +372,46 @@ fn save_login_refuses_other_site_and_recycled_entries() {
         "{recycled:?}"
     );
 }
+
+#[test]
+fn save_login_keeps_the_entry_where_it_is_and_its_other_fields() {
+    let v = open();
+    let id = add_pw(&v, "Example", "me", "old", "https://example.com/login");
+    assert!(matches!(
+        check(&v, "https://example.com", "me", "new", None),
+        LoginCheck::Changed { .. }
+    ));
+    // edited elsewhere between check_login and save_login
+    let group = v.create_group(v.root().id, "Moved".into()).unwrap();
+    let mut detail = v.entry(id.clone()).unwrap();
+    detail.notes = "edited".into();
+    v.save_entry(
+        group.clone(),
+        EntryDraft {
+            id: Some(id.clone()),
+            title: detail.title,
+            username: detail.username,
+            password: detail.password,
+            url: detail.url,
+            notes: detail.notes,
+            custom_fields: None,
+            tags: None,
+        },
+    )
+    .unwrap();
+
+    let saved = v
+        .save_login(login("https://example.com", "me", "new", Some(&id)))
+        .unwrap();
+    assert_eq!(
+        saved,
+        LoginSaved::Updated {
+            entry_id: id.clone()
+        }
+    );
+    let e = v.entry(id).unwrap();
+    assert_eq!(e.group_id, group);
+    assert_eq!(e.notes, "edited");
+    assert_eq!(e.url, "https://example.com/login");
+    assert_eq!(e.password, "new");
+}

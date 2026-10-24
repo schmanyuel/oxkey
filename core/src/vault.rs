@@ -387,39 +387,43 @@ impl Vault {
             let entry_id = self.save_entry(group, draft)?;
             return Ok(LoginSaved::Created { entry_id });
         };
-        let (group, mut draft) = {
-            let st = self.lock();
-            let e = live_entry(&st.db, parse_entry_id(&raw)?)
-                .ok_or_else(|| VaultError::NotFound { id: raw.clone() })?;
-            if !url_site(&field(&e, fields::URL)).is_some_and(|s| site_matches(&s, &page)) {
-                return Err(VaultError::InvalidOperation {
-                    message: "entry belongs to another site".into(),
-                });
-            }
-            let draft = EntryDraft {
-                id: Some(raw.clone()),
-                title: field(&e, fields::TITLE),
-                username: field(&e, fields::USERNAME),
-                password: field(&e, fields::PASSWORD),
-                url: field(&e, fields::URL),
-                notes: field(&e, fields::NOTES),
-                custom_fields: None,
-                tags: None,
-            };
-            (e.parent().id().uuid().to_string(), draft)
-        };
-        let new_username = !username.is_empty() && !same_username(&draft.username, username);
-        if !new_username && draft.password == login.password {
+        // One lock from lookup to write: a concurrent save() may swap in a merged database that
+        // moved, recycled or re-pointed this entry.
+        let mut st = self.lock();
+        let eid = parse_entry_id(&raw)?;
+        let e = live_entry(&st.db, eid).ok_or_else(|| VaultError::NotFound { id: raw.clone() })?;
+        if !url_site(&field(&e, fields::URL)).is_some_and(|s| site_matches(&s, &page)) {
+            return Err(VaultError::InvalidOperation {
+                message: "entry belongs to another site".into(),
+            });
+        }
+        let new_username =
+            !username.is_empty() && !same_username(&field(&e, fields::USERNAME), username);
+        if !new_username && field(&e, fields::PASSWORD) == login.password {
             return Ok(LoginSaved::Unchanged { entry_id: raw });
         }
-        if new_username {
-            draft.username = username.into();
-        }
-        draft.password = login.password;
-        // ponytail: the lock is released before save_entry, so an edit of the same entry in
-        // between is overwritten (it stays in history); hold one lock if the bridge goes parallel
-        let entry_id = self.save_entry(group, draft)?;
-        Ok(LoginSaved::Updated { entry_id })
+        // Only the password and username change, with history as in `save_entry`.
+        let mut e = st.db.entry_mut(eid).expect("entry checked above");
+        e.edit_tracking(|e| {
+            e.set_protected(fields::PASSWORD, &login.password);
+            if new_username {
+                // keep the field's protection flag, like `set_fields`
+                if e.fields
+                    .get(fields::USERNAME)
+                    .is_some_and(|f| f.is_protected())
+                {
+                    e.set_protected(fields::USERNAME, username);
+                } else {
+                    e.set_unprotected(fields::USERNAME, username);
+                }
+            }
+            e.times.last_modification = Some(Times::now());
+        });
+        move_snapshot_last(&mut st.db, eid);
+        st.touch();
+        Ok(LoginSaved::Updated {
+            entry_id: eid.uuid().to_string(),
+        })
     }
 
     /// Every entry with a web URL, as the system's AutoFill suggestions (host and username, no
