@@ -93,7 +93,8 @@ final class VaultSession {
     /// Decoded custom icons by id; read on every row draw, so not observed. Dropped on lock.
     @ObservationIgnored private(set) var iconCache: [String: NSImage] = [:]
     /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.
-    private var attempt = 0
+    /// The browser bridge forgets its per-unlock state when it changes.
+    private(set) var attempt = 0
     @ObservationIgnored private var offeredLaunchTouchID = false
 
     init(
@@ -327,6 +328,17 @@ final class VaultSession {
         lock()
     }
 
+    /// Touch ID if it is set up for the database, else brings up the main window for the password.
+    /// Shared by Quick Search and the browser bridge.
+    func unlockInteractively(openMainWindow: () -> Void) async {
+        if state == .locked, let fileURL, hasTouchID(for: fileURL) {
+            await unlockWithTouchID(fileURL: fileURL)
+        }
+        guard state != .unlocked else { return }
+        NSApp.activate()
+        openMainWindow()
+    }
+
     // MARK: Reading
 
     func reloadTree() {
@@ -368,6 +380,17 @@ final class VaultSession {
         try? vault?.entry(id: id)
     }
 
+    /// Entries for the page's site, exact host first; empty for a locked database.
+    func entriesForURL(_ url: String) -> [EntrySummary] {
+        vault?.entriesForUrl(url: url) ?? []
+    }
+
+    /// Whether a login submitted in the browser is new, changed or already saved.
+    func checkLogin(url: String, username: String, password: String, generatedId: String?) throws -> LoginCheck {
+        guard let vault else { throw VaultError.InvalidOperation(message: "The database is locked.") }
+        return try vault.checkLogin(url: url, username: username, password: password, generatedId: generatedId)
+    }
+
     enum CopyField { case username, password, oneTimeCode }
 
     /// Copies a field of an entry (clipboard cleared after 30 s). False when the entry is gone or
@@ -390,6 +413,11 @@ final class VaultSession {
         let id = try mutate { try $0.saveEntry(groupId: groupId, draft: draft) }
         if draft.id == nil && groupId == selectedGroupId { selectedEntryId = id }
         return id
+    }
+
+    /// Saves a login from the browser: a new entry, or a new password for an existing one.
+    func saveLogin(_ login: LoginDraft) throws -> LoginSaved {
+        try mutate { try $0.saveLogin(login: login) }
     }
 
     func setEntryIcon(entryId: String, icon: EntryIcon) throws {

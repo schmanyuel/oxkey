@@ -59,6 +59,12 @@ struct OxkeyApp: App {
             }
         }
 
+        // Opened from the browser extension ("Open generator"); the settings are the editor's.
+        Window("Password Generator", id: "generator") {
+            PasswordGeneratorView(onUse: nil)
+        }
+        .windowResizability(.contentSize)
+
         Settings { SettingsView().environment(quickSearch) }
     }
 }

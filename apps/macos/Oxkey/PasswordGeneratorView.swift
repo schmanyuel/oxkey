@@ -1,10 +1,58 @@
 import SwiftUI
 import OxkeyKit
 
-/// Popover of the entry editor: settings, a live preview, and "Use Password" to fill the field.
+/// The generator settings as `PasswordGeneratorView` stores them (same keys and defaults), for
+/// generating without the view: the browser extension's "Generate password".
+struct GeneratorSettings {
+    enum Kind: String { case password, passphrase }
+
+    var length = 20.0
+    var lowercase = true
+    var uppercase = true
+    var digits = true
+    var symbols = true
+    var excludeAmbiguous = false
+    var words = 5
+    var separator = "-"
+
+    static func load(_ defaults: UserDefaults) -> GeneratorSettings {
+        var s = GeneratorSettings()
+        func read<T>(_ key: String, _ value: inout T) {
+            if let stored = defaults.object(forKey: "generator.\(key)") as? T { value = stored }
+        }
+        read("length", &s.length)
+        read("lowercase", &s.lowercase)
+        read("uppercase", &s.uppercase)
+        read("digits", &s.digits)
+        read("symbols", &s.symbols)
+        read("excludeAmbiguous", &s.excludeAmbiguous)
+        read("words", &s.words)
+        read("separator", &s.separator)
+        return s
+    }
+
+    func generated(_ kind: Kind) throws -> GeneratedPassword {
+        switch kind {
+        case .password:
+            try generatePassword(options: PasswordOptions(
+                // clamped: a hand-edited setting must not crash the app; the core rejects bad values
+                length: UInt32(clamping: Int(exactly: length.rounded()) ?? 0), lowercase: lowercase, uppercase: uppercase,
+                digits: digits, symbols: symbols, excludeAmbiguous: excludeAmbiguous))
+        case .passphrase:
+            try generatePassphrase(words: UInt32(clamping: words), separator: separator)
+        }
+    }
+
+    func generate(_ kind: Kind) throws -> String {
+        try generated(kind).password
+    }
+}
+
+/// Settings, a live preview, and "Use Password" to fill the field (popover of the entry editor).
+/// Without `onUse` (the Password Generator window) there is no "Use Password" button.
 /// The settings are remembered across launches; generated passwords never are.
 struct PasswordGeneratorView: View {
-    let onUse: (String) -> Void
+    let onUse: ((String) -> Void)?
 
     enum Mode: String { case characters, words }
 
@@ -71,11 +119,13 @@ struct PasswordGeneratorView: View {
                 }
             }
 
-            HStack {
-                Spacer()
-                Button("Use Password") { generated.map { onUse($0.password) } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(generated == nil)
+            if let onUse {
+                HStack {
+                    Spacer()
+                    Button("Use Password") { generated.map { onUse($0.password) } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(generated == nil)
+                }
             }
         }
         .padding(16)
@@ -84,15 +134,11 @@ struct PasswordGeneratorView: View {
     }
 
     private func regenerate() {
+        let settings = GeneratorSettings(
+            length: length, lowercase: lowercase, uppercase: uppercase, digits: digits, symbols: symbols,
+            excludeAmbiguous: excludeAmbiguous, words: words, separator: separator)
         do {
-            switch mode {
-            case .characters:
-                generated = try generatePassword(options: PasswordOptions(
-                    length: UInt32(length), lowercase: lowercase, uppercase: uppercase,
-                    digits: digits, symbols: symbols, excludeAmbiguous: excludeAmbiguous))
-            case .words:
-                generated = try generatePassphrase(words: UInt32(words), separator: separator)
-            }
+            generated = try settings.generated(mode == .characters ? .password : .passphrase)
             error = nil
         } catch {
             generated = nil

@@ -1,0 +1,370 @@
+import Foundation
+import OxkeyKit
+
+/// Answers the browser extension's requests: one JSON request in, one JSON response out
+/// (`{"id","ok":true,"result"}` or `{"id","ok":false,"error":"<code>"}`). The socket owns the
+/// connections; this type only decides.
+///
+/// - Only `hello`, `auth` and `pair` work before the connection authenticated; the rest answer `unpaired`.
+/// - `status`, `unlock`, `generate` and `open_generator` also work while the database is locked
+///   (the generator needs no database); every other request answers `locked` then.
+/// - A request that is no JSON, lacks a required field or has an unknown type answers `invalid`,
+///   under its `id` if that could be read, else under id 0.
+/// - Only `credentials` and `generate` return a password; entry lists and errors never do.
+@MainActor
+final class BrowserBridge {
+    final class Connection {
+        /// Name of the browser app (from the host's relay frame), shown in the pairing prompt.
+        var browser = ""
+        /// From the last `hello`; the next `auth` uses it up, whatever its outcome.
+        var nonce: Data?
+        /// Set by a successful `auth`: the connection may send every request.
+        var pairingId: String?
+    }
+
+    private let session: VaultSession
+    private let pairing: BrowserPairing
+    private let confirmPairing: (_ browser: String, _ code: String) async -> Bool
+    private let openMainWindow: () -> Void
+    private let openGenerator: () -> Void
+    private let defaults: UserDefaults
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+
+    /// Entries filled or copied through the browser, newest first, at most 10.
+    private var recent: [String] = []
+    /// Entries created by `save_login` since the unlock: the only ones `discard_entry` may delete,
+    /// so a hijacked extension cannot delete older entries. Memory only, never stored in the entry.
+    private var created: Set<String> = []
+    /// The `session.attempt` that `recent` and `created` belong to. Every lock and unlock bumps it,
+    /// so both are dropped once the database was locked, before anything reads them again.
+    private var unlockAttempt: Int?
+
+    init(session: VaultSession, pairing: BrowserPairing,
+         confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
+         openMainWindow: @escaping () -> Void, openGenerator: @escaping () -> Void,
+         defaults: UserDefaults = .standard) {
+        self.session = session
+        self.pairing = pairing
+        self.confirmPairing = confirmPairing
+        self.openMainWindow = openMainWindow
+        self.openGenerator = openGenerator
+        self.defaults = defaults
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+    }
+
+    /// `{"event":"status","state":"locked"|"unlocked","database":<file name>|null}`
+    var statusEvent: Data {
+        (try? encoder.encode(status(event: true))) ?? Data()
+    }
+
+    func handle(_ request: Data, on connection: Connection) async -> Data {
+        let id = (try? decoder.decode(RequestId.self, from: request))?.id ?? 0
+        var reply: Reply
+        do {
+            let parsed = try decoder.decode(Request.self, from: request)
+            reply = Reply(id: id, result: try await respond(parsed, connection))
+        } catch {
+            reply = Reply(id: id, error: Self.code(for: error))
+        }
+        // a frame over the limit would close the connection: answer with an error instead
+        if let data = try? encoder.encode(reply), data.count <= NativeFrame.maxLength { return data }
+        reply = Reply(id: id, error: Failure.invalid.rawValue)
+        return (try? encoder.encode(reply)) ?? Data()
+    }
+
+    // MARK: Requests
+
+    private func respond(_ r: Request, _ connection: Connection) async throws -> any Encodable {
+        // 1. allowed before auth
+        switch r.type {
+        case "hello":
+            let nonce = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) })
+            connection.nonce = nonce
+            return ["nonce": nonce]
+        case "auth":
+            let nonce = connection.nonce
+            connection.nonce = nil
+            connection.pairingId = nil
+            guard let nonce, let id = r.pairingId, let mac = r.mac.flatMap({ Data(base64Encoded: $0) }),
+                  pairing.verify(id: id, nonce: nonce, mac: mac) else { throw Failure.unpaired }
+            connection.pairingId = id
+            return status()
+        case "pair":
+            let code = try need(r.code)
+            guard code.count == 6, code.allSatisfy({ ("0"..."9").contains($0) }) else { throw Failure.invalid }
+            let browser = connection.browser.isEmpty ? "Browser" : connection.browser
+            guard await confirmPairing(browser, code) else { throw Failure.denied }
+            let (id, secret) = try pairing.pair(browser: browser)
+            return Paired(pairingId: id, secret: secret)
+        default:
+            break
+        }
+        guard connection.pairingId != nil else { throw Failure.unpaired }
+
+        // 2. no database needed
+        switch r.type {
+        case "status":
+            return status()
+        case "unlock":
+            // returns at once; the status event follows the unlock
+            if session.state != .unlocked {
+                Task { await session.unlockInteractively(openMainWindow: openMainWindow) }
+            }
+            return status()
+        case "generate":
+            guard let kind = r.kind.flatMap(GeneratorSettings.Kind.init(rawValue:)) else { throw Failure.invalid }
+            return ["password": try GeneratorSettings.load(defaults).generate(kind)]
+        case "open_generator":
+            openGenerator()
+            return [String: String]()
+        default:
+            break
+        }
+        guard session.state == .unlocked else { throw Failure.locked }
+        if unlockAttempt != session.attempt {
+            recent = []
+            created = []
+            unlockAttempt = session.attempt
+        }
+
+        // 3. the open database
+        switch r.type {
+        case "entries_for_url":
+            return Entries(session.entriesForURL(try need(r.url)))
+        case "search":
+            return Entries(session.search(try need(r.query)).prefix(50))
+        case "recent":
+            return Entries(recentEntries())
+        case "credentials":
+            let entry = try entry(r, checkSite: true)
+            remember(entry.id)
+            return ["username": entry.username, "password": entry.password]
+        case "totp":
+            let entry = try entry(r, checkSite: true)
+            guard let code = try? totp(fields: entry.customFields, unixTime: UInt64(Date.now.timeIntervalSince1970))
+            else { throw Failure.notFound }
+            remember(entry.id)
+            return Totp(code: code.code, period: code.period, remaining: code.remaining)
+        case "copy":
+            let field: VaultSession.CopyField = switch r.field {
+            case "username": .username
+            case "password": .password
+            case "totp": .oneTimeCode
+            default: throw Failure.invalid
+            }
+            let entry = try entry(r, checkSite: false)
+            guard session.copy(field, ofEntry: entry.id) else { throw Failure.notFound }
+            remember(entry.id)
+            return [String: String]()
+        case "groups":
+            guard let root = session.root else { throw Failure.locked }
+            return ["root": GroupTree(root, skipping: session.recycleBinId)]
+        case "check_login":
+            return Kinded(try session.checkLogin(
+                url: need(r.url), username: need(r.username), password: need(r.password), generatedId: r.generatedId))
+        case "save_login":
+            let saved = try session.saveLogin(LoginDraft(
+                url: need(r.url), title: r.title, username: need(r.username), password: need(r.password),
+                groupId: r.groupId, entryId: r.entryId))
+            if case .created(let id) = saved { created.insert(id) }
+            return Kinded(saved)
+        case "discard_entry":
+            let id = try need(r.entryId)
+            guard created.contains(id) else { throw Failure.denied }
+            try session.deleteEntry(id: id)
+            created.remove(id)
+            return [String: String]()
+        default:
+            throw Failure.invalid
+        }
+    }
+
+    /// The requested entry. Gone or in the recycle bin: `not_found` (checked first, so `confirmed`
+    /// cannot reach it). With `checkSite`, it must be one of the entries for `url`, unless the user
+    /// picked it in the popup (`confirmed`).
+    private func entry(_ r: Request, checkSite: Bool) throws -> EntryDetail {
+        let id = try need(r.entryId)
+        let url = try checkSite ? need(r.url) : ""
+        guard let entry = session.entry(id: id), !session.isInRecycleBin(groupId: entry.groupId) else {
+            throw Failure.notFound
+        }
+        if checkSite, r.confirmed != true, !session.entriesForURL(url).contains(where: { $0.id == id }) {
+            throw Failure.siteMismatch
+        }
+        return entry
+    }
+
+    private func remember(_ id: String) {
+        recent.removeAll { $0 == id }
+        recent.insert(id, at: 0)
+        recent = Array(recent.prefix(10))
+    }
+
+    /// `recent` as summaries, without entries deleted since.
+    private func recentEntries() -> [EntrySummary] {
+        var byId: [String: EntrySummary] = [:]
+        func collect(_ group: GroupNode) {
+            guard group.id != session.recycleBinId else { return }
+            for entry in group.entries { byId[entry.id] = entry }
+            group.children.forEach(collect)
+        }
+        session.root.map(collect)
+        return recent.compactMap { byId[$0] }
+    }
+
+    private func status(event: Bool = false) -> Status {
+        Status(event: event ? "status" : nil, state: session.state == .unlocked ? "unlocked" : "locked",
+               database: session.fileURL?.lastPathComponent)
+    }
+
+    private func need<T>(_ value: T?) throws -> T {
+        guard let value else { throw Failure.invalid }
+        return value
+    }
+
+    private static func code(for error: Error) -> String {
+        switch error {
+        case let failure as Failure: failure.rawValue
+        case VaultError.NotFound: Failure.notFound.rawValue
+        default: Failure.invalid.rawValue
+        }
+    }
+}
+
+// MARK: JSON
+
+private enum Failure: String, Error {
+    case unpaired, denied, locked, invalid
+    case notFound = "not_found"
+    case siteMismatch = "site_mismatch"
+}
+
+private struct RequestId: Decodable {
+    let id: Int?
+}
+
+/// Every request type in one: the fields a type does not use stay nil.
+private struct Request: Decodable {
+    let id: Int
+    let type: String
+    var pairingId: String?
+    var mac: String?
+    var code: String?
+    var url: String?
+    var query: String?
+    var entryId: String?
+    var confirmed: Bool?
+    var field: String?
+    var kind: String?
+    var title: String?
+    var username: String?
+    var password: String?
+    var generatedId: String?
+    var groupId: String?
+}
+
+private struct Reply: Encodable {
+    let id: Int
+    var result: (any Encodable)?
+    var error: String?
+
+    enum CodingKeys: String, CodingKey { case id, ok, result, error }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(error == nil, forKey: .ok)
+        if let error {
+            try c.encode(error, forKey: .error)
+        } else if let result {
+            try c.encode(result, forKey: .result)
+        }
+    }
+}
+
+private struct Status: Encodable {
+    let event: String?
+    let state: String
+    let database: String?
+
+    enum CodingKeys: String, CodingKey { case event, state, database }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(event, forKey: .event)
+        try c.encode(state, forKey: .state)
+        try c.encode(database, forKey: .database) // null, not left out
+    }
+}
+
+private struct Paired: Encodable {
+    let pairingId: String
+    let secret: Data // base64
+}
+
+private struct Totp: Encodable {
+    let code: String
+    let period: UInt32
+    let remaining: UInt32
+}
+
+/// `EntrySummary` without the icon.
+private struct Summary: Encodable {
+    let id, title, username, url: String
+    let hasTotp: Bool
+
+    init(_ e: EntrySummary) {
+        (id, title, username, url, hasTotp) = (e.id, e.title, e.username, e.url, e.hasTotp)
+    }
+}
+
+private struct Entries: Encodable {
+    let entries: [Summary]
+
+    init(_ list: some Sequence<EntrySummary>) {
+        entries = list.map(Summary.init)
+    }
+}
+
+private struct GroupTree: Encodable {
+    let id, name: String
+    let children: [GroupTree]
+
+    init(_ node: GroupNode, skipping recycleBin: String?) {
+        (id, name) = (node.id, node.name)
+        children = node.children.filter { $0.id != recycleBin }.map { GroupTree($0, skipping: recycleBin) }
+    }
+}
+
+/// `LoginCheck` / `LoginSaved` as `{"kind":"<variant>", ...fields}`.
+private struct Kinded: Encodable {
+    let kind: String
+    var entryId: String?
+    var generatedId: String?
+    var candidates: [Summary]?
+
+    init(_ check: LoginCheck) {
+        switch check {
+        case .new:
+            kind = "new"
+        case .unchanged(let id):
+            kind = "unchanged"; entryId = id
+        case .changed(let list):
+            kind = "changed"; candidates = list.map(Summary.init)
+        case .generated(let id):
+            kind = "generated"; entryId = id
+        case .replacesExisting(let generated, let list):
+            kind = "replaces_existing"; generatedId = generated; candidates = list.map(Summary.init)
+        }
+    }
+
+    init(_ saved: LoginSaved) {
+        switch saved {
+        case .created(let id): kind = "created"; entryId = id
+        case .updated(let id): kind = "updated"; entryId = id
+        case .unchanged(let id): kind = "unchanged"; entryId = id
+        }
+    }
+}

@@ -76,14 +76,8 @@ final class QuickSearch: NSObject, NSWindowDelegate {
             close()
             return
         }
-        if session.state == .locked, let url = session.fileURL, session.hasTouchID(for: url) {
-            await session.unlockWithTouchID(fileURL: url)
-        }
-        guard session.state == .unlocked else {
-            NSApp.activate()
-            openMainWindow?()
-            return
-        }
+        await session.unlockInteractively { openMainWindow?() }
+        guard session.state == .unlocked else { return }
         show()
     }
 
