@@ -22,7 +22,7 @@
 - The background connects to the native host only on a user action (field icon, shortcut, popup, save card). Browser start and page loads never launch or unlock the app.
 - Pending saves live in `storage.session` only, expire after 30 minutes.
 - Browser integration is off by default (Settings). Copy goes through the app's `Clipboard`.
-- Feature workflow from `CLAUDE.md`: work on `schmanyuel/feat-extension`, `make test` + `make build` before every commit that touches Swift or the core, Conventional Commits whose body explains user-visible behaviour, `graphify update .` after code changes, never push without asking. Merge into `main` with `--ff-only` only after asking.
+- Feature workflow from `CLAUDE.md`: work on `feat/browser-extension`, `make test` + `make build` before every commit that touches Swift or the core, Conventional Commits whose body explains user-visible behaviour, `graphify update .` after code changes, never push without asking. Merge into `main` with `--ff-only` only after asking.
 
 ## Review Focus
 
@@ -60,7 +60,7 @@ Error codes: `unpaired`, `denied`, `locked`, `not_found`, `site_mismatch`, `inva
 | `groups` | – | `{root: Group}`; `Group = {id, name, children: Group[]}` | |
 | `check_login` | `url`, `username`, `password`, `generated_id?` | `LoginCheck` as JSON (see Task 3), e.g. `{"kind":"changed","candidates":[...]}` | |
 | `save_login` | `url`, `title?`, `username`, `password`, `group_id?`, `entry_id?` | `{kind: "created"/"updated"/"unchanged", entry_id}` | through `mutate {}` |
-| `discard_entry` | `entry_id` | `{}` | only entries this app process created through `save_login`; else `denied` |
+| `discard_entry` | `entry_id` | `{}` | only entries created through `save_login` since the last unlock (kept in memory, cleared on lock); else `denied` |
 
 `EntrySummary` JSON: `{id, title, username, url, has_totp}` (no icon, no password). Core enums (`LoginCheck`, `LoginSaved`) encode as `{"kind":"<variant in snake_case>", ...variant fields in snake_case}`, e.g. `{"kind":"replaces_existing","generated_id":"…","candidates":[…]}`.
 
@@ -379,7 +379,7 @@ struct GeneratorSettings {
 }
 ```
 
-Handlers follow the Protocol table. Anything but `hello`/`auth`/`pair` without `pairingId` → `unpaired`. `hello` replaces the nonce, `auth` consumes it. `credentials`/`totp`/`copy` put the id at the front of `recent` (max 10, no duplicates; cleared when `session.state` leaves `.unlocked`). Ids created by `save_login` go into a per-process set that `discard_entry` checks before `session.deleteEntry`. `search` caps at 50. `generate`: `GeneratorSettings.load(defaults).generate(kind)`. JSON: one flat `Request: Decodable` with optional fields (`.convertFromSnakeCase`); responses encoded with `.convertToSnakeCase`.
+Handlers follow the Protocol table. Anything but `hello`/`auth`/`pair` without `pairingId` → `unpaired`. `hello` replaces the nonce, `auth` consumes it. `credentials`/`totp`/`copy` put the id at the front of `recent` (max 10, no duplicates; cleared when `session.state` leaves `.unlocked`). Ids created by `save_login` go into an in-memory set that `discard_entry` checks before `session.deleteEntry`; it is cleared together with `recent` when `session.state` leaves `.unlocked`, and never persisted or stored as a marker on the entry (a hijacked extension must not be able to delete older entries). `search` caps at 50. `generate`: `GeneratorSettings.load(defaults).generate(kind)`. JSON: one flat `Request: Decodable` with optional fields (`.convertFromSnakeCase`); responses encoded with `.convertToSnakeCase`.
 
 - [ ] **Step 1: Move helpers** `tempCopy`, `testDefaults`, `unlocked` from `VaultSessionTests` into `TestSupport.swift` (`extension XCTestCase`). Whole `OxkeyTests` suite → PASS. Commit `chore(macos): share test helpers`.
 - [ ] **Step 2: Write failing tests** in `BrowserBridgeTests` (bridge over `unlocked(tempCopy())`, `BrowserPairing` with a unique service, `confirmPairing` stub, JSON as dictionaries):
@@ -392,7 +392,7 @@ Handlers follow the Protocol table. Anything but `hello`/`auth`/`pair` without `
   - `testLockedReturnsLocked`: after `session.lock()` → `locked`; after unlocking again `recent` is empty.
   - `testSearchCapsResults` (Review Focus 4): 60 entries `a1…a60`, `search "a"` → 50, response smaller than `NativeFrame.maxLength`.
   - `testSaveLoginFlow`: `check_login` → `{"kind":"new"}`; `save_login` → `created`; `check_login` again → `{"kind":"unchanged","entry_id":…}`; `session.isDirty`.
-  - `testDiscardOnlyOwnEntries`: created id → ok, entry in the recycle bin; fixture entry → `denied`.
+  - `testDiscardOnlyOwnEntries`: created id → ok, entry in the recycle bin; fixture entry → `denied`; an id created before `session.lock()` and a new unlock → `denied`.
   - `testGenerateUsesAppSettings`: `generator.length` 12, `generator.symbols` false → 12 chars, no symbols; `generator.words` 4, separator `-` → passphrase of 4 words.
   - `testRecentListsFilledEntries`: `credentials` for A, then B → `recent` = [B, A].
 - [ ] **Step 3: Run** `-only-testing:OxkeyTests/BrowserBridgeTests` → compile failure.
@@ -589,7 +589,7 @@ OxkeyFill.fillNewPassword(fields, form, password)      // every new-password fie
 - Content script sends `{type:'submitted', username, password}`; the background takes the URL from `sender.url`, ignores "never here" sites (`storage.local` `neverHere`; site key = `new URL(url).host` without a leading `www.`), then:
   - native client connected and unlocked → `check_login(url, username, password, generated[tab]?.entry_id)`: `unchanged` → nothing; `generated` → `save_login({…, entry_id})` silently; `new`/`changed`/`replaces_existing` → store pending, show the card in the tab's top frame;
   - otherwise → store pending only (badge). No card, no connection attempt.
-- Card (top right, takes focus): `new` → "Save login for <site>?" with group picker (`groups`, default root); `changed` → "Update password?" with a candidate picker when > 1; `replaces_existing` → "Update the existing entry for <site>?" (yes: `save_login` into the chosen candidate, then `discard_entry(generatedId)`; no: both stay). Enter = primary, Esc = hide (stays pending, reachable in the popup), "Never here" stores the site and drops the pending login. After a navigation the top-frame content script asks for its tab's pending card and shows it again until decided or expired.
+- Card (top right, takes focus): `new` → "Save login for <site>?" with group picker (`groups`, default root); `changed` → "Update password?" with a candidate picker when > 1; `replaces_existing` → "Update the existing entry for <site>?" (yes: `save_login` into the chosen candidate, then `discard_entry(generatedId)`; `denied` there, because the app locked in between, leaves the generated entry and shows no error; no: both stay). Enter = primary, Esc = hide (stays pending, reachable in the popup), "Never here" stores the site and drops the pending login. After a navigation the top-frame content script asks for its tab's pending card and shows it again until decided or expired.
 
 - [ ] **Step 1: Write failing tests** (`submit.test.js`): `submit` on `login-basic.html` reports username and password; a click on the submit button followed by the `submit` event reports once; `change-password.html` reports the new password; an empty password reports nothing; a search form reports nothing.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `npm test` → PASS.
