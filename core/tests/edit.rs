@@ -423,3 +423,36 @@ fn custom_fields_are_replaced_when_given() {
     v.save_entry(d.group_id.clone(), with(vec![])).unwrap();
     assert!(keys(&v).is_empty());
 }
+
+#[test]
+fn summaries_say_whether_an_entry_has_totp() {
+    let v = open();
+    let group = v.root().id;
+    for (title, otp) in [
+        ("With", Some("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP")),
+        ("Without", None),
+        ("Garbage", Some("garbage")),
+    ] {
+        let mut d = draft(None, title, "pw");
+        d.custom_fields = otp.map(|o| {
+            vec![oxkey_core::CustomField {
+                key: "otp".into(),
+                value: o.into(),
+                protected: true,
+            }]
+        });
+        v.save_entry(group.clone(), d).unwrap();
+    }
+    let has = |t: &str| {
+        v.root()
+            .entries
+            .iter()
+            .find(|e| e.title == t)
+            .unwrap()
+            .has_totp
+    };
+    assert_eq!(
+        (has("With"), has("Without"), has("Garbage")),
+        (true, false, false)
+    );
+}

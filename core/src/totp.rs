@@ -153,6 +153,10 @@ fn hmac<M: Mac + KeyInit>(key: &[u8], msg: &[u8]) -> Vec<u8> {
     m.finalize().into_bytes().to_vec()
 }
 
+pub(crate) fn has_totp(fields: &[CustomField]) -> bool {
+    matches!(config(fields), Ok(Some(_)))
+}
+
 fn config(fields: &[CustomField]) -> Result<Option<Config>, VaultError> {
     let get = |k: &str| {
         fields

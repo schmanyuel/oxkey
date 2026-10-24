@@ -20,6 +20,8 @@ pub struct EntrySummary {
     pub username: String,
     pub url: String,
     pub icon: EntryIcon,
+    /// The custom fields hold TOTP settings that parse.
+    pub has_totp: bool,
 }
 
 /// An entry as a suggestion for the system's AutoFill: where and as whom it logs in. No password.

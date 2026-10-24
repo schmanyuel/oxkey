@@ -291,7 +291,8 @@ impl Vault {
         };
         let mut hits = Vec::new();
         self.visit_entries(|e| {
-            if let Some(site) = url_site(&field(e, fields::URL)).filter(|s| site_matches(s, &page)) {
+            if let Some(site) = url_site(&field(e, fields::URL)).filter(|s| site_matches(s, &page))
+            {
                 hits.push((site.host != page.host, entry_summary(e)));
             }
         });
@@ -1151,6 +1152,7 @@ fn entry_summary(e: &EntryRef<'_>) -> EntrySummary {
         username: field(e, fields::USERNAME),
         url: field(e, fields::URL),
         icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
+        has_totp: crate::totp::has_totp(&custom_fields(e)),
     }
 }
 
@@ -1177,7 +1179,7 @@ fn visit_group(g: GroupRef<'_>, bin: Option<GroupId>, f: &mut impl FnMut(&EntryR
     }
 }
 
-fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
+fn custom_fields(e: &EntryRef<'_>) -> Vec<CustomField> {
     let mut custom_fields: Vec<CustomField> = e
         .fields
         .iter()
@@ -1189,6 +1191,10 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         })
         .collect();
     custom_fields.sort_by(|a, b| a.key.cmp(&b.key));
+    custom_fields
+}
+
+fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
     let mut attachments: Vec<AttachmentInfo> = e
         .attachments_named()
         .map(|(name, a)| AttachmentInfo {
@@ -1206,7 +1212,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         password: field(e, fields::PASSWORD),
         url: field(e, fields::URL),
         notes: field(e, fields::NOTES),
-        custom_fields,
+        custom_fields: custom_fields(e),
         tags: e.tags.clone(),
         icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
         attachments,
