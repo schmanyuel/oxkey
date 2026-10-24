@@ -18,13 +18,13 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    autofill::{site_matches, url_site},
+    autofill::{new_entry_url, site_matches, url_site},
     error::VaultError,
     import::{import_rows, CsvTable, ImportResult},
     merge,
     model::{
         AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
-        EntrySummary, GroupNode, HistoryVersion,
+        EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved,
     },
     passkey::{is_passkey_field, passkey},
     save::{file_sha256, write_atomically},
@@ -298,6 +298,128 @@ impl Vault {
         });
         hits.sort_by_key(|(parent, _)| *parent); // stable
         hits.into_iter().map(|(_, e)| e).collect()
+    }
+
+    /// What to ask after a login form on `url` was submitted with `username` and `password`.
+    /// `generated_id` is the entry the browser created when it generated a password on this page.
+    /// - Not a web address: `InvalidOperation`.
+    /// - The site's entries are `entries_for_url(url)` without the generated entry. Usernames
+    ///   compare trimmed and case-insensitively; an empty `username` (password-only change form)
+    ///   matches every entry of the site.
+    /// - The generated entry exists outside the recycle bin and has `password`:
+    ///   `ReplacesExisting` with the site's entries for the username, or `Generated` if none.
+    /// - Otherwise an entry for the username with `password`: `Unchanged`; entries for the
+    ///   username: `Changed` (exact host first); none: `New`.
+    pub fn check_login(
+        &self,
+        url: String,
+        username: String,
+        password: String,
+        generated_id: Option<String>,
+    ) -> Result<LoginCheck, VaultError> {
+        if url_site(&url).is_none() {
+            return Err(not_a_web_address());
+        }
+        let generated = generated_id
+            .and_then(|id| Uuid::parse_str(&id).ok())
+            .map(|u| u.to_string());
+        let same_user: Vec<EntrySummary> = self
+            .entries_for_url(url)
+            .into_iter()
+            .filter(|e| Some(&e.id) != generated.as_ref())
+            .filter(|e| username.trim().is_empty() || same_username(&e.username, &username))
+            .collect();
+        let st = self.lock();
+        let has_password = |id: &str| {
+            Uuid::parse_str(id)
+                .ok()
+                .and_then(|u| live_entry(&st.db, EntryId::from_uuid(u)))
+                .is_some_and(|e| e.get(fields::PASSWORD).unwrap_or_default() == password)
+        };
+        if let Some(g) = generated.filter(|g| has_password(g)) {
+            return Ok(if same_user.is_empty() {
+                LoginCheck::Generated { entry_id: g }
+            } else {
+                LoginCheck::ReplacesExisting {
+                    generated_id: g,
+                    candidates: same_user,
+                }
+            });
+        }
+        Ok(match same_user.iter().find(|e| has_password(&e.id)) {
+            Some(e) => LoginCheck::Unchanged {
+                entry_id: e.id.clone(),
+            },
+            None if same_user.is_empty() => LoginCheck::New,
+            None => LoginCheck::Changed {
+                candidates: same_user,
+            },
+        })
+    }
+
+    /// Saves a login submitted on `login.url` (not a web address: `InvalidOperation`).
+    /// - `entry_id` set: the entry must exist outside the recycle bin (`NotFound`) and its URL
+    ///   must fit the page (`InvalidOperation`). Sets the password and, when the submitted
+    ///   username is not empty and differs (trimmed, case-insensitively), the trimmed username,
+    ///   keeping the old version in history. Nothing differs: `Unchanged`, nothing is written.
+    /// - `entry_id` empty: creates an entry in `group_id` (default: root) titled `title`, or the
+    ///   site (`example.com`, `host:5005`) when blank, with the URL `scheme://host[:port]`.
+    pub fn save_login(&self, login: LoginDraft) -> Result<LoginSaved, VaultError> {
+        let page = url_site(&login.url).ok_or_else(not_a_web_address)?;
+        let username = login.username.trim();
+        let Some(raw) = login.entry_id else {
+            let group = login.group_id.unwrap_or_else(|| self.root().id);
+            let title = login
+                .title
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| page.label());
+            let draft = EntryDraft {
+                id: None,
+                title,
+                username: username.into(),
+                password: login.password,
+                url: new_entry_url(&login.url).ok_or_else(not_a_web_address)?,
+                notes: String::new(),
+                custom_fields: None,
+                tags: None,
+            };
+            let entry_id = self.save_entry(group, draft)?;
+            return Ok(LoginSaved::Created { entry_id });
+        };
+        let (group, mut draft) = {
+            let st = self.lock();
+            let e = live_entry(&st.db, parse_entry_id(&raw)?)
+                .ok_or_else(|| VaultError::NotFound { id: raw.clone() })?;
+            if !url_site(&field(&e, fields::URL)).is_some_and(|s| site_matches(&s, &page)) {
+                return Err(VaultError::InvalidOperation {
+                    message: "entry belongs to another site".into(),
+                });
+            }
+            let draft = EntryDraft {
+                id: Some(raw.clone()),
+                title: field(&e, fields::TITLE),
+                username: field(&e, fields::USERNAME),
+                password: field(&e, fields::PASSWORD),
+                url: field(&e, fields::URL),
+                notes: field(&e, fields::NOTES),
+                custom_fields: None,
+                tags: None,
+            };
+            (e.parent().id().uuid().to_string(), draft)
+        };
+        let new_username = !username.is_empty() && !same_username(&draft.username, username);
+        if !new_username && draft.password == login.password {
+            return Ok(LoginSaved::Unchanged { entry_id: raw });
+        }
+        if new_username {
+            draft.username = username.into();
+        }
+        draft.password = login.password;
+        // ponytail: the lock is released before save_entry, so an edit of the same entry in
+        // between is overwritten (it stays in history); hold one lock if the bridge goes parallel
+        let entry_id = self.save_entry(group, draft)?;
+        Ok(LoginSaved::Updated { entry_id })
     }
 
     /// Every entry with a web URL, as the system's AutoFill suggestions (host and username, no
@@ -1009,6 +1131,24 @@ fn detach_attachment(db: &mut Database, eid: EntryId, name: &str) {
     h.remove();
     db.entry_mut(eid).expect("checked above").history = history;
     db.remove_unused_attachments();
+}
+
+fn not_a_web_address() -> VaultError {
+    VaultError::InvalidOperation {
+        message: "not a web address".into(),
+    }
+}
+
+/// Usernames as typed into login forms: surrounding spaces and case do not matter.
+fn same_username(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// The entry, unless it is missing or in the recycle bin.
+fn live_entry(db: &Database, eid: EntryId) -> Option<EntryRef<'_>> {
+    let e = db.entry(eid)?;
+    let bin = db.recycle_bin().map(|g| g.id());
+    (!bin.is_some_and(|bin| within(db, e.parent().id(), bin))).then_some(e)
 }
 
 fn parse_group_id(id: &str) -> Result<GroupId, VaultError> {

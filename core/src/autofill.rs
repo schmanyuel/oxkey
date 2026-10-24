@@ -88,7 +88,6 @@ pub(crate) fn site_matches(entry: &Site, page: &Site) -> bool {
 
 /// The URL for a new entry saved from `url`: `scheme://host[:port]` (`https` for a bare domain),
 /// without `www.`, path and query.
-#[allow(dead_code)] // used by the browser bridge
 pub(crate) fn new_entry_url(url: &str) -> Option<String> {
     let site = url_site(url)?;
     let scheme = url

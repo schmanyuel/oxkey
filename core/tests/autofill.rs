@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use oxkey_core::{CredentialIdentity, EntryDraft, Vault};
+use oxkey_core::{
+    CredentialIdentity, EntryDraft, EntrySummary, LoginCheck, LoginDraft, LoginSaved, Vault,
+    VaultError,
+};
 
 fn open() -> Arc<Vault> {
     let path = format!(
@@ -11,6 +14,10 @@ fn open() -> Arc<Vault> {
 }
 
 fn add(v: &Vault, title: &str, username: &str, url: &str) -> String {
+    add_pw(v, title, username, "pw", url)
+}
+
+fn add_pw(v: &Vault, title: &str, username: &str, password: &str, url: &str) -> String {
     let root = v.root().id;
     v.save_entry(
         root,
@@ -18,7 +25,7 @@ fn add(v: &Vault, title: &str, username: &str, url: &str) -> String {
             id: None,
             title: title.into(),
             username: username.into(),
-            password: "pw".into(),
+            password: password.into(),
             url: url.into(),
             notes: String::new(),
             custom_fields: None,
@@ -104,4 +111,264 @@ fn credential_identities_carry_non_default_ports() {
     assert!(v.credential_identities().contains(&CredentialIdentity {
         entry_id: id, host: "host.ts.net:5005".into(), username: "me".into(),
     }));
+}
+
+fn check(v: &Vault, url: &str, user: &str, pw: &str, generated: Option<&str>) -> LoginCheck {
+    v.check_login(
+        url.into(),
+        user.into(),
+        pw.into(),
+        generated.map(String::from),
+    )
+    .unwrap()
+}
+
+fn ids(list: &[EntrySummary]) -> Vec<&str> {
+    list.iter().map(|e| e.id.as_str()).collect()
+}
+
+fn changed_ids(c: LoginCheck) -> Vec<String> {
+    match c {
+        LoginCheck::Changed { candidates } => {
+            ids(&candidates).into_iter().map(String::from).collect()
+        }
+        other => panic!("expected Changed, got {other:?}"),
+    }
+}
+
+fn login(url: &str, user: &str, pw: &str, entry_id: Option<&str>) -> LoginDraft {
+    LoginDraft {
+        url: url.into(),
+        title: None,
+        username: user.into(),
+        password: pw.into(),
+        group_id: None,
+        entry_id: entry_id.map(String::from),
+    }
+}
+
+#[test]
+fn check_login_new_unchanged_changed() {
+    let v = open();
+    let id = add_pw(&v, "Example", "me", "old", "https://example.com");
+    let url = "https://example.com/login";
+    assert_eq!(
+        check(&v, url, "me", "old", None),
+        LoginCheck::Unchanged {
+            entry_id: id.clone()
+        }
+    );
+    assert_eq!(changed_ids(check(&v, url, "me", "new", None)), [id]);
+    assert_eq!(check(&v, url, "you", "x", None), LoginCheck::New);
+}
+
+#[test]
+fn check_login_ignores_username_case_and_spaces() {
+    let v = open();
+    let id = add_pw(&v, "Example", "me@example.com", "pw", "https://example.com");
+    assert_eq!(
+        check(&v, "https://example.com", " Me@Example.com ", "pw", None),
+        LoginCheck::Unchanged { entry_id: id }
+    );
+}
+
+#[test]
+fn check_login_respects_ports() {
+    let v = open();
+    add_pw(&v, "Jellyfin", "me", "pw", "https://h.ts.net:5005");
+    assert_eq!(
+        check(&v, "https://h.ts.net:4005", "me", "pw", None),
+        LoginCheck::New
+    );
+}
+
+#[test]
+fn check_login_ranks_exact_host_first() {
+    let v = open();
+    let parent = add_pw(&v, "Parent", "me", "pw", "https://example.com");
+    let exact = add_pw(&v, "Login", "me", "pw", "https://login.example.com");
+    assert_eq!(
+        changed_ids(check(&v, "https://login.example.com", "me", "other", None)),
+        [exact, parent]
+    );
+}
+
+#[test]
+fn check_login_empty_username_offers_all_site_entries() {
+    let v = open();
+    let a = add_pw(&v, "A", "me", "pw", "https://example.com");
+    let b = add_pw(&v, "B", "you", "pw", "https://example.com/x");
+    assert_eq!(
+        changed_ids(check(&v, "https://example.com", "", "new", None)),
+        [a, b]
+    );
+}
+
+#[test]
+fn check_login_generated_entry() {
+    let v = open();
+    let url = "https://example.com/signup";
+    let g = add_pw(&v, "Generated", "", "gen", "https://example.com");
+    assert_eq!(
+        check(&v, url, "me", "gen", Some(&g)),
+        LoginCheck::Generated {
+            entry_id: g.clone()
+        }
+    );
+
+    let existing = add_pw(&v, "Example", "me", "old", "https://example.com");
+    match check(&v, url, "me", "gen", Some(&g)) {
+        LoginCheck::ReplacesExisting {
+            generated_id,
+            candidates,
+        } => {
+            assert_eq!(generated_id, g);
+            assert_eq!(ids(&candidates), [existing.as_str()]);
+        }
+        other => panic!("expected ReplacesExisting, got {other:?}"),
+    }
+    assert_eq!(
+        changed_ids(check(&v, url, "me", "typed", Some(&g))),
+        [existing.clone()]
+    );
+
+    // a generated id that no longer exists, or is in the recycle bin, is ignored
+    let gone = "00000000-0000-0000-0000-000000000001";
+    assert_eq!(
+        changed_ids(check(&v, url, "me", "gen", Some(gone))),
+        [existing.clone()]
+    );
+    v.delete_entry(g.clone()).unwrap();
+    assert_eq!(
+        changed_ids(check(&v, url, "me", "gen", Some(&g))),
+        [existing]
+    );
+}
+
+#[test]
+fn check_login_rejects_non_web_urls() {
+    let v = open();
+    let result = v.check_login("cmd://x".into(), "me".into(), "pw".into(), None);
+    assert!(
+        matches!(result, Err(VaultError::InvalidOperation { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn save_login_creates_with_label_title_and_origin_url() {
+    let v = open();
+    let LoginSaved::Created { entry_id } = v
+        .save_login(login("https://h.ts.net:5005/login?a=1", " me ", "pw", None))
+        .unwrap()
+    else {
+        panic!("expected Created");
+    };
+    let e = v.entry(entry_id).unwrap();
+    assert_eq!(e.title, "h.ts.net:5005");
+    assert_eq!(e.url, "https://h.ts.net:5005");
+    assert_eq!(e.username, "me");
+    assert_eq!(e.password, "pw");
+    assert_eq!(e.group_id, v.root().id);
+
+    let mut titled = login("https://example.com", "me", "pw", None);
+    titled.title = Some("My Example".into());
+    let LoginSaved::Created { entry_id } = v.save_login(titled).unwrap() else {
+        panic!("expected Created");
+    };
+    assert_eq!(v.entry(entry_id).unwrap().title, "My Example");
+
+    let mut blank = login("https://example.com", "me", "pw", None);
+    blank.title = Some("  ".into());
+    let LoginSaved::Created { entry_id } = v.save_login(blank).unwrap() else {
+        panic!("expected Created");
+    };
+    assert_eq!(v.entry(entry_id).unwrap().title, "example.com");
+}
+
+#[test]
+fn save_login_updates_password_and_keeps_history() {
+    let v = open();
+    let id = add_pw(&v, "Example", "me", "old", "https://example.com");
+    let draft = login("https://example.com/login", "me", "new", Some(&id));
+    assert_eq!(
+        v.save_login(draft.clone()).unwrap(),
+        LoginSaved::Updated {
+            entry_id: id.clone()
+        }
+    );
+    assert_eq!(v.entry(id.clone()).unwrap().password, "new");
+    let history = v.entry_history(id.clone()).unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].entry.password, "old");
+
+    v.mark_saved();
+    assert_eq!(
+        v.save_login(draft).unwrap(),
+        LoginSaved::Unchanged {
+            entry_id: id.clone()
+        }
+    );
+    assert_eq!(v.entry_history(id.clone()).unwrap().len(), 1);
+    assert!(!v.is_dirty());
+
+    // a username differing only in case or spaces is not a change
+    let same = login("https://example.com", " ME ", "new", Some(&id));
+    assert_eq!(
+        v.save_login(same).unwrap(),
+        LoginSaved::Unchanged {
+            entry_id: id.clone()
+        }
+    );
+    // an empty username keeps the entry's
+    let blank = login("https://example.com", "", "newer", Some(&id));
+    assert_eq!(
+        v.save_login(blank).unwrap(),
+        LoginSaved::Updated {
+            entry_id: id.clone()
+        }
+    );
+    assert_eq!(v.entry(id).unwrap().username, "me");
+}
+
+#[test]
+fn save_login_sets_username_of_generated_entry() {
+    let v = open();
+    let g = add_pw(&v, "Generated", "", "gen", "https://example.com");
+    let saved = v
+        .save_login(login("https://example.com", " me ", "gen", Some(&g)))
+        .unwrap();
+    assert_eq!(
+        saved,
+        LoginSaved::Updated {
+            entry_id: g.clone()
+        }
+    );
+    let e = v.entry(g).unwrap();
+    assert_eq!(e.username, "me");
+    assert_eq!(e.password, "gen");
+}
+
+#[test]
+fn save_login_refuses_other_site_and_recycled_entries() {
+    let v = open();
+    let id = add_pw(&v, "Example", "me", "old", "https://example.com");
+    let no_url = add_pw(&v, "No URL", "me", "old", "");
+    let other = v.save_login(login("https://other.com", "me", "new", Some(&id)));
+    assert!(
+        matches!(other, Err(VaultError::InvalidOperation { .. })),
+        "{other:?}"
+    );
+    let other = v.save_login(login("https://other.com", "me", "new", Some(&no_url)));
+    assert!(
+        matches!(other, Err(VaultError::InvalidOperation { .. })),
+        "{other:?}"
+    );
+
+    v.delete_entry(id.clone()).unwrap();
+    let recycled = v.save_login(login("https://example.com", "me", "new", Some(&id)));
+    assert!(
+        matches!(recycled, Err(VaultError::NotFound { .. })),
+        "{recycled:?}"
+    );
 }

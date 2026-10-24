@@ -13,7 +13,7 @@ pub enum EntryIcon {
     },
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct EntrySummary {
     pub id: String,
     pub title: String,
@@ -31,6 +31,56 @@ pub struct CredentialIdentity {
     /// Host of the entry's URL, lowercase, without `www.`, with `:port` when not the default.
     pub host: String,
     pub username: String,
+}
+
+/// What to ask after a login form on a website was submitted (`Vault::check_login`).
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum LoginCheck {
+    /// No entry for the site has this username: offer "Save login".
+    New,
+    /// An entry for the site has this username and password: nothing to ask.
+    Unchanged { entry_id: String },
+    /// Entries for the site with this username and another password, exact host first:
+    /// offer "Update password?" (the user picks when there are several).
+    Changed { candidates: Vec<EntrySummary> },
+    /// The generated entry's password was submitted and no other entry fits: update it silently.
+    Generated { entry_id: String },
+    /// The generated entry's password was submitted where entries for this username already exist
+    /// (change-password form): offer "Update the existing entry for <host>?".
+    ReplacesExisting {
+        generated_id: String,
+        candidates: Vec<EntrySummary>,
+    },
+}
+
+/// A login submitted on a website, to save as a new entry (`entry_id: None`) or into an existing
+/// one (`Vault::save_login`).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LoginDraft {
+    /// The page the form was submitted on.
+    pub url: String,
+    /// Title of a new entry; `None` or blank: the site (`example.com`, `host:5005`).
+    pub title: Option<String>,
+    pub username: String,
+    pub password: String,
+    /// Group of a new entry; `None`: the root group.
+    pub group_id: Option<String>,
+    pub entry_id: Option<String>,
+}
+
+/// The outcome of `Vault::save_login`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum LoginSaved {
+    Created {
+        entry_id: String,
+    },
+    Updated {
+        entry_id: String,
+    },
+    /// The entry already had this login; nothing was written.
+    Unchanged {
+        entry_id: String,
+    },
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

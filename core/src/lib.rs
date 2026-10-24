@@ -23,7 +23,7 @@ pub use import::{
 };
 pub use model::{
     AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
-    EntrySummary, GroupNode, HistoryVersion, Passkey,
+    EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved, Passkey,
 };
 pub use totp::{totp, TotpCode};
 pub use vault::Vault;
