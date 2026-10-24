@@ -20,13 +20,17 @@ final class BrowserSocketTests: XCTestCase {
         // short: sun_path holds 104 bytes, and the per-user temp folder is long
         dir = URL(fileURLWithPath: "/tmp/oxkey-\(UUID().uuidString.prefix(8))")
         path = dir.appendingPathComponent("Browser/bridge.sock")
+        socket = makeSocket { _, frame in frame } // echo
+    }
+
+    private func makeSocket(onRequest: @escaping @Sendable (Int, Data) async -> Data) -> BrowserSocket {
         let closed = closed
-        socket = BrowserSocket(
+        return BrowserSocket(
             path: path,
             onRelay: { _, frame in
                 (try? JSONSerialization.jsonObject(with: frame) as? [String: Any])?["relay"] != nil
             },
-            onRequest: { _, frame in frame }, // echo
+            onRequest: onRequest,
             onClose: { closed.add($0) })
     }
 
@@ -59,16 +63,18 @@ final class BrowserSocketTests: XCTestCase {
         XCTAssertTrue(writeAll(fd, try NativeFrame.encode(Data(json.utf8))))
     }
 
+    /// Bytes read past the last returned frame, per client fd.
+    private var received: [Int32: Data] = [:]
+
     /// The next frame, or nil once the app closed the connection.
     private func read(_ fd: Int32) throws -> Data? {
-        var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
         while true {
-            if let frame = try NativeFrame.next(from: &buffer) { return frame }
+            if let frame = try NativeFrame.next(from: &received[fd, default: Data()]) { return frame }
             let n = Darwin.read(fd, &chunk, chunk.count)
             XCTAssertGreaterThanOrEqual(n, 0, "read timed out")
             guard n > 0 else { return nil }
-            buffer.append(contentsOf: chunk[..<n])
+            received[fd, default: Data()].append(contentsOf: chunk[..<n])
         }
     }
 
@@ -126,5 +132,40 @@ final class BrowserSocketTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         while closed.count == 0, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(closed.count, 1)
+    }
+
+    func testStalledPeerDoesNotBlockOthers() throws {
+        try socket.start()
+        // sends requests whose echoes fill its socket buffer many times over, and never reads
+        let stalled = try connect()
+        try write(stalled, #"{"relay":{"caller":"","browser":""}}"#)
+        let big = "{\"pad\":\"" + String(repeating: "x", count: 60_000) + "\"}"
+        for _ in 0..<20 { try write(stalled, big) }
+
+        let start = Date()
+        let fd = try connect()
+        try write(fd, #"{"relay":{"caller":"","browser":""}}"#)
+        try write(fd, #"{"id":1}"#)
+        XCTAssertEqual(try read(fd), Data(#"{"id":1}"#.utf8))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+
+        let stopping = Date()
+        socket.stop()
+        XCTAssertLessThan(Date().timeIntervalSince(stopping), 1)
+    }
+
+    func testTooManyQueuedRequestsClose() throws {
+        socket = makeSocket { _, frame in
+            try? await Task.sleep(for: .seconds(2))
+            return frame
+        }
+        try socket.start()
+        let fd = try connect()
+        try write(fd, #"{"relay":{"caller":"","browser":""}}"#)
+        // one in the handler, the cap waiting, one more is too many
+        for i in 0...(BrowserSocket.maxQueuedFrames + 1) { try write(fd, #"{"id":\#(i)}"#) }
+        let start = Date()
+        XCTAssertNil(try read(fd))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.5) // closed before the first answer
     }
 }
