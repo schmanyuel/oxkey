@@ -46,7 +46,7 @@ fn entries_for_url_matches_host_and_parent_domains() {
     assert_eq!(titles(&v, "https://example.com/"), ["Example"]);
     assert_eq!(
         titles(&v, "https://login.example.com/x"),
-        ["Example", "Login only"]
+        ["Login only", "Example"]
     );
     assert_eq!(titles(&v, "example.com"), ["Example"]);
     assert!(titles(&v, "ftp://example.com").is_empty());
@@ -83,4 +83,25 @@ fn credential_identities_list_web_entries_without_passwords() {
         username: "me@example.com".into(),
     }));
     assert!(identities.iter().all(|i| !i.host.is_empty()));
+}
+
+#[test]
+fn entries_for_url_tell_ports_apart() {
+    let v = open();
+    add(&v, "Jellyfin", "me", "https://host.ts.net:5005");
+    add(&v, "Grafana", "me", "https://host.ts.net:4005/login");
+    add(&v, "Plain", "me", "host.ts.net");
+    assert_eq!(titles(&v, "https://host.ts.net:5005/web"), ["Jellyfin"]);
+    assert_eq!(titles(&v, "https://host.ts.net:4005/"), ["Grafana"]);
+    assert_eq!(titles(&v, "https://host.ts.net/"), ["Plain"]);
+    assert_eq!(titles(&v, "https://host.ts.net:443/"), ["Plain"]);
+}
+
+#[test]
+fn credential_identities_carry_non_default_ports() {
+    let v = open();
+    let id = add(&v, "Jellyfin", "me", "https://host.ts.net:5005");
+    assert!(v.credential_identities().contains(&CredentialIdentity {
+        entry_id: id, host: "host.ts.net:5005".into(), username: "me".into(),
+    }));
 }

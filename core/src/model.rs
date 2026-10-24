@@ -26,7 +26,7 @@ pub struct EntrySummary {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CredentialIdentity {
     pub entry_id: String,
-    /// Lowercase host of the entry's URL, without `www.`.
+    /// Host of the entry's URL, lowercase, without `www.`, with `:port` when not the default.
     pub host: String,
     pub username: String,
 }

@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    autofill::{host_matches, url_host},
+    autofill::{site_matches, url_site},
     error::VaultError,
     import::{import_rows, CsvTable, ImportResult},
     merge,
@@ -281,20 +281,22 @@ impl Vault {
         hits
     }
 
-    /// Entries for an AutoFill request from `url` (a web address or a bare domain): those whose
-    /// URL has the same host or a parent domain of it, ignoring `www.`. Tree order, recycle bin
-    /// skipped. Nothing for an address that is not http(s).
+    /// Entries for a request from `url` (a web address or a bare domain): those whose URL has the
+    /// same host or a parent domain of it, ignoring `www.`, and the same port (none = default).
+    /// Entries for the exact host come first, then parent-domain ones; tree order in each group.
+    /// Recycle bin skipped. Nothing for an address that is not http(s).
     pub fn entries_for_url(&self, url: String) -> Vec<EntrySummary> {
-        let Some(service) = url_host(&url) else {
+        let Some(page) = url_site(&url) else {
             return Vec::new();
         };
         let mut hits = Vec::new();
         self.visit_entries(|e| {
-            if url_host(&field(e, fields::URL)).is_some_and(|h| host_matches(&h, &service)) {
-                hits.push(entry_summary(e));
+            if let Some(site) = url_site(&field(e, fields::URL)).filter(|s| site_matches(s, &page)) {
+                hits.push((site.host != page.host, entry_summary(e)));
             }
         });
-        hits
+        hits.sort_by_key(|(parent, _)| *parent); // stable
+        hits.into_iter().map(|(_, e)| e).collect()
     }
 
     /// Every entry with a web URL, as the system's AutoFill suggestions (host and username, no
@@ -302,10 +304,10 @@ impl Vault {
     pub fn credential_identities(&self) -> Vec<CredentialIdentity> {
         let mut identities = Vec::new();
         self.visit_entries(|e| {
-            if let Some(host) = url_host(&field(e, fields::URL)) {
+            if let Some(site) = url_site(&field(e, fields::URL)) {
                 identities.push(CredentialIdentity {
                     entry_id: e.id().uuid().to_string(),
-                    host,
+                    host: site.label(),
                     username: field(e, fields::USERNAME),
                 });
             }

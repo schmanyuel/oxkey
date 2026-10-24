@@ -27,3 +27,4 @@ flate2 = "1"
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 p256 = { version = "0.14.0", default-features = false, features = ["arithmetic", "pkcs8", "pem", "std"] }
 base64 = "0.22"
+idna = "1"  # IDN hosts to punycode (MIT/Apache-2.0)
