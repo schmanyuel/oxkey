@@ -17,12 +17,15 @@ enum Preferences {
     static let quickSearchModifiers = "quickSearchModifiers"
     /// Bool: an entry saved with a URL and the default icon gets the website's favicon.
     static let downloadIcons = "downloadIcons"
+    /// Bool: the browser extension may talk to the app (manifests written, socket open). Off by default.
+    static let browserIntegration = "browserIntegration"
     /// String: path of the database opened or created last, chosen again at launch.
     static let lastDatabase = "lastDatabase"
 
     static func register(in defaults: UserDefaults) {
         defaults.register(defaults: [
             autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true, downloadIcons: true,
+            browserIntegration: false,
             quickSearchKeyCode: Int(Shortcut.standard.keyCode),
             quickSearchModifiers: Int(Shortcut.standard.modifiers),
         ])
@@ -38,7 +41,9 @@ struct SettingsView: View {
     @AppStorage(Preferences.downloadIcons) private var downloadIcons = true
     @AppStorage(Preferences.quickSearchKeyCode) private var keyCode = Int(Shortcut.standard.keyCode)
     @AppStorage(Preferences.quickSearchModifiers) private var modifiers = Int(Shortcut.standard.modifiers)
+    @AppStorage(Preferences.browserIntegration) private var browserIntegration = false
     @Environment(QuickSearch.self) private var quickSearch
+    @Environment(BrowserService.self) private var browser
 
     private var shortcut: Shortcut {
         Shortcut(keyCode: UInt32(clamping: keyCode), modifiers: UInt32(clamping: modifiers))
@@ -93,7 +98,25 @@ struct SettingsView: View {
                 }
                 .font(.caption)
             }
+            Section {
+                Toggle("Browser integration", isOn: $browserIntegration)
+                ForEach(browser.paired) { paired in
+                    LabeledContent {
+                        Button("Remove") { browser.removePairing(id: paired.id) }
+                    } label: {
+                        Text(paired.browser)
+                        Text("Paired \(paired.paired.formatted(date: .abbreviated, time: .omitted))")
+                    }
+                }
+            } header: {
+                Text("Browser")
+            } footer: {
+                Text("Lets the Oxkey extension in Brave, Helium, Chrome, Chromium, Vivaldi, Arc, Edge and Firefox fill and save logins. The extension is installed separately; each browser is paired once.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .onAppear { browser.refreshPaired() }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize()

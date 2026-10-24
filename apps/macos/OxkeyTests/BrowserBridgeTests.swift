@@ -353,4 +353,75 @@ final class BrowserBridgeTests: XCTestCase {
         let entries = try XCTUnwrap(recentAfter["entries"] as? [[String: Any]])
         XCTAssertTrue(entries.allSatisfy { $0["password"] == nil })
     }
+
+    func testRemovedPairingLogsConnectionOut() async throws {
+        try await authenticate()
+        let id = try XCTUnwrap(connection.pairingId)
+        bridge.removePairing(id: id)
+        try await expect("unpaired", "status")
+        XCTAssertFalse(BrowserPairing(service: service).list().contains { $0.id == id })
+    }
+
+    func testOnlyOnePairingPromptAtATime() async throws {
+        var answer: CheckedContinuation<Bool, Never>?
+        var prompts = 0
+        let bridge = BrowserBridge(
+            session: session, pairing: BrowserPairing(service: service),
+            confirmPairing: { _, _ in
+                prompts += 1
+                // a prompt while another one shows answers at once, so a missing guard fails instead of hanging
+                guard answer == nil else { return false }
+                return await withCheckedContinuation { answer = $0 }
+            },
+            openMainWindow: {}, openGenerator: {}, defaults: defaults)
+        func pair(_ id: Int) async throws -> String? {
+            let request = try JSONSerialization.data(withJSONObject: ["id": id, "type": "pair", "code": "123456"])
+            let data = await bridge.handle(request, on: BrowserBridge.Connection())
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])["error"] as? String
+        }
+        let first = Task { try await pair(1) }
+        while answer == nil { await Task.yield() }
+        // a second prompt while the first shows: refused without asking
+        let second = try await pair(2)
+        XCTAssertEqual(second, "denied")
+        XCTAssertEqual(prompts, 1)
+        answer?.resume(returning: false)
+        let firstError = try await first.value
+        XCTAssertEqual(firstError, "denied")
+        // the prompt is closed again: the next request asks
+        answer = nil
+        let third = Task { try await pair(3) }
+        while answer == nil { await Task.yield() }
+        XCTAssertEqual(prompts, 2)
+        answer?.resume(returning: true)
+        let thirdError = try await third.value
+        XCTAssertNil(thirdError)
+    }
+
+    func testStateChangePushesStatusToAuthenticatedConnections() async throws {
+        var events: [Data] = []
+        var unauthenticated: [Data] = []
+        connection.send = { events.append($0) }
+        try await authenticate()
+        let other = BrowserBridge.Connection()
+        other.send = { unauthenticated.append($0) }
+        _ = await bridge.handle(Data(#"{"id":1,"type":"hello"}"#.utf8), on: other)
+
+        session.lock()
+        let deadline = Date().addingTimeInterval(5)
+        while events.isEmpty, Date() < deadline { await Task.yield() }
+        let event = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(events.last)) as? NSDictionary)
+        XCTAssertEqual(event["event"] as? String, "status")
+        XCTAssertEqual(event["state"] as? String, "locked")
+        XCTAssertEqual(unauthenticated, [])
+
+        // re-armed: the next change is pushed too
+        await session.unlock(fileURL: try XCTUnwrap(session.fileURL), password: "weakbox-test", keyfileURL: nil)
+        func lastState() -> String? {
+            events.last.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["state"] as? String
+        }
+        while lastState() != "unlocked", Date() < deadline { await Task.yield() }
+        let unlocked = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(events.last)) as? NSDictionary)
+        XCTAssertEqual(unlocked["state"] as? String, "unlocked")
+    }
 }

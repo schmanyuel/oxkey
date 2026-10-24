@@ -8,22 +8,6 @@ import Foundation
 /// The app's bundle identifier (PRODUCT_BUNDLE_IDENTIFIER of the Oxkey target).
 let appBundleID = "dev.oxkey.Oxkey"
 
-func writeAll(_ fd: Int32, _ data: Data) -> Bool {
-    data.withUnsafeBytes { raw in
-        guard let base = raw.baseAddress else { return true }
-        var offset = 0
-        while offset < raw.count {
-            let n = write(fd, base + offset, raw.count - offset)
-            if n < 0 {
-                if errno == EINTR { continue }
-                return false
-            }
-            offset += n
-        }
-        return true
-    }
-}
-
 /// Copies whole frames until `input` closes, a write fails or a frame is too large.
 func relay(from input: Int32, to output: Int32) {
     var buffer = Data()

@@ -11,6 +11,7 @@ import OxkeyKit
 /// - A request that is no JSON, lacks a required field or has an unknown type answers `invalid`,
 ///   under its `id` if that could be read, else under id 0.
 /// - Only `credentials` and `generate` return a password; entry lists and errors never do.
+/// - Every change of the lock state goes to each authenticated connection as `statusEvent`.
 @MainActor
 final class BrowserBridge {
     final class Connection {
@@ -20,6 +21,8 @@ final class BrowserBridge {
         var nonce: Data?
         /// Set by a successful `auth`: the connection may send every request.
         var pairingId: String?
+        /// Delivers an event to the extension; set by the socket glue.
+        var send: (Data) -> Void = { _ in }
     }
 
     private let session: VaultSession
@@ -39,6 +42,10 @@ final class BrowserBridge {
     /// The `session.attempt` that `recent` and `created` belong to. Every lock and unlock bumps it,
     /// so both are dropped once the database was locked, before anything reads them again.
     private var unlockAttempt: Int?
+    /// Connections that authenticated once; the ones still holding a `pairingId` get status events.
+    private let authenticated = NSHashTable<Connection>.weakObjects()
+    /// A pairing prompt is showing: further `pair` requests are denied instead of stacking prompts.
+    private var prompting = false
 
     init(session: VaultSession, pairing: BrowserPairing,
          confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
@@ -52,6 +59,39 @@ final class BrowserBridge {
         self.defaults = defaults
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         encoder.keyEncodingStrategy = .convertToSnakeCase
+        observeState()
+    }
+
+    /// A connection for the host's first frame `{"relay":{"caller","browser"}}`; nil for anything else.
+    func connection(relay frame: Data) -> Connection? {
+        guard let relay = try? decoder.decode(Relay.self, from: frame) else { return nil }
+        let connection = Connection()
+        connection.browser = relay.relay.browser
+        return connection
+    }
+
+    /// Deletes the pairing and logs out every connection that authenticated with it.
+    func removePairing(id: String) {
+        pairing.remove(id: id)
+        for connection in authenticated.allObjects where connection.pairingId == id {
+            connection.pairingId = nil
+        }
+    }
+
+    /// Pushes `statusEvent` after every change of `session.state`; re-armed after each change.
+    private func observeState() {
+        withObservationTracking {
+            _ = session.state
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                let event = self.statusEvent
+                for connection in self.authenticated.allObjects where connection.pairingId != nil {
+                    connection.send(event)
+                }
+                self.observeState()
+            }
+        }
     }
 
     /// `{"event":"status","state":"locked"|"unlocked","database":<file name>|null}`
@@ -90,12 +130,17 @@ final class BrowserBridge {
             guard let nonce, let id = r.pairingId, let mac = r.mac.flatMap({ Data(base64Encoded: $0) }),
                   pairing.verify(id: id, nonce: nonce, mac: mac) else { throw Failure.unpaired }
             connection.pairingId = id
+            authenticated.add(connection)
             return status()
         case "pair":
             let code = try need(r.code)
             guard code.count == 6, code.allSatisfy({ ("0"..."9").contains($0) }) else { throw Failure.invalid }
             let browser = connection.browser.isEmpty ? "Browser" : connection.browser
-            guard await confirmPairing(browser, code) else { throw Failure.denied }
+            guard !prompting else { throw Failure.denied }
+            prompting = true
+            let approved = await confirmPairing(browser, code)
+            prompting = false
+            guard approved else { throw Failure.denied }
             let (id, secret) = try pairing.pair(browser: browser)
             return Paired(pairingId: id, secret: secret)
         default:
@@ -239,6 +284,14 @@ private enum Failure: String, Error {
     case unpaired, denied, locked, invalid
     case notFound = "not_found"
     case siteMismatch = "site_mismatch"
+}
+
+private struct Relay: Decodable {
+    struct Caller: Decodable {
+        let caller: String
+        let browser: String
+    }
+    let relay: Caller
 }
 
 private struct RequestId: Decodable {

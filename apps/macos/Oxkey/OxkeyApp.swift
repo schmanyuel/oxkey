@@ -5,12 +5,14 @@ import SwiftUI
 struct OxkeyApp: App {
     @State private var session: VaultSession
     @State private var quickSearch: QuickSearch
+    @State private var browser: BrowserService
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
         let session = VaultSession(autoFill: AutoFillShare())
         _session = State(initialValue: session)
         _quickSearch = State(initialValue: QuickSearch(session: session))
+        _browser = State(initialValue: BrowserService(session: session))
     }
 
     var body: some Scene {
@@ -24,7 +26,7 @@ struct OxkeyApp: App {
                 }
             }
             .background(WindowGuard(session: session))
-            .background(MainWindowOpener(quickSearch: quickSearch))
+            .background(MainWindowOpener(quickSearch: quickSearch, browser: browser))
             .modifier(SessionDialogs(session: session))
             .modifier(ImportFlow(session: session))
             // last, so the sheets above (import review) see the session too
@@ -65,7 +67,7 @@ struct OxkeyApp: App {
         }
         .windowResizability(.contentSize)
 
-        Settings { SettingsView().environment(quickSearch) }
+        Settings { SettingsView().environment(quickSearch).environment(browser) }
     }
 }
 
@@ -122,13 +124,18 @@ private struct SessionDialogs: ViewModifier {
     }
 }
 
-/// Lets Quick Search bring the main window back after it was closed.
+/// Lets Quick Search and the browser bridge open windows (the main window after it was closed,
+/// the generator).
 private struct MainWindowOpener: View {
     let quickSearch: QuickSearch
+    let browser: BrowserService
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Color.clear.onAppear { quickSearch.openMainWindow = { openWindow(id: "main") } }
+        Color.clear.onAppear {
+            quickSearch.openMainWindow = { openWindow(id: "main") }
+            browser.openWindow = { openWindow(id: $0) }
+        }
     }
 }
 

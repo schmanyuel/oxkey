@@ -29,6 +29,23 @@ enum NativeFrame {
     }
 }
 
+/// Writes all of `data` to `fd`; false once a write fails (closed peer, timeout).
+func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+    data.withUnsafeBytes { raw in
+        guard let base = raw.baseAddress else { return true }
+        var offset = 0
+        while offset < raw.count {
+            let n = write(fd, base + offset, raw.count - offset)
+            if n < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            offset += n
+        }
+        return true
+    }
+}
+
 enum BridgePaths {
     /// ~/Library/Application Support/Oxkey/Browser/bridge.sock; the app creates the directory
     /// with mode 0700. Must stay below 104 bytes (sun_path).
