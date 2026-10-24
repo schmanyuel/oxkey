@@ -32,6 +32,11 @@ targets:
       - path: Shared
     dependencies:
       - package: OxkeyKit
+      # Native messaging host, next to the app's executable (Contents/MacOS)
+      - target: OxkeyNativeHost
+        embed: true
+        copy:
+          destination: executables
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.oxkey.Oxkey
@@ -44,6 +49,18 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Oxkey/Oxkey.entitlements
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # Started by browsers over stdio; relays frames to the app's socket (BridgePaths.socket).
+  OxkeyNativeHost:
+    type: tool
+    platform: macOS
+    sources:
+      - path: OxkeyNativeHost
+      - path: Shared/NativeFrame.swift
+    settings:
+      base:
+        PRODUCT_NAME: oxkey-native-host
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
   OxkeyTests:
     type: bundle.unit-test
     platform: macOS
