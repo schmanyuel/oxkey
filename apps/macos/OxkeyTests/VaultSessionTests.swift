@@ -5,13 +5,6 @@ import OxkeyKit
 
 @MainActor
 final class VaultSessionTests: XCTestCase {
-    // apps/macos/OxkeyTests/VaultSessionTests.swift -> repo root
-    private var fixture: URL {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { url.deleteLastPathComponent() }
-        return url.appendingPathComponent("core/tests/fixtures/kdbx4-password.kdbx")
-    }
-
     func testUnlockWithFixtureLoadsTree() async {
         let session = VaultSession(defaults: testDefaults())
         await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
@@ -91,15 +84,6 @@ final class VaultSessionTests: XCTestCase {
 
     // MARK: Editing and saving (always on temp copies, never the committed fixtures)
 
-    private func tempCopy(of name: String = "kdbx4-password.kdbx") throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-        let url = dir.appendingPathComponent(name)
-        try FileManager.default.copyItem(at: fixture.deletingLastPathComponent().appendingPathComponent(name), to: url)
-        return url
-    }
-
     func testSearchShowsHitsAndFollowsEdits() async throws {
         let session = await unlocked(try tempCopy())
         session.searchText = "mail"
@@ -171,30 +155,11 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertFalse(session.hasTouchID(for: url))
     }
 
-    /// Own defaults domain per test, so the user's settings never leak in. Auto-save is off unless asked.
-    private func testDefaults(autoSave: Bool = false) -> UserDefaults {
-        let name = "oxkey.tests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-        defaults.set(autoSave, forKey: Preferences.autoSave)
-        return defaults
-    }
-
     /// Another app changes the file in a way the save cannot merge (it no longer opens), so it
     /// refuses with `ChangedOnDisk`.
     private func damageOnDisk(_ url: URL) throws {
         let data = try Data(contentsOf: url)
         try data.prefix(data.count / 2).write(to: url)
-    }
-
-    private func unlocked(_ url: URL, autoSave: Bool = false) async -> VaultSession {
-        let session = VaultSession(
-            clipboard: Clipboard(pasteboard: NSPasteboard(name: .init(UUID().uuidString))),
-            defaults: testDefaults(autoSave: autoSave)
-        )
-        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
-        XCTAssertEqual(session.state, .unlocked)
-        return session
     }
 
     func testRemembersLastDatabaseForNextLaunch() async throws {
