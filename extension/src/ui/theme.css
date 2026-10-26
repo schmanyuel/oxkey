@@ -1,0 +1,100 @@
+/* Oxkey extension design tokens and shared pieces. Direction: Oxkey's own look, taken from
+   the app icon (orange to coral in light mode, graphite with an orange keyhole in dark mode).
+   Extension pages set data-accent="system" on <html> when the user picks the system accent
+   colour for selected rows (options page). */
+
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --radius-row: 6px;
+  --radius-menu: 10px;
+  --ease: 120ms ease-out;
+
+  --surface: #fffaf6;
+  --surface-line: #f0d9c8;
+  --ink: #26201c;
+  --ink-2: #74665c;
+  --rule: #f1e2d6;
+  --tile: #2a2a30;
+  --tile-ink: #ff9a4d;
+  --accent: linear-gradient(100deg, #c4510e, #a82c3c);
+  --accent-ink: #ffffff;
+  --accent-line: #e0661a;
+  --warn: #9a5b00;
+  --btn: #ffffff;
+  --btn-line: #ecd3c1;
+  --band: linear-gradient(100deg, #ff9a4d, #d63a4a);
+  --band-ink: #2b1208;
+
+  --sel-bg: var(--accent);
+  --sel-ink: var(--accent-ink);
+  --sel-ink-2: rgba(255, 255, 255, 0.82);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #24242a;
+    --surface-line: rgba(255, 154, 77, 0.22);
+    --ink: #f4efe9;
+    --ink-2: #a8a19a;
+    --rule: rgba(255, 255, 255, 0.08);
+    --tile: #3a3a42;
+    --tile-ink: #ff9a4d;
+    --accent-line: #ff9a4d;
+    --warn: #ffb340;
+    --btn: #34343b;
+    --btn-line: rgba(255, 255, 255, 0.10);
+    --band: linear-gradient(100deg, #3a3a42, #141418);
+    --band-ink: #ff9a4d;
+  }
+}
+
+@supports (color: AccentColor) {
+  :root[data-accent="system"] {
+    --sel-bg: AccentColor;
+    --sel-ink: AccentColorText;
+    --sel-ink-2: AccentColorText;
+  }
+}
+
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--surface); }
+body { font: 13px/1.35 var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+kbd {
+  font: 500 11px/1 var(--font); color: var(--ink-2);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 2px 4px;
+  min-width: 9px; display: inline-block; text-align: center;
+}
+
+.ox-list { list-style: none; margin: 0; padding: 0; outline: none; }
+.ox-row { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: var(--radius-row); cursor: default; }
+.ox-row[aria-selected="true"] { background: var(--sel-bg); color: var(--sel-ink); }
+.ox-row[aria-selected="true"] .ox-sub { color: var(--sel-ink-2); }
+.tile {
+  flex: none; width: 24px; height: 24px; border-radius: 6px; background: var(--tile); color: var(--tile-ink);
+  display: grid; place-items: center; font-size: 11px; font-weight: 650;
+}
+.ox-text { min-width: 0; flex: 1; }
+.ox-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ox-sub { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.code { font: 600 15px/1 var(--mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.ring { width: 16px; height: 16px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 2.5; }
+.ring .bg { stroke: color-mix(in srgb, currentColor 25%, transparent); }
+.ring .fg { stroke: currentColor; stroke-linecap: round; }
+
+.sep { height: 1px; background: var(--rule); margin: 5px 8px; }
+.hints { display: flex; gap: 12px; flex-wrap: wrap; padding: 6px 8px 3px; font-size: 11px; color: var(--ink-2); }
+.hints span { display: inline-flex; align-items: center; gap: 4px; }
+.warnline { display: flex; gap: 6px; align-items: flex-start; padding: 5px 8px; font-size: 12px; color: var(--warn); }
+.warnline svg { width: 13px; height: 13px; flex: none; margin-top: 1px; }
+.state { padding: 14px 10px 12px; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.state svg { width: 26px; height: 26px; color: var(--accent-line); }
+.state b { font-weight: 600; }
+.state span { color: var(--ink-2); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

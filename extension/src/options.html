@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oxkey settings</title>
+  <link rel="stylesheet" href="ui/theme.css">
+  <style>
+    body { padding: 16px 20px 20px; }
+    fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+    legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
+    label { display: flex; align-items: center; gap: 10px; }
+    input { accent-color: var(--accent-line); margin: 0; }
+    input:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+    .swatch { width: 44px; height: 18px; border-radius: 5px; flex: none; }
+    .oxkey { background: var(--accent); }
+    .system { background: AccentColor; }
+  </style>
+</head>
+<body>
+  <fieldset>
+    <legend>Selected row</legend>
+    <label><input type="radio" name="accent" value="oxkey"><span class="swatch oxkey"></span>Oxkey orange</label>
+    <label><input type="radio" name="accent" value="system"><span class="swatch system"></span>System accent colour</label>
+  </fieldset>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

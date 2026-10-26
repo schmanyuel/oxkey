@@ -3,9 +3,42 @@
   "name": "Oxkey",
   "version": "0.1.0",
   "description": "Fill logins from the Oxkey Mac app.",
-  "permissions": ["nativeMessaging", "storage", "scripting", "alarms", "tabs"],
-  "host_permissions": ["<all_urls>"],
-  "action": { "default_popup": "popup.html" },
-  "background": { "scripts": ["background.js"], "type": "module" },
-  "browser_specific_settings": { "gecko": { "id": "browser@oxkey.dev", "strict_min_version": "128.0" } }
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "scripting",
+    "alarms",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/oxkey-16.png",
+      "32": "icons/oxkey-32.png"
+    }
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "browser@oxkey.dev",
+      "strict_min_version": "128.0"
+    }
+  },
+  "icons": {
+    "16": "icons/oxkey-16.png",
+    "32": "icons/oxkey-32.png",
+    "48": "icons/oxkey-48.png",
+    "128": "icons/oxkey-128.png"
+  },
+  "options_ui": {
+    "page": "options.html"
+  }
 }

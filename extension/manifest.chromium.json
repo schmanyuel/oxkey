@@ -4,8 +4,34 @@
   "version": "0.1.0",
   "description": "Fill logins from the Oxkey Mac app.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiHPo+5d6cowr6lgoUMAIkKdmfw/RL0wu19G13LcfzJ/vWMCQRIyXHExGWo8LlGqWmET4Vo7INiy/QvsHGFdeJERzk6SxPkZgGbqM4pp7whrXl6yk751ALclLOpfW9Vzapz88xXK00QairsVfSLNFKpSOWTb3XKMHnYxmut+HTzivOOYDS9KaJVLqYC7p39E6I2EDC6gRrpTYJv2vKFotuMcf8Kf+kAuG3U1DgylkDc0ub7RRhjFfgBnHl1wztaMTOLg1N5PSpOWCEGTlALS3YQLzmE2H3hw0UmOKd0RMXtKRmc4bs8t8WtcFVUvcEQH7jySeAIemt7yBPqNjhjliwwIDAQAB",
-  "permissions": ["nativeMessaging", "storage", "scripting", "alarms", "tabs"],
-  "host_permissions": ["<all_urls>"],
-  "action": { "default_popup": "popup.html" },
-  "background": { "service_worker": "background.js", "type": "module" }
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "scripting",
+    "alarms",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/oxkey-16.png",
+      "32": "icons/oxkey-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/oxkey-16.png",
+    "32": "icons/oxkey-32.png",
+    "48": "icons/oxkey-48.png",
+    "128": "icons/oxkey-128.png"
+  },
+  "options_ui": {
+    "page": "options.html"
+  }
 }
