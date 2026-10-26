@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oxkey</title>
+  <link rel="stylesheet" href="theme.css">
+  <style>
+    body { overflow: hidden; }
+    .menu { padding: 0 5px 5px; }
+    .head {
+      display: flex; align-items: center; gap: 6px; margin: 0 -5px 5px; padding: 7px 12px;
+      background: var(--band); color: var(--band-ink); font-size: 12px; font-weight: 600;
+    }
+    .head svg { width: 12px; height: 12px; flex: none; }
+    .head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #list { max-height: 216px; overflow-y: auto; }
+    .state:not([data-state="locked"]) svg { display: none; }
+  </style>
+</head>
+<body>
+  <div class="menu">
+    <div class="head">
+      <svg viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>
+      <span id="site"></span>
+    </div>
+    <div id="http" class="warnline" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      <span>This page is not encrypted (http). Others on the network can read what is filled in.</span>
+    </div>
+    <ul id="list" class="ox-list" role="listbox" tabindex="0" aria-label="Logins"></ul>
+    <div id="state" class="state" role="status" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <b></b><span></span>
+    </div>
+    <div class="sep"></div>
+    <div class="hints"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>↵</kbd> fill</span><span><kbd>esc</kbd> close</span></div>
+  </div>
+  <script type="module" src="dropdown.js"></script>
+</body>
+</html>

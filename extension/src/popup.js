@@ -28,3 +28,17 @@ $('pair').addEventListener('click', async () => {
 });
 
 refresh();
+
+// Browsers assign the manifest's shortcuts only on first install and skip taken ones.
+async function checkShortcuts() {
+  const commands = await api.commands.getAll();
+  $('keys').hidden = !commands.some((c) => !c.shortcut);
+}
+
+$('setkeys').addEventListener('click', () => {
+  if (api.commands.openShortcutSettings) api.commands.openShortcutSettings(); // Firefox
+  else api.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  window.close();
+});
+
+checkShortcuts();
