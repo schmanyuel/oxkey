@@ -5,7 +5,7 @@
 (() => {
   const api = globalThis.browser ?? globalThis.chrome;
   const { findFields, watch } = globalThis.OxkeyDetect;
-  const KINDS = new Set(['username', 'password', 'otp']);
+  const KINDS = new Set(['username', 'password', 'new-password', 'otp']);
   const ICON = 20;
   const KEYHOLE = '<svg viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>';
   // #e0661a keeps 3:1 against white and against near-black inputs.
@@ -169,8 +169,13 @@
   function fill(m) {
     const field = fields.find((f) => f.el === open.field.el) ?? open.field;
     if (m.kind === 'otp') globalThis.OxkeyFill.fillCode(field, m.code);
+    else if (m.kind === 'new-password') globalThis.OxkeyFill.fillNewPassword(findFields(document), field.form, m.password);
     else globalThis.OxkeyFill.fillLogin(findFields(document), field.el, m);
   }
+
+  // What the user typed as username in the field's form; the generated entry gets it.
+  const usernameOf = (field) => findFields(document)
+    .find((f) => f.kind === 'username' && globalThis.OxkeyFill.sameForm(f, field))?.el.value.trim() ?? '';
 
   api.runtime.onMessage.addListener((m, _sender, sendResponse) => {
     if (m?.type === 'open-dropdown') {
@@ -180,6 +185,7 @@
     }
     if (!open || m?.token !== open.token) return false;
     if (m.type === 'dropdown-verify') sendResponse(verify(m.point));
+    else if (m.type === 'dropdown-username') sendResponse(usernameOf(open.field));
     else if (m.type === 'dropdown-resize') open.frame.style.height = `${Math.min(Math.max(m.height, 40), 400)}px`;
     else if (m.type === 'dropdown-close') close(true);
     else if (m.type === 'fill') { fill(m); close(true); }

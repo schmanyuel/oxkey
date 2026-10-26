@@ -1,4 +1,4 @@
-import { OxkeyClient } from './native.js';
+import { OxkeyClient, OxkeyError } from './native.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -49,7 +49,7 @@ async function startPair() {
 // A content script opens a dropdown with a random token. The tab, frame and URL come from the
 // sender, never from the page. The dropdown iframe then claims the token over a port.
 
-const dropdowns = new Map(); // token -> {tab, frameId, url, kind, port?, unlockAsked?}
+const dropdowns = new Map(); // token -> {tab, frameId, url, kind, port?, unlockAsked?, generated?}
 const extensionScheme = new URL(api.runtime.getURL('')).protocol;
 const isExtensionUrl = (url) => typeof url === 'string' && url.startsWith(extensionScheme);
 const session = api.storage.session;
@@ -70,7 +70,7 @@ function forget(token) {
 
 async function openDropdown(msg, sender) {
   if (!sender.tab || isExtensionUrl(sender.url) || typeof msg.token !== 'string') throw new Error('invalid');
-  if (!['username', 'password', 'otp'].includes(msg.kind)) throw new Error('invalid');
+  if (!['username', 'password', 'new-password', 'otp'].includes(msg.kind)) throw new Error('invalid');
   for (const [token, rec] of dropdowns) {
     if (rec.tab === sender.tab.id && rec.frameId === sender.frameId) forget(token);
   }
@@ -89,9 +89,25 @@ function failState(code) {
 const blank = (rec, state) => (
   { type: 'view', site: new URL(rec.url).host, kind: rec.kind, http: rec.url.startsWith('http:'), state, entries: [] });
 
+// Generated passwords stay in memory only, from the preview until the fill.
+const GENERATORS = [['password', 'Use strong password'], ['passphrase', 'Use passphrase']];
+
+async function generatorRows(rec) {
+  // `generate` works while the app is locked, the entry it creates does not
+  if ((await client.request('status')).state !== 'unlocked') throw new OxkeyError('locked');
+  const generated = {};
+  for (const [kind] of GENERATORS) generated[kind] = (await client.request('generate', { kind })).password;
+  rec.generated = generated;
+  return [
+    ...GENERATORS.map(([kind, title]) => ({ id: kind, title, preview: generated[kind] })),
+    { id: 'options', title: 'Options…', username: 'Opens the generator in Oxkey' },
+  ];
+}
+
 async function view(rec) {
   const base = blank(rec, 'ready');
   try {
+    if (rec.kind === 'new-password') return { ...base, entries: await generatorRows(rec) };
     let { entries } = await client.request('entries_for_url', { url: rec.url });
     if (rec.kind === 'otp') {
       const { lastFilled = {} } = await session.get('lastFilled');
@@ -123,6 +139,7 @@ async function fillFromDropdown(token, rec, msg) {
     const ok = await api.tabs.sendMessage(rec.tab, { type: 'dropdown-verify', token, point: msg.point }, to).catch(() => false);
     if (ok !== true) return;
   }
+  if (rec.kind === 'new-password') return fillGenerated(token, rec, msg.entry_id);
   const fields = { entry_id: msg.entry_id, url: rec.url };
   let values;
   try {
@@ -135,6 +152,30 @@ async function fillFromDropdown(token, rec, msg) {
   await api.tabs.sendMessage(rec.tab, { type: 'fill', token, kind: rec.kind, ...values }, to).catch(() => {});
   const { lastFilled = {} } = await session.get('lastFilled');
   await session.set({ lastFilled: { ...lastFilled, [rec.tab]: msg.entry_id } });
+}
+
+// Saves the entry first, then fills every new-password field of the form, so a password on the
+// page always exists in Oxkey. A later submit in this tab updates that entry (`generated`).
+async function fillGenerated(token, rec, id) {
+  const to = { frameId: rec.frameId };
+  if (id === 'options') {
+    client.request('open_generator').catch(() => {});
+    return api.tabs.sendMessage(rec.tab, { type: 'dropdown-close', token }, to).catch(() => {});
+  }
+  const password = rec.generated?.[id];
+  rec.generated = null; // a second Enter must not create a second entry
+  if (!password) return;
+  const username = await api.tabs.sendMessage(rec.tab, { type: 'dropdown-username', token }, to).catch(() => null);
+  if (typeof username !== 'string') return; // dropdown gone
+  let saved;
+  try {
+    saved = await client.request('save_login', { url: rec.url, username, password });
+  } catch {
+    return send(rec); // e.g. locked meanwhile: show it, new previews after the unlock
+  }
+  const { generated = {} } = await session.get('generated');
+  await session.set({ generated: { ...generated, [rec.tab]: { entry_id: saved.entry_id, url: rec.url } } });
+  await api.tabs.sendMessage(rec.tab, { type: 'fill', token, kind: rec.kind, password }, to).catch(() => {});
 }
 
 api.runtime.onConnect.addListener((port) => {
@@ -178,6 +219,7 @@ client.addEventListener('status', () => {
   lastState = state;
   if (state === before) return;
   for (const rec of dropdowns.values()) {
+    if (state !== 'unlocked') rec.generated = null;
     if (!rec.port) continue;
     // From unknown/offline to unlocked is the first answer of a request still running.
     if (state === 'unlocked') { if (before === 'locked') send(rec); continue; }

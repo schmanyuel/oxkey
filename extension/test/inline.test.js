@@ -23,7 +23,7 @@ function page(fixture) {
   const doc = window.document;
   return {
     window, doc, sent,
-    message: (m) => listener(m, {}, () => {}),
+    message: (m, reply = () => {}) => listener(m, {}, reply),
     icons: () => Array.from(doc.querySelector('oxkey-icons')?.shadowRoot.querySelectorAll('button') ?? []),
     dropdown: () => doc.querySelector('oxkey-dropdown'),
   };
@@ -83,4 +83,23 @@ test('shortcut without a focused field does nothing', async () => {
   p.message({ type: 'open-dropdown' });
   await tick();
   assert.equal(p.sent.length, 0);
+});
+
+test('generated password: reports the form username, fills both new-password fields', async () => {
+  const p = page('signup.html');
+  assert.equal(p.icons().length, 3);
+  p.doc.getElementById('email').value = ' me@example.com ';
+  p.doc.getElementById('pw').focus();
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  const { token, kind } = p.sent[0];
+  assert.equal(kind, 'new-password');
+  let username;
+  p.message({ type: 'dropdown-username', token }, (r) => { username = r; });
+  assert.equal(username, 'me@example.com');
+  p.message({ type: 'fill', token, kind: 'new-password', password: 'g3n-p4ss' });
+  assert.equal(p.doc.getElementById('pw').value, 'g3n-p4ss');
+  assert.equal(p.doc.getElementById('pw2').value, 'g3n-p4ss');
+  assert.equal(p.doc.getElementById('email').value, 'me@example.com');
+  assert.equal(p.dropdown(), null);
 });

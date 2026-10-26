@@ -34,7 +34,8 @@ function ring(remaining, period) {
   return svg;
 }
 
-// rows: [{id, title, sub, code?, remaining?, period?}]. Keeps the selection by id when possible.
+// rows: [{id, title, sub, mono?, plain?, code?, remaining?, period?}]: `mono` sets the sub line in
+// monospace, `plain` leaves out the tile. Keeps the selection by id when possible.
 export function renderRows(list, rows) {
   const keep = selected(list)?.dataset.id;
   list.replaceChildren(...rows.map((row) => {
@@ -51,10 +52,10 @@ export function renderRows(list, rows) {
     title.className = 'ox-title';
     title.textContent = row.title || '(no title)';
     const sub = document.createElement('div');
-    sub.className = 'ox-sub';
+    sub.className = row.mono ? 'ox-sub mono' : 'ox-sub';
     sub.textContent = row.sub ?? '';
     text.append(title, sub);
-    li.append(tile, text);
+    li.append(...(row.plain ? [] : [tile]), text);
     if (row.code) {
       const code = document.createElement('span');
       code.className = 'code';

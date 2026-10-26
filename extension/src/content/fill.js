@@ -33,5 +33,5 @@
     for (const f of fields) if (f.kind === 'new-password' && f.form === form) setValue(f.el, password);
   }
 
-  globalThis.OxkeyFill = { setValue, fillLogin, fillCode, fillNewPassword };
+  globalThis.OxkeyFill = { setValue, sameForm, fillLogin, fillCode, fillNewPassword };
 })();

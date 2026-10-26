@@ -18,11 +18,15 @@ const STATES = {
 
 function render() {
   const otp = view.kind === 'otp';
+  const gen = view.kind === 'new-password';
   $('site').textContent = view.site;
   $('http').hidden = !view.http;
-  list.setAttribute('aria-label', otp ? `One-time codes for ${view.site}` : `Logins for ${view.site}`);
+  $('fill-hint').textContent = gen ? 'fill and save' : 'fill';
+  $('reroll-hint').hidden = !gen;
+  list.setAttribute('aria-label', otp ? `One-time codes for ${view.site}`
+    : gen ? `Generate a password for ${view.site}` : `Logins for ${view.site}`);
   renderRows(list, view.entries.map((e) => ({
-    id: e.id, title: e.title, sub: e.username,
+    id: e.id, title: e.title, sub: e.preview ?? e.username, mono: e.preview !== undefined, plain: gen,
     ...(otp && e.totp ? { code: e.totp.code, remaining: e.totp.remaining, period: e.totp.period } : {}),
   })));
   let message = STATES[view.state];
@@ -52,6 +56,10 @@ port.onMessage.addListener((m) => {
 document.addEventListener('keydown', (e) => {
   if (navigate(list, e)) return;
   if (e.key === 'Enter') { e.preventDefault(); fill(selected(list)); }
+  if (e.key.toLowerCase() === 'r' && view?.kind === 'new-password' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    port.postMessage({ type: 'reload' }); // new previews
+  }
   if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); port.postMessage({ type: 'close' }); }
 });
 
