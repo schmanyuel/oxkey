@@ -14,6 +14,9 @@ struct EntryEditorView: View {
     @State private var tags: String
     @State private var notes: String
     @State private var customFields: [FieldDraft]
+    /// The TOTP settings fields. Kept out of `customFields`: the One-Time Code row edits them.
+    @State private var totpFields: [CustomField]
+    @FocusState private var titleFocused: Bool
     @State private var revealed = false
     @State private var showGenerator = false
     @State private var showTotpSetup = false
@@ -34,7 +37,9 @@ struct EntryEditorView: View {
         _password = State(initialValue: e?.password ?? "")
         _url = State(initialValue: e?.url ?? "")
         _notes = State(initialValue: e?.notes ?? "")
-        _customFields = State(initialValue: (e?.customFields ?? []).map(FieldDraft.init))
+        let fields = e?.customFields ?? []
+        _customFields = State(initialValue: fields.filter { !isTotpField(key: $0.key) }.map(FieldDraft.init))
+        _totpFields = State(initialValue: fields.filter { isTotpField(key: $0.key) })
     }
 
     var body: some View {
@@ -46,6 +51,7 @@ struct EntryEditorView: View {
 
             Form {
                 TextField("Title", text: $title)
+                    .focused($titleFocused)
                 TextField("Username", text: $username)
                 HStack {
                     Group {
@@ -77,14 +83,14 @@ struct EntryEditorView: View {
                         .frame(height: 90)
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(.separator))
                 }
-                Section("One-Time Code") {
+                LabeledContent("One-Time Code") {
                     HStack {
                         Text(totpStatus).foregroundStyle(.secondary)
                         Spacer()
-                        if totpStatus != Self.noTotp {
+                        if !totpFields.isEmpty {
                             Button("Remove") { try? applyTotp("") }
                         }
-                        Button(totpStatus == Self.noTotp ? "Set Up\u{2026}" : "Change\u{2026}") { showTotpSetup = true }
+                        Button(totpFields.isEmpty ? "Set Up\u{2026}" : "Change\u{2026}") { showTotpSetup = true }
                             .popover(isPresented: $showTotpSetup, arrowEdge: .trailing) {
                                 TotpSetupView { input in
                                     try applyTotp(input)
@@ -93,18 +99,20 @@ struct EntryEditorView: View {
                             }
                     }
                 }
-                Section("Custom Fields") {
-                    ForEach($customFields) { $field in
-                        CustomFieldRow(field: $field) {
-                            customFields.removeAll { $0.id == field.id }
+                LabeledContent("Custom Fields") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach($customFields) { $field in
+                            CustomFieldRow(field: $field) {
+                                customFields.removeAll { $0.id == field.id }
+                            }
                         }
+                        Button {
+                            customFields.append(FieldDraft(key: "", value: "", protected: false))
+                        } label: {
+                            Label("Add Field", systemImage: "plus")
+                        }
+                        .buttonStyle(.borderless)
                     }
-                    Button {
-                        customFields.append(FieldDraft(key: "", value: "", protected: false))
-                    } label: {
-                        Label("Add Field", systemImage: "plus")
-                    }
-                    .buttonStyle(.borderless)
                 }
             }
 
@@ -115,11 +123,12 @@ struct EntryEditorView: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Done", action: save).keyboardShortcut(.defaultAction)
+                Button(request.entry == nil ? "Add Entry" : "Save", action: save).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
-        .frame(width: 440)
+        .frame(width: 480)
+        .onAppear { titleFocused = true }
     }
 
     private var iconButton: some View {
@@ -128,7 +137,7 @@ struct EntryEditorView: View {
                 if case .image(let png) = iconChoice, let image = NSImage(data: png) {
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFit().frame(width: 28, height: 28)
                 } else {
-                    EntryIconView(icon: shownIcon, size: 28)
+                    EntryIconView(icon: shownIcon, size: 28, title: title)
                 }
             }
             .padding(4)
@@ -151,30 +160,28 @@ struct EntryEditorView: View {
         return request.entry?.icon ?? .builtin(index: 0)
     }
 
-    /// Custom fields as saved: rows left completely empty are dropped, names lose surrounding spaces.
+    /// Custom fields as saved, TOTP settings included: rows left completely empty are dropped,
+    /// names lose surrounding spaces.
     private var customFieldList: [CustomField] {
         customFields
             .map { CustomField(key: $0.key.trimmingCharacters(in: .whitespaces), value: $0.value, protected: $0.protected) }
             .filter { !$0.key.isEmpty || !$0.value.isEmpty }
+            + totpFields
     }
 
-    private static let noTotp = "Not set up"
-
     private var totpStatus: String {
-        switch Result(catching: { try totp(fields: customFieldList, unixTime: 0) }) {
-        case .success(nil): Self.noTotp
-        case .success: "Set up"
+        switch Result(catching: { try totp(fields: totpFields, unixTime: 0) }) {
+        case .success(nil): "Off"
+        case .success(let code?): "\(code.code.count) digits, every \(code.period) s"
         case .failure: "Invalid settings"
         }
     }
 
-    /// Sets up TOTP from a secret key or otpauth:// URI; "" removes it. Shown in the field list
-    /// as the `otp` custom field.
+    /// Sets up TOTP from a secret key or otpauth:// URI; "" removes it.
     private func applyTotp(_ input: String) throws {
-        let fields = try setTotp(fields: customFieldList, input: input,
+        totpFields = try setTotp(fields: totpFields, input: input,
                                  issuer: title.trimmingCharacters(in: .whitespaces),
                                  account: username.trimmingCharacters(in: .whitespaces))
-        customFields = fields.map(FieldDraft.init)
     }
 
     private func save() {

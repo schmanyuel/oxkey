@@ -157,7 +157,7 @@ struct QuickSearchView: View {
             Divider()
             List(results, id: \.id, selection: $selection) { entry in
                 HStack(spacing: 10) {
-                    EntryIconView(icon: entry.icon, size: 24)
+                    EntryIconView(icon: entry.icon, size: 26, title: entry.title)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.title).font(.headline)
                         if !entry.username.isEmpty {
@@ -187,9 +187,10 @@ struct QuickSearchView: View {
             .font(.callout)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .disabled(selection == nil)
+            // not disabled without a selection: dimmed hints were unreadable, and copy() beeps
         }
-        .frame(width: 560, height: 380)
+        // fills the panel, whose hidden title bar adds to the content height
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial)
         // the hidden title bar still reserves space at the top
         .ignoresSafeArea()

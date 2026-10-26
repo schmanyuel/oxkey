@@ -17,6 +17,9 @@ struct UnlockView: View {
     @State private var hasTouchID = false
     /// Checkbox: store the credentials for Touch ID after unlocking (or creating).
     @State private var rememberTouchID = false
+    @FocusState private var focus: Field?
+
+    private enum Field { case password, confirm }
 
     private enum ImportTarget { case database, keyfile }
 
@@ -30,10 +33,10 @@ struct UnlockView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(.tint)
-                .symbolRenderingMode(.hierarchical)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 88, height: 88)
+                .accessibilityHidden(true)
             Text("Oxkey").font(.largeTitle.weight(.semibold))
 
             VStack(spacing: 12) {
@@ -49,16 +52,10 @@ struct UnlockView: View {
                     ) { choose(.database) }
                 }
 
-                SecureField(isCreating ? "New master password" : "Master password", text: $password)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.large)
-                    .onSubmit(submit)
+                passwordField(isCreating ? "New master password" : "Master password", text: $password, field: .password)
 
                 if isCreating {
-                    SecureField("Repeat master password", text: $confirmPassword)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.large)
-                        .onSubmit(submit)
+                    passwordField("Repeat master password", text: $confirmPassword, field: .confirm)
                 }
 
                 HStack {
@@ -117,7 +114,9 @@ struct UnlockView: View {
             Button(isCreating ? "Open Existing Database Instead" : "New Database…") {
                 if isCreating { leaveCreate() } else { chooseNewFile() }
             }
-            .buttonStyle(.link)
+            // a link in the app's accent; .link always draws the system link blue
+            .buttonStyle(.borderless)
+            .foregroundStyle(Color.accentColor)
             .disabled(isUnlocking)
         }
         .frame(width: 320)
@@ -148,24 +147,38 @@ struct UnlockView: View {
             }
         }
         .task { await session.offerTouchIDAtLaunch() }
+        .onAppear { focus = .password }
         .onChange(of: session.fileURL, initial: true) { refreshTouchID() }
         .onChange(of: newFileURL) { refreshTouchID() }
         .onChange(of: session.state) {
             // Touch ID may have been set up or removed by the last unlock
             if session.state == .locked { refreshTouchID() }
             if session.state == .locked && session.errorMessage == nil { password = "" }
+            if session.state == .locked { focus = .password }
         }
     }
 
     private func fileRow(icon: String, title: String, isPlaceholder: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
-                .foregroundStyle(isPlaceholder ? .secondary : .primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            FieldBox(icon: icon, isFocused: false) {
+                Text(title)
+                    .foregroundStyle(isPlaceholder ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+            }
         }
-        .controlSize(.large)
+        .buttonStyle(.plain)
+    }
+
+    private func passwordField(_ prompt: String, text: Binding<String>, field: Field) -> some View {
+        FieldBox(icon: "lock.fill", isFocused: focus == field) {
+            SecureField(prompt, text: text)
+                .textFieldStyle(.plain)
+                .focused($focus, equals: field)
+                .onSubmit(submit)
+        }
     }
 
     private func choose(_ target: ImportTarget) {
@@ -213,5 +226,29 @@ struct UnlockView: View {
                 leaveCreate()
             }
         }
+    }
+}
+
+/// The unlock screen's one field shape: database, password and key file look alike.
+private struct FieldBox<Content: View>: View {
+    let icon: String
+    let isFocused: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            content
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(isFocused ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isFocused ? 2 : 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }

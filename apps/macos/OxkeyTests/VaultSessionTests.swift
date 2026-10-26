@@ -82,6 +82,27 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .unlocked)
     }
 
+    func testUnlockOpensFirstGroupWithEntries() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Nested.kdbx")
+
+        let session = VaultSession(defaults: testDefaults())
+        await session.create(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        let root = try XCTUnwrap(session.root)
+        let work = try session.createGroup(parentId: root.id, name: "Work")
+        let id = try session.saveEntry(groupId: work, draft: EntryDraft(
+            id: nil, title: "GitHub", username: "bob", password: "pw", url: "", notes: ""))
+        try await session.save()
+
+        // the root has no entries of its own: the first group that has some is shown, with its entry
+        session.lock()
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.selectedGroupId, work)
+        XCTAssertEqual(session.selectedEntryId, id)
+    }
+
     // MARK: Editing and saving (always on temp copies, never the committed fixtures)
 
     func testSearchShowsHitsAndFollowsEdits() async throws {

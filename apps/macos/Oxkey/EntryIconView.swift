@@ -4,29 +4,40 @@ import UniformTypeIdentifiers
 import OxkeyKit
 
 /// An entry or group icon: a KeePass built-in icon drawn as an SF Symbol, or the custom PNG
-/// stored in the database.
+/// stored in the database. An entry with the default key icon and a `title` gets a letter tile
+/// instead, the same graphite tile with an orange letter as in the browser extension.
 struct EntryIconView: View {
     let icon: EntryIcon
     var size: CGFloat = 16
+    var title: String?
 
     @Environment(VaultSession.self) private var session
 
     var body: some View {
         Group {
-            switch icon {
-            case .builtin(let index):
-                Image(systemName: Self.symbol(for: index))
-                    .font(.system(size: size * 0.85))
-            case .custom(let id):
-                if let image = session.iconImage(id: id) {
-                    Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
-                } else {
-                    Image(systemName: Self.symbols[0]).font(.system(size: size * 0.85))
-                }
+            if case .builtin(0) = icon, let letter = title?.first(where: \.isLetter) {
+                LetterTile(letter: letter, size: size)
+            } else {
+                symbolOrImage
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var symbolOrImage: some View {
+        switch icon {
+        case .builtin(let index):
+            Image(systemName: Self.symbol(for: index))
+                .font(.system(size: size * 0.85))
+        case .custom(let id):
+            if let image = session.iconImage(id: id) {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                Image(systemName: Self.symbols[0]).font(.system(size: size * 0.85))
+            }
+        }
     }
 
     static func symbol(for index: UInt32) -> String {
@@ -50,6 +61,23 @@ struct EntryIconView: View {
         "house", "star", "pawprint", "leaf", "apple.logo",                                      // 60-64
         "text.book.closed", "dollarsign.circle", "checkmark.seal", "iphone",                    // 65-68
     ]
+}
+
+private struct LetterTile: View {
+    let letter: Character
+    let size: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size / 4, style: .continuous)
+            .fill(colorScheme == .dark ? Color(red: 0.227, green: 0.227, blue: 0.259) : Color(red: 0.165, green: 0.165, blue: 0.188))
+            .overlay {
+                Text(String(letter).uppercased())
+                    .font(.system(size: size * 0.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color(red: 1, green: 0.604, blue: 0.302))
+            }
+    }
 }
 
 /// What the user picked in the entry editor, applied on Save.

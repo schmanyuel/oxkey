@@ -1,8 +1,36 @@
 import SwiftUI
 import OxkeyKit
 
-private extension GroupNode {
-    var outlineChildren: [GroupNode]? { children.isEmpty ? nil : children }
+/// Sidebar group and its subgroups. Expansion lives in `expanded`, so the browser can open the
+/// path to the selected group.
+private struct GroupTree<Menu: View>: View {
+    let group: GroupNode
+    let recycleBinId: String?
+    @Binding var expanded: Set<String>
+    let menu: (GroupNode) -> Menu
+
+    var body: some View {
+        if group.children.isEmpty {
+            label
+        } else {
+            DisclosureGroup(isExpanded: Binding(
+                get: { expanded.contains(group.id) },
+                set: { if $0 { expanded.insert(group.id) } else { expanded.remove(group.id) } }
+            )) {
+                ForEach(group.children, id: \.id) { child in
+                    GroupTree(group: child, recycleBinId: recycleBinId, expanded: $expanded, menu: menu)
+                }
+            } label: {
+                label
+            }
+        }
+    }
+
+    private var label: some View {
+        GroupLabel(group: group, isRecycleBin: group.id == recycleBinId)
+            .tag(group.id)
+            .contextMenu { menu(group) }
+    }
 }
 
 private enum GroupDialog: Identifiable {
@@ -49,14 +77,17 @@ private struct GroupLabel: View {
 
 private struct EntryRow: View {
     let entry: EntrySummary
+    /// Set for search results: the group the entry is in, shown after the username.
+    var groupName: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            EntryIconView(icon: entry.icon, size: 22)
+        HStack(spacing: 10) {
+            EntryIconView(icon: entry.icon, size: 26, title: entry.title)
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).font(.headline)
-                if !entry.username.isEmpty {
-                    Text(entry.username).font(.subheadline).foregroundStyle(.secondary)
+                Text(entry.title).font(.headline).lineLimit(1)
+                let detail = [entry.username, groupName ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+                if !detail.isEmpty {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
@@ -75,24 +106,37 @@ struct BrowserView: View {
     @State private var groupToDelete: GroupNode?
     @State private var confirmEmptyBin = false
     @State private var showSaved = false
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         @Bindable var session = session
         NavigationSplitView {
             if let root = session.root {
-                List(selection: $session.selectedGroupId) {
-                    OutlineGroup([root], id: \.id, children: \.outlineChildren) { group in
-                        GroupLabel(group: group, isRecycleBin: group.id == session.recycleBinId)
-                            .tag(group.id)
-                            .contextMenu { groupMenu(group, isRoot: group.id == root.id) }
+                // no group is highlighted while the list shows search results
+                List(selection: Binding(
+                    get: { session.isSearching ? nil : session.selectedGroupId },
+                    set: { id in
+                        // the same group again still leaves the search
+                        session.searchText = ""
+                        session.selectedGroupId = id
+                    }
+                )) {
+                    GroupTree(group: root, recycleBinId: session.recycleBinId, expanded: $expanded) { group in
+                        groupMenu(group, isRoot: group.id == root.id)
                     }
                 }
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
+                .onChange(of: session.selectedGroupId, initial: true) {
+                    // open the path to the selected group, and the root at least
+                    let path = session.selectedGroupId.flatMap { root.path(to: $0)?.dropLast() } ?? []
+                    expanded.formUnion([root.id] + path)
+                }
             }
         } content: {
             let entries = session.visibleEntries
+            let groups = session.isSearching ? groupNames() : [:]
             List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
-                EntryRow(entry: entry)
+                EntryRow(entry: entry, groupName: groups[entry.id])
                 .contextMenu {
                     Button("Edit…") { session.selectedEntryId = entry.id; session.beginEditSelected() }
                     if showsBinContents {
@@ -107,7 +151,11 @@ struct BrowserView: View {
                     if session.isSearching {
                         ContentUnavailableView.search(text: session.searchText)
                     } else {
-                        ContentUnavailableView("No Entries", systemImage: "tray")
+                        ContentUnavailableView {
+                            Label("This Group Is Empty", systemImage: "tray")
+                        } actions: {
+                            Button("New Entry") { session.beginNewEntry() }
+                        }
                     }
                 }
             }
@@ -119,11 +167,12 @@ struct BrowserView: View {
                let entry = session.entry(id: id) {
                 EntryDetailView(entry: entry).id(entry.id)
             } else {
-                ContentUnavailableView("Select an Entry", systemImage: "key")
+                ContentUnavailableView("No Entry Selected", systemImage: "key",
+                                       description: Text("Select an entry to see its fields."))
             }
         }
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
-        .navigationSubtitle(saveStatus)
+        .navigationSubtitle(subtitle)
         .overlay(alignment: .bottom) {
             if showSaved {
                 Label("Saved", systemImage: "checkmark.circle.fill")
@@ -147,7 +196,7 @@ struct BrowserView: View {
                 if session.lastSaved == shown { withAnimation(.snappy) { showSaved = false } }
             }
         }
-        .navigationTitle(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Oxkey")
+        .navigationTitle(title)
         .toolbar {
             ToolbarItemGroup {
                 Button { session.beginNewEntry() } label: { Label("New Entry", systemImage: "plus") }
@@ -205,7 +254,37 @@ struct BrowserView: View {
         .frame(minWidth: 820, minHeight: 480)
     }
 
-    /// Window subtitle: what happened to the edits.
+    private var databaseName: String {
+        session.fileURL?.deletingPathExtension().lastPathComponent ?? "Oxkey"
+    }
+
+    /// Window title: what the entry list shows.
+    private var title: String {
+        if session.isSearching { return "Search Results" }
+        return session.selectedGroupId.flatMap { session.root?.find($0)?.name } ?? databaseName
+    }
+
+    /// Window subtitle: the database, and what happened to the edits.
+    private var subtitle: String {
+        if session.isSearching {
+            let n = session.visibleEntries.count
+            return "\(n) \(n == 1 ? "entry" : "entries") in \(databaseName)"
+        }
+        return [databaseName, saveStatus].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+    }
+
+    /// Group name of every entry, for search results.
+    private func groupNames() -> [String: String] {
+        var names: [String: String] = [:]
+        func collect(_ group: GroupNode) {
+            for entry in group.entries { names[entry.id] = group.name }
+            group.children.forEach(collect)
+        }
+        session.root.map(collect)
+        return names
+    }
+
+    /// What happened to the edits.
     private var saveStatus: String {
         if session.isSaving { return "Saving…" }
         if session.isDirty { return "Unsaved changes" }

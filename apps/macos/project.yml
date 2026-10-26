@@ -49,6 +49,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Oxkey/Oxkey.entitlements
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Oxkey orange (the extension's accent); macOS uses it only while the system accent is Multicolor
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   # Started by browsers over stdio; relays frames to the app's socket (BridgePaths.socket).
   OxkeyNativeHost:
     type: tool

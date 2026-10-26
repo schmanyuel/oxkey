@@ -14,7 +14,7 @@ struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
-                        EntryIconView(icon: entry.icon, size: 36)
+                        EntryIconView(icon: entry.icon, size: 40, title: entry.title)
                         Text(entry.title).font(.largeTitle.weight(.semibold))
                     }
                     TagChips(tags: entry.tags)
@@ -25,7 +25,8 @@ struct EntryDetailView: View {
                     FieldRow(label: "Password", value: entry.password, isSecret: true)
                     TotpRow(fields: entry.customFields)
                     FieldRow(label: "URL", value: entry.url)
-                    ForEach(entry.customFields, id: \.key) { field in
+                    // TOTP settings show as the one-time code, not as raw fields
+                    ForEach(entry.customFields.filter { !isTotpField(key: $0.key) }, id: \.key) { field in
                         FieldRow(label: field.key, value: field.value, isSecret: field.protected)
                     }
                 }
@@ -46,8 +47,10 @@ struct EntryDetailView: View {
 
                 HistorySection(entryId: entry.id, versions: session.history(entryId: entry.id))
             }
+            // keeps the copy buttons near their values in a wide window
+            .frame(maxWidth: 640, alignment: .leading)
             .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -278,7 +281,8 @@ private struct HistoryVersionView: View {
                         FieldRow(label: "Username", value: entry.username)
                         FieldRow(label: "Password", value: entry.password, isSecret: true)
                         FieldRow(label: "URL", value: entry.url)
-                        ForEach(entry.customFields, id: \.key) { field in
+                        // TOTP settings show as the one-time code, not as raw fields
+                        ForEach(entry.customFields.filter { !isTotpField(key: $0.key) }, id: \.key) { field in
                             FieldRow(label: field.key, value: field.value, isSecret: field.protected)
                         }
                     }
@@ -339,19 +343,26 @@ private struct TotpRow: View {
             case .success(let code?):
                 row {
                     Text(grouped(code.code))
-                        .font(.title3.monospacedDigit().weight(.medium))
+                        .font(.title2.monospacedDigit().weight(.medium))
                         .textSelection(.enabled)
                     Spacer()
-                    Gauge(value: Double(code.remaining), in: 0...Double(code.period)) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        Text("\(code.remaining)").font(.caption.monospacedDigit())
+                    let tint: Color = code.remaining <= 5 ? .red : .accentColor
+                    HStack(spacing: 6) {
+                        Text("\(code.remaining) s")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(code.remaining <= 5 ? Color.red : .secondary)
+                        ZStack {
+                            Circle().stroke(tint.opacity(0.25), lineWidth: 2.5)
+                            Circle()
+                                .trim(from: 0, to: Double(code.remaining) / Double(code.period))
+                                .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 16, height: 16)
                     }
-                    .gaugeStyle(.accessoryCircularCapacity)
-                    .tint(code.remaining <= 5 ? .red : .accentColor)
-                    .scaleEffect(0.6)
-                    .frame(width: 30, height: 30)
                     .help("Seconds until the next code")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(code.remaining) seconds until the next code")
                     Button {
                         session.clipboard.copy(code.code)
                         copied = true

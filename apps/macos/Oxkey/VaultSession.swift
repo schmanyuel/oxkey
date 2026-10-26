@@ -16,6 +16,23 @@ extension GroupNode {
     var totalEntryCount: Int {
         entries.count + children.reduce(0) { $0 + $1.totalEntryCount }
     }
+
+    /// This group if it has entries, else the first subgroup (depth first) that has some. The
+    /// excluded group (the recycle bin) and its subgroups are skipped.
+    func firstWithEntries(excluding excludedId: String?) -> GroupNode? {
+        guard id != excludedId else { return nil }
+        if !entries.isEmpty { return self }
+        return children.lazy.compactMap { $0.firstWithEntries(excluding: excludedId) }.first
+    }
+
+    /// Ids of the groups from this one down to `groupId`, both included; nil if it is not inside.
+    func path(to groupId: String) -> [String]? {
+        if id == groupId { return [id] }
+        for child in children {
+            if let rest = child.path(to: groupId) { return [id] + rest }
+        }
+        return nil
+    }
 }
 
 /// Request to show the entry editor sheet: a new entry in `groupId`, or `entry` being edited.
@@ -210,8 +227,9 @@ final class VaultSession {
             self.vault = vault
             reloadTree()
             isDirty = false
-            selectedGroupId = root?.id
-            selectedEntryId = nil
+            // open on something to look at, not on an empty root above the real groups
+            selectedGroupId = root.map { $0.firstWithEntries(excluding: recycleBinId) ?? $0 }?.id
+            selectedEntryId = visibleEntries.first?.id
             state = .unlocked
             defaults.set(fileURL.path, forKey: Preferences.lastDatabase)
             shareWithAutoFill()

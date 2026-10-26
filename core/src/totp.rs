@@ -86,6 +86,12 @@ const TOTP_KEYS: [&str; 10] = [
     "TOTP Settings",
 ];
 
+/// The field holds TOTP settings. The UI shows those as the one-time code, not as custom fields.
+#[uniffi::export]
+pub fn is_totp_field(key: String) -> bool {
+    TOTP_KEYS.contains(&key.as_str())
+}
+
 /// `fields` with TOTP set up from `input`: an `otpauth://totp/` URI (from a QR code) or a Base32
 /// secret key, stored as KeePassXC's protected `otp` field. A secret key becomes a URI with
 /// SHA-1, 6 digits and 30 s, labelled `issuer:account`. Fields of the other TOTP formats are
@@ -423,6 +429,15 @@ mod tests {
             assert_eq!(code(f.clone(), 1511200518), "FR8RV");
             assert_eq!(code(f, 1511200714), "9P3VP");
         }
+    }
+
+    #[test]
+    fn totp_fields_are_recognized() {
+        assert!(is_totp_field("otp".into()));
+        assert!(is_totp_field("TimeOtp-Secret-Base32".into()));
+        assert!(is_totp_field("TOTP Seed".into()));
+        assert!(!is_totp_field("PIN".into()));
+        assert!(!is_totp_field("OTP".into()));
     }
 
     #[test]
