@@ -5,7 +5,7 @@ import Observation
 /// extension start `oxkey-native-host`.
 enum BrowserIntegration {
     // replaced in Task 8 by the ID that the extension's manifest key gives
-    static let chromiumExtensionID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    static let chromiumExtensionID = "hkjkkehihiaoemcmdhfmifdblcogfjna"
     static let firefoxExtensionID = "browser@oxkey.dev"
 
     /// Data folders under ~/Library/Application Support; the last one is Firefox's.

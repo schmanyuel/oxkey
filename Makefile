@@ -7,7 +7,7 @@ PROJECT := apps/macos/Oxkey.xcodeproj/project.pbxproj
 APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -allowProvisioningUpdates
 
-.PHONY: build install test
+.PHONY: build install test extension
 
 build: $(XCFRAMEWORK) $(PROJECT)
 	$(XCODEBUILD) -configuration Release -derivedDataPath target/xcode build
@@ -30,7 +30,19 @@ install: build
 	ditto $(APP) /Applications/Oxkey.app
 	open /Applications/Oxkey.app
 
+# Unpacked builds for Chromium (load the folder) and Firefox (load the zip as temporary add-on).
+extension:
+	rm -rf target/extension
+	mkdir -p target/extension/chromium target/extension/firefox
+	cp -R extension/src/. target/extension/chromium/
+	cp -R extension/src/. target/extension/firefox/
+	cp extension/manifest.chromium.json target/extension/chromium/manifest.json
+	cp extension/manifest.firefox.json target/extension/firefox/manifest.json
+	cd target/extension/firefox && zip -qr ../oxkey-firefox.zip .
+
 test: $(XCFRAMEWORK) $(PROJECT)
+	test -d extension/node_modules || (cd extension && npm ci)
+	cd extension && npm test
 	cargo test -p oxkey-core
 	swift test --package-path apps/macos/OxkeyKit
 	$(XCODEBUILD) -destination 'platform=macOS' -derivedDataPath target/xcode test

@@ -155,3 +155,6 @@ graphify-out/
 # brainstorm mockups and browser screenshots (local)
 .superpowers/
 .playwright-mcp/
+
+# Browser extension
+extension/node_modules/

@@ -1,0 +1,13 @@
+{
+  "name": "oxkey-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "jsdom": "^30.1.3"
+  }
+}
