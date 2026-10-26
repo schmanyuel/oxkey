@@ -178,12 +178,7 @@ async function fillGenerated(token, rec, id) {
   await api.tabs.sendMessage(rec.tab, { type: 'fill', token, kind: rec.kind, password }, to).catch(() => {});
 }
 
-api.runtime.onConnect.addListener((port) => {
-  const sender = port.sender ?? {};
-  if (port.name !== 'dropdown' || sender.id !== api.runtime.id || !isExtensionUrl(sender.url)) {
-    port.disconnect();
-    return;
-  }
+function dropdownPort(port, sender) {
   let token = null;
   let rec = null;
   port.onMessage.addListener(async (m) => {
@@ -209,7 +204,144 @@ api.runtime.onConnect.addListener((port) => {
     }
   });
   port.onDisconnect.addListener(() => { if (token) forget(token); });
+}
+
+// --- Logins submitted on a page ---
+// Pending logins live in storage.session only and expire after 30 minutes. Each has a random id,
+// which is also the token of its save card.
+
+const PENDING_MS = 30 * 60 * 1000;
+const siteKey = (url) => new URL(url).host.replace(/^www\./, '');
+let pendingQueue = Promise.resolve();
+
+// Runs fn on the current list without expired logins; fn may change the list in place.
+// Queued, so two submits cannot overwrite each other's changes.
+function withPending(fn = () => {}) {
+  const run = pendingQueue.then(async () => {
+    const { pending = [] } = await session.get('pending');
+    const list = pending.filter((p) => Date.now() - p.created < PENDING_MS);
+    const result = fn(list);
+    await session.set({ pending: list });
+    api.action.setBadgeText({ text: list.length ? String(list.length) : '' });
+    return result;
+  });
+  pendingQueue = run.catch(() => {});
+  return run;
+}
+
+async function submitted(msg, sender) {
+  const { username, password } = msg;
+  const url = sender.url;
+  if (!sender.tab || typeof username !== 'string' || typeof password !== 'string' || !password) return;
+  if (!/^https?:/.test(url)) return;
+  const { neverHere = [] } = await api.storage.local.get('neverHere');
+  if (neverHere.includes(siteKey(url))) return;
+  const tab = sender.tab.id;
+  const { generated = {} } = await session.get('generated');
+  const generatedId = generated[tab]?.entry_id;
+  const login = { id: crypto.randomUUID(), tab, url, username, password, created: Date.now(), generatedId, card: false };
+  // Only an open, unlocked connection is asked; a submit never starts or unlocks the app.
+  if (client.status.state === 'unlocked') {
+    try {
+      const check = await client.request('check_login',
+        { url, username, password, ...(generatedId ? { generated_id: generatedId } : {}) });
+      if (check.kind === 'unchanged') return;
+      if (check.kind === 'generated') {
+        await client.request('save_login', { url, username, password, entry_id: check.entry_id });
+        return;
+      }
+      if (check.kind === 'new') check.groups = (await client.request('groups')).root;
+      login.check = check;
+      login.card = true;
+    } catch { /* locked meanwhile: it waits in the popup */ }
+  }
+  await withPending((list) => {
+    // A second submit on the same site in this tab (e.g. after a typo) replaces the first.
+    const i = list.findIndex((p) => p.tab === tab && siteKey(p.url) === siteKey(url));
+    if (i >= 0) list.splice(i, 1);
+    list.push(login);
+  });
+  if (login.card) api.tabs.sendMessage(tab, { type: 'card-show', token: login.id }, { frameId: 0 }).catch(() => {});
+}
+
+const cardView = (login, error = null) => (
+  { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error });
+
+async function decide(login, m, port) {
+  const to = { frameId: 0 };
+  if (m.point) {
+    // Pointer input: the page must show the card unobstructed at that point.
+    const ok = await api.tabs.sendMessage(login.tab, { type: 'card-verify', token: login.id, point: m.point }, to).catch(() => false);
+    if (ok !== true) return;
+  }
+  const { kind, candidates = [], generated_id: generatedId } = login.check;
+  if (m.action === 'save') {
+    const target = kind === 'new' ? {}
+      : { entry_id: (candidates.find((c) => c.id === m.choice) ?? candidates[0])?.id };
+    if (kind === 'new' && typeof m.choice === 'string') target.group_id = m.choice;
+    try {
+      await client.request('save_login', { url: login.url, username: login.username, password: login.password, ...target });
+    } catch (e) {
+      const state = failState(e.code);
+      if (state === 'locked') client.request('unlock').catch(() => {});
+      try { port.postMessage(cardView(login, state)); } catch { /* card closed */ }
+      return;
+    }
+    if (kind === 'replaces_existing') {
+      // `denied` after a lock in between: the generated entry stays, no error.
+      await client.request('discard_entry', { entry_id: generatedId }).catch(() => {});
+      const { generated = {} } = await session.get('generated');
+      delete generated[login.tab];
+      await session.set({ generated });
+    }
+  } else if (m.action === 'never') {
+    const { neverHere = [] } = await api.storage.local.get('neverHere');
+    await api.storage.local.set({ neverHere: [...new Set([...neverHere, siteKey(login.url)])] });
+  } else if (m.action !== 'keep' && m.action !== 'later') {
+    return;
+  }
+  await withPending((list) => {
+    const i = list.findIndex((p) => p.id === login.id);
+    if (i < 0) return;
+    if (m.action === 'later') list[i].card = false; // stays reachable in the popup
+    else list.splice(i, 1);
+  });
+  api.tabs.sendMessage(login.tab, { type: 'card-close', token: login.id }, to).catch(() => {});
+}
+
+function cardPort(port, sender) {
+  let login = null;
+  let busy = false;
+  port.onMessage.addListener(async (m) => {
+    if (m?.type === 'hello' && !login) {
+      // The card shows again after each navigation, so a token is claimed once per card page.
+      login = await withPending((list) => list.find((p) => p.id === m.token && p.card && p.tab === sender.tab?.id));
+      if (!login) { port.disconnect(); return; }
+      port.postMessage(cardView(login));
+      return;
+    }
+    if (!login) return;
+    if (m.type === 'resize' && Number.isFinite(m.height)) {
+      api.tabs.sendMessage(login.tab, { type: 'card-resize', token: login.id, height: m.height }, { frameId: 0 }).catch(() => {});
+    } else if (m.type === 'act' && !busy) {
+      busy = true; // one save per Enter, even when keys repeat
+      await decide(login, m, port).finally(() => { busy = false; });
+    }
+  });
+}
+
+api.runtime.onConnect.addListener((port) => {
+  const sender = port.sender ?? {};
+  if (sender.id !== api.runtime.id || !isExtensionUrl(sender.url)) port.disconnect();
+  else if (port.name === 'dropdown') dropdownPort(port, sender);
+  else if (port.name === 'card') cardPort(port, sender);
+  else port.disconnect();
 });
+
+// Expired logins leave the list (and the badge) even when nothing else reads it.
+api.alarms.get('pending').then((a) => a ?? api.alarms.create('pending', { periodInMinutes: 5 }));
+api.alarms.onAlarm.addListener((a) => { if (a.name === 'pending') withPending(); });
+api.action.setBadgeBackgroundColor?.({ color: '#e0661a' });
 
 // Lock, unlock or app exit while a dropdown is open: drop or reload what it shows.
 let lastState = client.status.state;
@@ -241,6 +373,17 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     openDropdown(msg, sender).then(
       () => sendResponse({ ok: true }),
       () => sendResponse({ ok: false, error: 'invalid' }),
+    );
+    return true;
+  }
+  if (msg?.type === 'submitted' && !isExtensionUrl(sender.url)) {
+    submitted(msg, sender).catch(() => {});
+    return false;
+  }
+  if (msg?.type === 'card-pending' && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {
+    withPending((list) => list.find((p) => p.tab === sender.tab.id && p.card)?.id).then(
+      (token) => sendResponse(token ? { token } : null),
+      () => sendResponse(null),
     );
     return true;
   }

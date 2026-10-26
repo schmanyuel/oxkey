@@ -96,6 +96,26 @@ kbd {
 .state b { font-weight: 600; }
 .state span { color: var(--ink-2); font-size: 12px; }
 
+.head {
+  display: flex; align-items: center; gap: 6px; padding: 7px 12px;
+  background: var(--band); color: var(--band-ink); font-size: 12px; font-weight: 600;
+}
+.head svg { width: 12px; height: 12px; flex: none; }
+.head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.btn {
+  font: 500 12px/1 var(--font); color: var(--ink); background: var(--btn);
+  border: 1px solid var(--btn-line); border-radius: var(--radius-row); padding: 6px 9px;
+  display: inline-flex; align-items: center; gap: 5px; cursor: default;
+}
+.btn.pri { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.pri kbd { color: var(--accent-ink); border-color: rgba(255, 255, 255, 0.45); }
+.btn:focus-visible, select:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+select {
+  font: inherit; color: var(--ink); background: var(--btn); border: 1px solid var(--btn-line);
+  border-radius: var(--radius-row); padding: 4px 6px; min-width: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

@@ -42,6 +42,7 @@
       "js": [
         "content/detect.js",
         "content/fill.js",
+        "content/submit.js",
         "content/inline.js"
       ],
       "all_frames": true,
@@ -51,7 +52,8 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "ui/dropdown.html"
+        "ui/dropdown.html",
+        "ui/card.html"
       ],
       "matches": [
         "<all_urls>"

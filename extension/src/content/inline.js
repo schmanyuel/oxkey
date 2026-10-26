@@ -18,15 +18,16 @@
     svg { width: 16px; height: 16px; display: block; }
     @media (prefers-color-scheme: dark) { button:hover { color: #ff9a4d; } }
     @media (prefers-reduced-motion: reduce) { button { transition: none; } }`;
-  const DROPDOWN_CSS = `
+  const FRAME_CSS = (width, height) => `
     [popover] { all: initial; position: fixed; margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
-    iframe { display: block; width: 300px; height: 120px; border: 0; border-radius: 10px; color-scheme: normal;
+    iframe { display: block; width: ${width}px; height: ${height}px; border: 0; border-radius: 10px; color-scheme: normal;
       box-shadow: 0 14px 34px rgba(110, 50, 20, 0.22), 0 1px 3px rgba(0, 0, 0, 0.12); }`;
 
   let fields = [];
   const icons = new Map(); // input element -> {button, field}
   let iconRoot = null;
   let open = null; // {token, field, host, pop, frame, observer, onOutside}
+  let card = null; // {token, host, frame}
 
   // Deepest focused element, through open shadow roots.
   function focused() {
@@ -93,21 +94,36 @@
     layout();
   }
 
-  // The dropdown stays only while the page leaves it visible.
-  function intact() {
-    if (!open?.host.isConnected) return false;
-    return [open.host, document.documentElement, document.body].every((el) => {
+  // The dropdown and the card stay only while the page leaves them visible.
+  function intact(host) {
+    if (!host?.isConnected) return false;
+    return [host, document.documentElement, document.body].every((el) => {
       if (!el) return true;
       const s = getComputedStyle(el);
       return s.opacity === '1' && s.visibility !== 'hidden' && s.display !== 'none';
     });
   }
 
-  // Is the dropdown the topmost thing at (x, y) of its iframe?
-  function verify({ x, y }) {
-    if (!intact()) return false;
-    const r = open.frame.getBoundingClientRect();
-    return document.elementsFromPoint?.(r.left + x, r.top + y)[0] === open.host;
+  // Is the host the topmost thing at (x, y) of its iframe?
+  function verify(host, frame, { x, y }) {
+    if (!intact(host)) return false;
+    const r = frame.getBoundingClientRect();
+    return document.elementsFromPoint?.(r.left + x, r.top + y)[0] === host;
+  }
+
+  // An extension page in an iframe, in a top-layer popover inside a closed shadow root.
+  function frameHost(tag, page, width, height) {
+    const host = document.createElement(tag);
+    const root = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = FRAME_CSS(width, height);
+    const pop = document.createElement('div');
+    pop.popover = 'manual';
+    const frame = document.createElement('iframe');
+    frame.src = api.runtime.getURL(page);
+    pop.append(frame);
+    root.append(style, pop);
+    return { host, pop, frame };
   }
 
   async function openDropdown(field) {
@@ -117,16 +133,7 @@
     const reply = await api.runtime.sendMessage({ type: 'dropdown-open', token, kind: field.kind }).catch(() => null);
     if (!reply?.ok) return;
 
-    const host = document.createElement('oxkey-dropdown');
-    const root = host.attachShadow({ mode: 'closed' });
-    const style = document.createElement('style');
-    style.textContent = DROPDOWN_CSS;
-    const pop = document.createElement('div');
-    pop.popover = 'manual';
-    const iframe = document.createElement('iframe');
-    iframe.src = `${api.runtime.getURL('ui/dropdown.html')}#${token}`;
-    pop.append(iframe);
-    root.append(style, pop);
+    const { host, pop, frame: iframe } = frameHost('oxkey-dropdown', `ui/dropdown.html#${token}`, 300, 120);
 
     const anchor = (field.group ? field.group[0] : field.el).getBoundingClientRect();
     const below = innerHeight - anchor.bottom >= 160 || anchor.top < 160;
@@ -137,7 +144,7 @@
     document.documentElement.append(host);
     pop.showPopover?.();
 
-    const observer = new MutationObserver(() => { if (!intact()) close(false); });
+    const observer = new MutationObserver(() => { if (!intact(host)) close(false); });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
     if (document.body) observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
     observer.observe(host, { attributes: true });
@@ -177,14 +184,39 @@
   const usernameOf = (field) => findFields(document)
     .find((f) => f.kind === 'username' && globalThis.OxkeyFill.sameForm(f, field))?.el.value.trim() ?? '';
 
+  // Save card at the top right of the top frame. It takes the focus; the background closes it.
+  function showCard(token) {
+    if (window !== top || card?.token === token) return;
+    closeCard();
+    const { host, pop, frame } = frameHost('oxkey-card', `ui/card.html#${token}`, 320, 150);
+    pop.style.top = '12px';
+    pop.style.right = '12px';
+    document.documentElement.append(host);
+    pop.showPopover?.();
+    card = { token, host, frame };
+    frame.focus();
+  }
+
+  function closeCard() {
+    card?.host.remove();
+    card = null;
+  }
+
   api.runtime.onMessage.addListener((m, _sender, sendResponse) => {
     if (m?.type === 'open-dropdown') {
       const field = document.hasFocus() && fields.find((f) => f.el === focused() || f.group?.includes(focused()));
       if (field) openDropdown(field);
       return false;
     }
+    if (m?.type === 'card-show' && typeof m.token === 'string') { showCard(m.token); return false; }
+    if (card && m?.token === card.token) {
+      if (m.type === 'card-verify') sendResponse(verify(card.host, card.frame, m.point));
+      else if (m.type === 'card-resize') card.frame.style.height = `${Math.min(Math.max(m.height, 40), 400)}px`;
+      else if (m.type === 'card-close') closeCard();
+      return false;
+    }
     if (!open || m?.token !== open.token) return false;
-    if (m.type === 'dropdown-verify') sendResponse(verify(m.point));
+    if (m.type === 'dropdown-verify') sendResponse(verify(open.host, open.frame, m.point));
     else if (m.type === 'dropdown-username') sendResponse(usernameOf(open.field));
     else if (m.type === 'dropdown-resize') open.frame.style.height = `${Math.min(Math.max(m.height, 40), 400)}px`;
     else if (m.type === 'dropdown-close') close(true);
@@ -194,6 +226,14 @@
 
   scan();
   watch(document, scan);
+  // The page URL comes from the sender on the background's side, never from here.
+  globalThis.OxkeySubmit.watch(document, (login) => {
+    api.runtime.sendMessage({ type: 'submitted', ...login }).catch(() => {});
+  });
+  // A card from before the navigation that usually follows a submit shows again.
+  if (window === top) {
+    api.runtime.sendMessage({ type: 'card-pending' }).then((r) => r?.token && showCard(r.token), () => {});
+  }
   addEventListener('scroll', layout, { capture: true, passive: true });
   addEventListener('resize', layout, { passive: true });
 })();

@@ -2,17 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.js';
 
-const SCRIPTS = ['detect.js', 'fill.js', 'inline.js'];
+const SCRIPTS = ['detect.js', 'fill.js', 'submit.js', 'inline.js'];
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
 // Fake extension API; closed shadow roots are opened so the test can look inside.
-function page(fixture) {
+function page(fixture, pendingCard = null) {
   const sent = [];
   let listener;
   const window = load(fixture, SCRIPTS, (w) => {
     w.chrome = {
       runtime: {
-        sendMessage: async (m) => { sent.push(m); return { ok: true }; },
+        sendMessage: async (m) => {
+          if (m.type === 'card-pending') return pendingCard && { token: pendingCard };
+          sent.push(m);
+          return { ok: true };
+        },
         onMessage: { addListener: (l) => { listener = l; } },
         getURL: (p) => `chrome-extension://test/${p}`,
       },
@@ -26,8 +30,30 @@ function page(fixture) {
     message: (m, reply = () => {}) => listener(m, {}, reply),
     icons: () => Array.from(doc.querySelector('oxkey-icons')?.shadowRoot.querySelectorAll('button') ?? []),
     dropdown: () => doc.querySelector('oxkey-dropdown'),
+    card: () => doc.querySelector('oxkey-card'),
   };
 }
+
+test('submit sends the login to the background', () => {
+  const p = page('login-basic.html');
+  p.doc.getElementById('email').value = 'me@example.com';
+  p.doc.getElementById('pw').value = 'hunter2';
+  p.doc.forms[0].dispatchEvent(new p.window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.deepEqual(p.sent.map((m) => ({ ...m })), [{ type: 'submitted', username: 'me@example.com', password: 'hunter2' }]);
+});
+
+test('a pending card shows again after a navigation and closes by token', async () => {
+  const p = page('login-basic.html', 'abc');
+  await tick();
+  const frame = p.card().shadowRoot.querySelector('iframe');
+  assert.equal(frame.src, 'chrome-extension://test/ui/card.html#abc');
+  p.message({ type: 'card-close', token: 'other' });
+  assert.ok(p.card());
+  p.message({ type: 'card-close', token: 'abc' });
+  assert.equal(p.card(), null);
+  p.message({ type: 'card-show', token: 'def' });
+  assert.ok(p.card());
+});
 
 test('icons for login and code fields, none for excluded inputs', () => {
   assert.equal(page('login-basic.html').icons().length, 2);

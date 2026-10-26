@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oxkey</title>
+  <link rel="stylesheet" href="theme.css">
+  <style>
+    body { overflow: hidden; }
+    .body { display: grid; gap: 8px; padding: 10px 12px 12px; }
+    #question { font-weight: 600; }
+    .pick { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+    .pick select { flex: 1; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .warnline { padding: 0; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <svg viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>
+    <span id="site"></span>
+  </div>
+  <div class="body" role="dialog" aria-labelledby="question">
+    <div id="question"></div>
+    <div class="ox-sub"><span id="user"></span> · ••••••••</div>
+    <label class="pick"><span id="pick-label">Group</span><select id="choice"></select></label>
+    <div id="error" class="warnline" role="alert" hidden></div>
+    <div class="buttons">
+      <button id="primary" class="btn pri"><span id="primary-label">Save</span> <kbd>↵</kbd></button>
+      <button id="keep" class="btn" hidden>Keep both</button>
+      <button id="never" class="btn">Never here</button>
+      <button id="later" class="btn">Later <kbd>esc</kbd></button>
+    </div>
+  </div>
+  <script type="module" src="card.js"></script>
+</body>
+</html>
