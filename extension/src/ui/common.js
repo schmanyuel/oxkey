@@ -1,4 +1,5 @@
-// List rendering and keyboard navigation for extension pages (dropdown, later the popup).
+// List rendering and keyboard navigation for extension pages (dropdown, popup), and the save
+// choices shared by the card and the popup.
 
 export const api = globalThis.browser ?? globalThis.chrome;
 
@@ -34,12 +35,19 @@ function ring(remaining, period) {
   return svg;
 }
 
-// rows: [{id, title, sub, mono?, plain?, code?, remaining?, period?}]: `mono` sets the sub line in
-// monospace, `plain` leaves out the tile. Keeps the selection by id when possible.
+// rows: [{id, title, sub, mono?, plain?, code?, remaining?, period?} | {header}]: `mono` sets the
+// sub line in monospace, `plain` leaves out the tile, `header` starts a section. Keeps the
+// selection by id when possible.
 export function renderRows(list, rows) {
   const keep = selected(list)?.dataset.id;
   list.replaceChildren(...rows.map((row) => {
     const li = document.createElement('li');
+    if (row.header) {
+      li.className = 'ox-sec';
+      li.role = 'presentation';
+      li.textContent = row.header;
+      return li;
+    }
     li.className = 'ox-row';
     li.role = 'option';
     li.dataset.id = row.id;
@@ -65,14 +73,16 @@ export function renderRows(list, rows) {
     }
     return li;
   }));
-  const rowsNow = [...list.children];
+  const rowsNow = rowsOf(list);
   select(list, rowsNow.find((li) => li.dataset.id === keep) ?? rowsNow[0]);
 }
+
+const rowsOf = (list) => [...list.querySelectorAll(':scope > .ox-row')];
 
 export const selected = (list) => list.querySelector('[aria-selected="true"]');
 
 export function select(list, li) {
-  for (const row of list.children) row.setAttribute('aria-selected', String(row === li));
+  for (const row of rowsOf(list)) row.setAttribute('aria-selected', String(row === li));
   if (li) {
     list.setAttribute('aria-activedescendant', li.id ||= `row-${li.dataset.id}`);
     li.scrollIntoView?.({ block: 'nearest' });
@@ -85,11 +95,51 @@ export function select(list, li) {
 export function navigate(list, event) {
   const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
   if (!step) return false;
-  const rows = [...list.children];
+  const rows = rowsOf(list);
   if (rows.length) {
     const i = rows.indexOf(selected(list));
     select(list, rows[Math.min(rows.length - 1, Math.max(0, i + step))]);
   }
   event.preventDefault();
   return true;
+}
+
+// --- Save choices after a submit (card and popup use the same element ids) ---
+
+const QUESTIONS = {
+  new: (site) => [`Save login for ${site}?`, 'Save'],
+  changed: () => ['Update password?', 'Update'],
+  replaces_existing: (site) => [`Update the existing entry for ${site}?`, 'Update'],
+};
+
+const SAVE_ERRORS = {
+  locked: 'Oxkey is locked. Unlock it on your Mac, then press Enter again.',
+  offline: 'Oxkey is not running. Start it, then press Enter again.',
+  unpaired: 'Oxkey is not paired. Pair it from the Oxkey toolbar button.',
+  error: 'Could not save. Press Enter to try again.',
+};
+
+// Group tree as select options, children indented under their parent.
+export const groupOptions = (group, depth = 0) => [
+  [group.id, '  '.repeat(depth) + group.name],
+  ...group.children.flatMap((child) => groupOptions(child, depth + 1)),
+];
+
+// view: {site, username, check, error}
+export function renderChoices(view) {
+  const $ = (id) => document.getElementById(id);
+  const { kind, candidates = [], groups } = view.check;
+  const [question, primary] = QUESTIONS[kind](view.site);
+  $('question').textContent = question;
+  $('primary-label').textContent = primary;
+  $('user').textContent = view.username || '(no username)';
+  $('pick-label').textContent = kind === 'new' ? 'Group' : 'Entry';
+  const options = kind === 'new' ? groupOptions(groups)
+    : candidates.map((c) => [c.id, c.username ? `${c.title} · ${c.username}` : c.title]);
+  const keep = $('choice').value;
+  $('choice').replaceChildren(...options.map(([id, label]) => new Option(label, id)));
+  if (keep && options.some(([id]) => id === keep)) $('choice').value = keep;
+  $('keep').hidden = kind !== 'replaces_existing';
+  $('error').hidden = !view.error;
+  $('error').textContent = SAVE_ERRORS[view.error] ?? '';
 }

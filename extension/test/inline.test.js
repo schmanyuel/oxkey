@@ -129,3 +129,17 @@ test('generated password: reports the form username, fills both new-password fie
   assert.equal(p.doc.getElementById('email').value, 'me@example.com');
   assert.equal(p.dropdown(), null);
 });
+
+test('popup fill fills the login form only on the origin the background checked', () => {
+  const p = page('login-basic.html');
+  let reply;
+  p.message({ type: 'popup-fill', url: 'https://evil.example.org/login', username: 'me', password: 'pw' }, (r) => { reply = r; });
+  assert.equal(reply, false);
+  assert.equal(p.doc.getElementById('email').value, '');
+  assert.equal(p.doc.getElementById('pw').value, '');
+
+  p.message({ type: 'popup-fill', url: 'https://example.com/login?next=1', username: 'me', password: 'pw' }, (r) => { reply = r; });
+  assert.equal(reply, true);
+  assert.equal(p.doc.getElementById('email').value, 'me');
+  assert.equal(p.doc.getElementById('pw').value, 'pw');
+});

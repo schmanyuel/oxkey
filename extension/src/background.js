@@ -10,6 +10,7 @@ const client = new OxkeyClient({
 });
 
 let pairing = null; // {code, error} while/after a pairing attempt; never holds the secret
+const popups = new Set(); // open toolbar popups: {port, post, busy?, unlockAsked?}
 
 function fromExtensionPage(sender) {
   return !sender.tab
@@ -223,10 +224,26 @@ function withPending(fn = () => {}) {
     const result = fn(list);
     await session.set({ pending: list });
     api.action.setBadgeText({ text: list.length ? String(list.length) : '' });
+    const logins = list.map(({ id, url, username }) => ({ id, site: new URL(url).host, username }));
+    for (const p of popups) p.post({ type: 'pending', logins });
     return result;
   });
   pendingQueue = run.catch(() => {});
   return run;
+}
+
+// Asks the app about a submitted login. Null when nothing is left to decide: the login is
+// already stored, or it was typed into the entry generated in this tab (which gets it silently).
+async function checkLogin({ url, username, password, generatedId }) {
+  const check = await client.request('check_login',
+    { url, username, password, ...(generatedId ? { generated_id: generatedId } : {}) });
+  if (check.kind === 'unchanged') return null;
+  if (check.kind === 'generated') {
+    await client.request('save_login', { url, username, password, entry_id: check.entry_id });
+    return null;
+  }
+  if (check.kind === 'new') check.groups = (await client.request('groups')).root;
+  return check;
 }
 
 async function submitted(msg, sender) {
@@ -243,14 +260,8 @@ async function submitted(msg, sender) {
   // Only an open, unlocked connection is asked; a submit never starts or unlocks the app.
   if (client.status.state === 'unlocked') {
     try {
-      const check = await client.request('check_login',
-        { url, username, password, ...(generatedId ? { generated_id: generatedId } : {}) });
-      if (check.kind === 'unchanged') return;
-      if (check.kind === 'generated') {
-        await client.request('save_login', { url, username, password, entry_id: check.entry_id });
-        return;
-      }
-      if (check.kind === 'new') check.groups = (await client.request('groups')).root;
+      const check = await checkLogin(login);
+      if (!check) return;
       login.check = check;
       login.card = true;
     } catch { /* locked meanwhile: it waits in the popup */ }
@@ -264,16 +275,39 @@ async function submitted(msg, sender) {
   if (login.card) api.tabs.sendMessage(tab, { type: 'card-show', token: login.id }, { frameId: 0 }).catch(() => {});
 }
 
+// A submit while Oxkey was locked or not yet connected is parked unchecked. Once the app is
+// unlocked every pending login is asked again; a new card shows in the active tab.
+async function recheckPending() {
+  const logins = await withPending((list) => list.map((p) => ({ ...p })));
+  if (!logins.length) return;
+  const checks = new Map();
+  for (const login of logins) {
+    try { checks.set(login.id, await checkLogin(login)); } catch { /* locked again: stays as it is */ }
+  }
+  const [active] = await api.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+  const show = await withPending((list) => {
+    const fresh = [];
+    for (const [id, check] of checks) {
+      const i = list.findIndex((p) => p.id === id);
+      if (i < 0) continue;
+      if (!check) { list.splice(i, 1); continue; }
+      // A login the user already put off ("Later") does not pop up again.
+      if (!list[i].check && list[i].tab === active?.id) { list[i].card = true; fresh.push(id); }
+      list[i].check = check;
+    }
+    return fresh.map((id) => list.find((p) => p.id === id));
+  });
+  for (const login of show) {
+    api.tabs.sendMessage(login.tab, { type: 'card-show', token: login.id }, { frameId: 0 }).catch(() => {});
+  }
+}
+
 const cardView = (login, error = null) => (
   { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error });
 
-async function decide(login, m, port) {
-  const to = { frameId: 0 };
-  if (m.point) {
-    // Pointer input: the page must show the card unobstructed at that point.
-    const ok = await api.tabs.sendMessage(login.tab, { type: 'card-verify', token: login.id, point: m.point }, to).catch(() => false);
-    if (ok !== true) return;
-  }
+// Applies a choice of the save card or the popup; `report(error)` shows a failed save there.
+// True when the choice was applied.
+async function decide(login, m, report) {
   const { kind, candidates = [], generated_id: generatedId } = login.check;
   if (m.action === 'save') {
     const target = kind === 'new' ? {}
@@ -284,8 +318,8 @@ async function decide(login, m, port) {
     } catch (e) {
       const state = failState(e.code);
       if (state === 'locked') client.request('unlock').catch(() => {});
-      try { port.postMessage(cardView(login, state)); } catch { /* card closed */ }
-      return;
+      report(state);
+      return false;
     }
     if (kind === 'replaces_existing') {
       // `denied` after a lock in between: the generated entry stays, no error.
@@ -298,7 +332,7 @@ async function decide(login, m, port) {
     const { neverHere = [] } = await api.storage.local.get('neverHere');
     await api.storage.local.set({ neverHere: [...new Set([...neverHere, siteKey(login.url)])] });
   } else if (m.action !== 'keep' && m.action !== 'later') {
-    return;
+    return false;
   }
   await withPending((list) => {
     const i = list.findIndex((p) => p.id === login.id);
@@ -306,7 +340,8 @@ async function decide(login, m, port) {
     if (m.action === 'later') list[i].card = false; // stays reachable in the popup
     else list.splice(i, 1);
   });
-  api.tabs.sendMessage(login.tab, { type: 'card-close', token: login.id }, to).catch(() => {});
+  api.tabs.sendMessage(login.tab, { type: 'card-close', token: login.id }, { frameId: 0 }).catch(() => {});
+  return true;
 }
 
 function cardPort(port, sender) {
@@ -325,9 +360,168 @@ function cardPort(port, sender) {
       api.tabs.sendMessage(login.tab, { type: 'card-resize', token: login.id, height: m.height }, { frameId: 0 }).catch(() => {});
     } else if (m.type === 'act' && !busy) {
       busy = true; // one save per Enter, even when keys repeat
-      await decide(login, m, port).finally(() => { busy = false; });
+      try {
+        // Pointer input: the page must show the card unobstructed at that point.
+        const verify = { type: 'card-verify', token: login.id, point: m.point };
+        if (m.point && await api.tabs.sendMessage(login.tab, verify, { frameId: 0 }).catch(() => false) !== true) return;
+        await decide(login, m, (error) => {
+          try { port.postMessage(cardView(login, error)); } catch { /* card closed */ }
+        });
+      } finally {
+        busy = false;
+      }
     }
   });
+}
+
+// --- Toolbar popup ---
+// Fills only the active tab's top frame, with the URL the browser reports for that tab. Only this
+// port may send `confirmed` (fill an entry of another site), and only popup.html may open it.
+
+const isPopup = (sender) => fromExtensionPage(sender) && sender.url.split(/[?#]/)[0] === api.runtime.getURL('popup.html');
+const isId = (v) => typeof v === 'string' && v.length > 0;
+
+async function activeTab() {
+  const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
+  return tab?.id !== undefined && /^https?:/.test(tab.url ?? '') ? tab : null;
+}
+
+// The reason a request failed, for the popup's note; a locked app asks for Touch ID.
+function popupFailure(e) {
+  if (e.code === 'not_found') return 'gone';
+  const state = failState(e.code);
+  if (state === 'locked') client.request('unlock').catch(() => {}); // the unlocked status event reloads
+  return state;
+}
+
+const POPUP = {
+  async list(p, { query }) {
+    if (typeof query !== 'string') return;
+    const tab = await activeTab();
+    const site = tab && new URL(tab.url).host;
+    try {
+      let sections;
+      if (query) {
+        sections = [['', (await client.request('search', { query })).entries]];
+      } else {
+        const here = tab ? (await client.request('entries_for_url', { url: tab.url })).entries : [];
+        const ids = new Set(here.map((e) => e.id));
+        const recent = (await client.request('recent')).entries.filter((e) => !ids.has(e.id));
+        sections = [['This site', here], ['Recent', recent]];
+      }
+      p.post({ type: 'entries', query, state: 'ready', site, sections });
+    } catch (e) {
+      // Searching while locked asks for Touch ID only once per popup.
+      const state = p.unlockAsked && e.code === 'locked' ? 'locked' : popupFailure(e);
+      if (state === 'locked') p.unlockAsked = true;
+      p.post({ type: 'entries', query, state, site, sections: [] });
+    }
+  },
+
+  async fill(p, { entry_id: id, confirmed }) {
+    if (!isId(id)) return;
+    const tab = await activeTab();
+    if (!tab) return p.post({ type: 'note', note: 'nofill' });
+    let values;
+    try {
+      values = await client.request('credentials', { entry_id: id, url: tab.url, ...(confirmed === true ? { confirmed } : {}) });
+    } catch (e) {
+      if (e.code === 'site_mismatch') return p.post({ type: 'confirm', entry_id: id, site: new URL(tab.url).host });
+      return p.post({ type: 'note', note: popupFailure(e) });
+    }
+    const { username, password } = values;
+    const filled = await api.tabs.sendMessage(tab.id, { type: 'popup-fill', url: tab.url, username, password }, { frameId: 0 })
+      .catch(() => false);
+    if (filled !== true) return p.post({ type: 'note', note: 'nofill' });
+    const { lastFilled = {} } = await session.get('lastFilled');
+    await session.set({ lastFilled: { ...lastFilled, [tab.id]: id } });
+    p.post({ type: 'filled' });
+  },
+
+  async copy(p, { entry_id: id, field }) {
+    if (!isId(id) || !['username', 'password', 'totp'].includes(field)) return;
+    try {
+      await client.request('copy', { entry_id: id, field });
+      p.post({ type: 'note', note: 'copied' });
+    } catch (e) {
+      p.post({ type: 'note', note: e.code === 'not_found' && field === 'totp' ? 'nototp' : popupFailure(e) });
+    }
+  },
+
+  // New entry form: title and URL from the tab (the port stays), a generated password.
+  async form(p) {
+    const tab = await activeTab();
+    const at = tab && new URL(tab.url);
+    try {
+      const { root } = await client.request('groups');
+      const { password } = await client.request('generate', { kind: 'password' });
+      p.post({ type: 'form', title: at ? at.host.replace(/^www\./, '') : '', url: at ? at.origin : '', password, groups: root });
+    } catch (e) {
+      p.post({ type: 'note', note: popupFailure(e) });
+    }
+  },
+
+  async generate(p) {
+    try {
+      p.post({ type: 'password', password: (await client.request('generate', { kind: 'password' })).password });
+    } catch (e) {
+      p.post({ type: 'note', note: popupFailure(e) });
+    }
+  },
+
+  async save(p, { title, url, username, password, group_id: group }) {
+    if (![title, url, username, password].every((v) => typeof v === 'string') || !password) return;
+    try {
+      await client.request('save_login', { title, url, username, password, ...(isId(group) ? { group_id: group } : {}) });
+      p.post({ type: 'saved' });
+    } catch (e) {
+      p.post({ type: 'note', note: e.code === 'invalid' ? 'badurl' : popupFailure(e) });
+    }
+  },
+
+  // A pending login: check it now (the app may have changed since), then the card's choices.
+  async pending(p, { id }) {
+    const login = await withPending((list) => list.find((x) => x.id === id));
+    if (!login) return;
+    let check;
+    try {
+      check = await checkLogin(login);
+    } catch (e) {
+      return p.post({ type: 'note', note: popupFailure(e) });
+    }
+    await withPending((list) => {
+      const i = list.findIndex((x) => x.id === id);
+      if (i >= 0 && check) list[i].check = check;
+      else if (i >= 0) list.splice(i, 1);
+    });
+    if (!check) return p.post({ type: 'note', note: 'stored' });
+    p.post({ type: 'choices', id, ...cardView({ ...login, check }) });
+  },
+
+  async act(p, m) {
+    const login = await withPending((list) => list.find((x) => x.id === m.id && x.check));
+    if (!login || p.busy) return;
+    p.busy = true; // one save per Enter, even when keys repeat
+    try {
+      const done = await decide(login, m, (error) => p.post({ type: 'choices', id: login.id, ...cardView(login, error) }));
+      if (done) p.post({ type: 'decided', action: m.action });
+    } finally {
+      p.busy = false;
+    }
+  },
+};
+
+function popupPort(port) {
+  const p = {
+    port,
+    post: (m) => { try { port.postMessage(m); } catch { /* popup closed */ } },
+  };
+  popups.add(p);
+  port.onDisconnect.addListener(() => popups.delete(p));
+  port.onMessage.addListener((m) => {
+    if (Object.hasOwn(POPUP, m?.type)) POPUP[m.type](p, m).catch(() => p.post({ type: 'note', note: 'error' }));
+  });
+  withPending(); // sends the pending logins
 }
 
 api.runtime.onConnect.addListener((port) => {
@@ -335,6 +529,7 @@ api.runtime.onConnect.addListener((port) => {
   if (sender.id !== api.runtime.id || !isExtensionUrl(sender.url)) port.disconnect();
   else if (port.name === 'dropdown') dropdownPort(port, sender);
   else if (port.name === 'card') cardPort(port, sender);
+  else if (port.name === 'popup' && isPopup(sender)) popupPort(port);
   else port.disconnect();
 });
 
@@ -350,6 +545,8 @@ client.addEventListener('status', () => {
   const before = lastState;
   lastState = state;
   if (state === before) return;
+  for (const p of popups) p.post({ type: 'status', ...client.status });
+  if (state === 'unlocked') recheckPending().catch(() => {});
   for (const rec of dropdowns.values()) {
     if (state !== 'unlocked') rec.generated = null;
     if (!rec.port) continue;

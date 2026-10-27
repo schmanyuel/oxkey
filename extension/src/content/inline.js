@@ -184,6 +184,18 @@
   const usernameOf = (field) => findFields(document)
     .find((f) => f.kind === 'username' && globalThis.OxkeyFill.sameForm(f, field))?.el.value.trim() ?? '';
 
+  // Fill from the toolbar popup: the focused login field's form, else the first login form.
+  // Only on the page the background checked the entry against; the tab may have navigated since.
+  function popupFill(m) {
+    if (window !== top || typeof m.url !== 'string' || location.origin !== new URL(m.url).origin) return false;
+    const all = findFields(document);
+    const login = (f) => f.kind === 'username' || f.kind === 'password';
+    const at = all.find((f) => login(f) && f.el === focused()) ?? all.find(login);
+    if (!at) return false;
+    globalThis.OxkeyFill.fillLogin(all, at.el, m);
+    return true;
+  }
+
   // Save card at the top right of the top frame. It takes the focus; the background closes it.
   function showCard(token) {
     if (window !== top || card?.token === token) return;
@@ -208,6 +220,7 @@
       if (field) openDropdown(field);
       return false;
     }
+    if (m?.type === 'popup-fill') { sendResponse(popupFill(m)); return false; }
     if (m?.type === 'card-show' && typeof m.token === 'string') { showCard(m.token); return false; }
     if (card && m?.token === card.token) {
       if (m.type === 'card-verify') sendResponse(verify(card.host, card.frame, m.point));

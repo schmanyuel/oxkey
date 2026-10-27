@@ -1,0 +1,64 @@
+// popup.js in jsdom with a fake popup port.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const tick = () => new Promise((r) => setTimeout(r, 10));
+const html = readFileSync(new URL('../src/popup.html', import.meta.url), 'utf8');
+const { window } = new JSDOM(html, { url: 'chrome-extension://ext/popup.html', pretendToBeVisual: true });
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.Option = window.Option;
+
+const sent = [];
+let deliver;
+globalThis.chrome = {
+  runtime: {
+    connect: () => ({ postMessage: (m) => sent.push(m), onMessage: { addListener: (l) => { deliver = l; } } }),
+    sendMessage: async () => ({ ok: true, result: { state: 'unlocked', database: 'Test.kdbx', pairing: null } }),
+  },
+  storage: { local: { get: async () => ({}) } },
+  commands: { getAll: async () => [] },
+};
+await import('../src/popup.js');
+
+const $ = (id) => document.getElementById(id);
+const rows = () => [...$('list').children].map((li) => li.textContent);
+const key = (k, more = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, ...more }));
+
+test('lists this site, recent and pending; Enter fills, a mismatch asks first, Cmd+B copies', async () => {
+  assert.equal(document.activeElement, $('q'));
+  assert.deepEqual(sent.at(-1), { type: 'list', query: '' });
+  deliver({ type: 'entries', query: '', state: 'ready', site: 'example.com', sections: [
+    ['This site', [{ id: 'e1', title: 'Example', username: 'me', url: 'https://example.com' }]],
+    ['Recent', [{ id: 'e2', title: 'Other', username: 'you', url: 'https://other.org/x' }]],
+  ] });
+  deliver({ type: 'pending', logins: [{ id: 'p1', site: 'example.com', username: 'new' }] });
+  assert.deepEqual(rows(), ['This site', 'EXExampleme', 'Recent', 'OTOtheryou', 'Pending logins', 'EXexample.comnew']);
+
+  key('ArrowDown');
+  key('Enter');
+  assert.deepEqual(sent.at(-1), { type: 'fill', entry_id: 'e2' });
+  deliver({ type: 'confirm', entry_id: 'e2', site: 'example.com' });
+  assert.equal($('confirm-text').textContent, 'Belongs to other.org, fill on example.com anyway?');
+  key('Enter');
+  assert.deepEqual(sent.at(-1), { type: 'fill', entry_id: 'e2', confirmed: true });
+  assert.ok($('confirm').hidden);
+
+  key('b', { metaKey: true });
+  assert.deepEqual(sent.at(-1), { type: 'copy', entry_id: 'e2', field: 'username' });
+});
+
+test('a locked status event clears the entries at once', async () => {
+  deliver({ type: 'status', state: 'locked', database: 'Test.kdbx' });
+  assert.deepEqual(rows(), ['Pending logins', 'EXexample.comnew']);
+  assert.equal($('state').querySelector('b').textContent, 'Oxkey is locked');
+  assert.equal($('status').textContent, 'Oxkey (Mac) · Test.kdbx · locked');
+
+  // After the unlock the list loads again.
+  sent.length = 0;
+  deliver({ type: 'status', state: 'unlocked', database: 'Test.kdbx' });
+  await tick();
+  assert.deepEqual(sent, [{ type: 'list', query: '' }]);
+});
