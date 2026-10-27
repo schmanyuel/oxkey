@@ -14,7 +14,8 @@
     }
     input:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -1px; }
     #q { flex: 1; }
-    #add { width: 30px; justify-content: center; font-size: 16px; }
+    #add { width: 30px; padding: 0; justify-content: center; }
+    #add svg { width: 12px; height: 12px; }
     #list { max-height: 330px; overflow-y: auto; padding: 0 5px 5px; }
     #list .ox-row:first-child, #list .ox-sec:first-child { margin-top: 5px; }
     .pane { display: grid; gap: 8px; padding: 10px 12px 12px; }
@@ -48,7 +49,7 @@
     <div class="top">
       <input id="q" type="search" placeholder="Search Oxkey" aria-label="Search Oxkey" aria-controls="list"
         autocomplete="off" spellcheck="false" autofocus>
-      <button id="add" class="btn" title="New entry (⌘N)" aria-label="New entry">+</button>
+      <button id="add" class="btn" title="New entry (⌘N)" aria-label="New entry"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     </div>
     <div id="confirm" class="warnline" role="alert" hidden>
       <span><span id="confirm-text"></span> <kbd>↵</kbd> fill <kbd>esc</kbd> cancel</span>
