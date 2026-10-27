@@ -608,6 +608,40 @@ impl Vault {
         Ok(())
     }
 
+    /// Sets the group's icon. Groups only use built-in icons; setting the one it already has
+    /// changes nothing.
+    pub fn set_group_icon(&self, group_id: String, icon: EntryIcon) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let gid = parse_group_id(&group_id)?;
+        let current = icon_of(
+            st.db
+                .group(gid)
+                .ok_or(VaultError::NotFound { id: group_id })?
+                .icon(),
+            DEFAULT_GROUP_ICON,
+        );
+        let index = match icon {
+            EntryIcon::Builtin { index } if index < BUILTIN_ICON_COUNT => index,
+            EntryIcon::Builtin { .. } => {
+                return Err(VaultError::InvalidOperation {
+                    message: "That icon does not exist.".into(),
+                })
+            }
+            EntryIcon::Custom { .. } => {
+                return Err(VaultError::InvalidOperation {
+                    message: "Groups can only use built-in icons.".into(),
+                })
+            }
+        };
+        if current == (EntryIcon::Builtin { index }) {
+            return Ok(());
+        }
+        let mut g = st.db.group_mut(gid).expect("group checked above");
+        g.track_changes().edit(|g| g.as_mut().set_icon_builtin(index as usize));
+        st.touch();
+        Ok(())
+    }
+
     /// Uses a PNG (at most 256 KB) as the entry's icon and returns its custom icon id. An
     /// identical image already in the database is reused, and if that is already the entry's icon
     /// nothing changes. Otherwise the previous version of the entry goes into the history.

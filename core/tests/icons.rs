@@ -290,3 +290,33 @@ fn keepassxc_reads_icons() {
     assert_eq!(xml.matches("<CustomIconUUID>").count(), 2);
     assert_eq!(xml.matches("<Icon>").count(), 2);
 }
+
+#[test]
+fn set_group_icon_survives_save() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let group = v.root().children[0].id.clone();
+    v.set_group_icon(group.clone(), builtin(62)).unwrap();
+    assert!(v.is_dirty());
+    v.save().unwrap();
+    let v = open(&path);
+    let mut groups = vec![];
+    all_groups(&v.root(), &mut groups);
+    assert_eq!(groups.iter().find(|g| g.id == group).unwrap().icon, builtin(62));
+}
+
+#[test]
+fn set_group_icon_rejects_bad_input() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    let group = v.root().children[0].id.clone();
+    assert!(matches!(v.set_group_icon(group.clone(), builtin(69)), Err(VaultError::InvalidOperation { .. })));
+    assert!(matches!(
+        v.set_group_icon(group, EntryIcon::Custom { id: BANK_ICON.into() }),
+        Err(VaultError::InvalidOperation { .. })
+    ));
+    assert!(matches!(
+        v.set_group_icon("00000000-0000-0000-0000-0000000000ff".into(), builtin(1)),
+        Err(VaultError::NotFound { .. })
+    ));
+}
