@@ -112,9 +112,10 @@ export class OxkeyClient extends EventTarget {
     }
   }
 
-  async #ready() {
+  async #ready(reuse) {
     const { pairing } = await this.#storage.get('pairing');
     if (!pairing) throw new OxkeyError('unpaired');
+    if (reuse && !this.#conn) throw new OxkeyError('disconnected');
     const conn = this.#open();
     conn.authed ??= this.#authenticate(conn, pairing).catch((e) => {
       conn.authed = null;
@@ -124,8 +125,9 @@ export class OxkeyClient extends EventTarget {
     return conn;
   }
 
-  async request(type, fields = {}, { timeoutMs } = {}) {
-    const conn = await this.#ready();
+  // `reuse`: only over the open connection, never start one (no user action behind it).
+  async request(type, fields = {}, { timeoutMs, reuse = false } = {}) {
+    const conn = await this.#ready(reuse);
     const t = timeoutMs ?? (type === 'unlock' ? LONG_MS : this.#timeoutMs);
     return this.#send(conn, type, fields, t);
   }

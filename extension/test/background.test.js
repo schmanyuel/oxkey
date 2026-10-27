@@ -20,14 +20,18 @@ const answers = {}; // type -> (request) => result, or {error}
 const tabMessages = []; // [tabId, message, options]
 let tabReply = () => undefined;
 let host;
+let connects = 0;
 let onConnect;
 
 function nativePort() {
+  connects += 1;
   const listeners = [];
+  const gone = [];
   host = {
     onMessage: { addListener: (l) => listeners.push(l) },
-    onDisconnect: { addListener: () => {} },
+    onDisconnect: { addListener: (l) => gone.push(l) },
     emit: (m) => listeners.forEach((l) => l(m)),
+    disconnect: () => gone.forEach((l) => l()),
     postMessage(m) {
       queueMicrotask(() => {
         let result;
@@ -130,4 +134,27 @@ test('unlock re-checks parked logins: unchanged dropped, generated saved, the re
   // The open popup heard the lock and sees the new list.
   assert.ok(popup.out.some((m) => m.type === 'status' && m.state === 'locked'));
   assert.deepEqual(popup.out.filter((m) => m.type === 'pending').at(-1).logins.map((l) => l.id), ['c', 'd']);
+});
+
+test('a disconnect during the re-check does not open a new connection', async () => {
+  connect('popup', POPUP).send({ type: 'list', query: '' });
+  await tick();
+  const before = connects;
+  const login = (id) => (
+    { id, tab: 8, url: 'https://example.com/login', username: id, password: 'pw', created: Date.now(), card: false });
+  session.data.pending = [login('x'), login('y')];
+  const asked = [];
+  answers.check_login = (r) => {
+    // The app quits right after the first answer (once, so a reconnect cannot loop).
+    if (!asked.length) queueMicrotask(() => host.disconnect());
+    asked.push(r.username);
+    return { kind: 'new' };
+  };
+  host.emit({ event: 'status', state: 'locked', database: 'Test.kdbx' });
+  host.emit({ event: 'status', state: 'unlocked', database: 'Test.kdbx' });
+  await tick();
+
+  assert.equal(connects, before);
+  assert.deepEqual(asked, ['x']);
+  assert.deepEqual(session.data.pending.map((p) => [p.id, p.check]), [['x', undefined], ['y', undefined]]);
 });

@@ -234,15 +234,16 @@ function withPending(fn = () => {}) {
 
 // Asks the app about a submitted login. Null when nothing is left to decide: the login is
 // already stored, or it was typed into the entry generated in this tab (which gets it silently).
-async function checkLogin({ url, username, password, generatedId }) {
+// `options` go to every request (e.g. `reuse`).
+async function checkLogin({ url, username, password, generatedId }, options) {
   const check = await client.request('check_login',
-    { url, username, password, ...(generatedId ? { generated_id: generatedId } : {}) });
+    { url, username, password, ...(generatedId ? { generated_id: generatedId } : {}) }, options);
   if (check.kind === 'unchanged') return null;
   if (check.kind === 'generated') {
-    await client.request('save_login', { url, username, password, entry_id: check.entry_id });
+    await client.request('save_login', { url, username, password, entry_id: check.entry_id }, options);
     return null;
   }
-  if (check.kind === 'new') check.groups = (await client.request('groups')).root;
+  if (check.kind === 'new') check.groups = (await client.request('groups', {}, options)).root;
   return check;
 }
 
@@ -276,13 +277,14 @@ async function submitted(msg, sender) {
 }
 
 // A submit while Oxkey was locked or not yet connected is parked unchecked. Once the app is
-// unlocked every pending login is asked again; a new card shows in the active tab.
+// unlocked every pending login is asked again; a new card shows in the active tab. Only over the
+// connection that reported the unlock: a disconnect meanwhile must not launch the app again.
 async function recheckPending() {
   const logins = await withPending((list) => list.map((p) => ({ ...p })));
   if (!logins.length) return;
   const checks = new Map();
   for (const login of logins) {
-    try { checks.set(login.id, await checkLogin(login)); } catch { /* locked again: stays as it is */ }
+    try { checks.set(login.id, await checkLogin(login, { reuse: true })); } catch { /* locked or gone: stays as it is */ }
   }
   const [active] = await api.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
   const show = await withPending((list) => {
