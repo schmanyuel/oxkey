@@ -99,6 +99,33 @@ private extension View {
     }
 }
 
+/// While the sidebar has focus, its AppKit outline view draws the accent selection over
+/// `sidebarRow`'s grey background. This turns that highlight off, so the row stays grey either
+/// way; selection and keyboard navigation are unaffected. Placed as the List's background, it
+/// looks for the nearest table view around it.
+private struct NoNativeSelectionHighlight: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        // the outline view is not in the hierarchy yet while SwiftUI builds it
+        DispatchQueue.main.async {
+            var ancestor = view.superview
+            while let current = ancestor {
+                if let table = Self.table(in: current) {
+                    table.selectionHighlightStyle = .none
+                    return
+                }
+                ancestor = current.superview
+            }
+        }
+    }
+
+    private static func table(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView { return table }
+        return view.subviews.lazy.compactMap(table(in:)).first
+    }
+}
+
 private struct EntryRow: View {
     let entry: EntrySummary
     /// Set for search results and All Entries: the group the entry is in, shown after the username.
@@ -168,6 +195,7 @@ struct BrowserView: View {
                             .contextMenu { groupMenu(root, isRoot: true) }
                     }
                 }
+                .background(NoNativeSelectionHighlight())
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
                 .onChange(of: session.selectedGroupId, initial: true) {
                     // open the path to the selected group
