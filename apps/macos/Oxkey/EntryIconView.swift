@@ -91,6 +91,8 @@ struct IconPickerView: View {
     let current: EntryIcon
     /// The URL field's text; the favicon is fetched from this site.
     let url: String
+    /// False hides "Choose Image…" and "Download Favicon" (group icons are built-in only).
+    var allowsImages = true
     let choose: (IconChoice) -> Void
 
     @State private var error: String?
@@ -106,13 +108,15 @@ struct IconPickerView: View {
                     cell(index)
                 }
             }
-            HStack {
-                Button("Choose Image…", action: chooseImage)
-                Button("Download Favicon", action: downloadFavicon)
-                    .disabled(siteURL == nil || downloading)
-                    .help("Contacts the website to fetch its icon")
-                if downloading { ProgressView().controlSize(.small) }
-                if let error { Text(error).font(.callout).foregroundStyle(.red) }
+            if allowsImages {
+                HStack {
+                    Button("Choose Image…", action: chooseImage)
+                    Button("Download Favicon", action: downloadFavicon)
+                        .disabled(siteURL == nil || downloading)
+                        .help("Contacts the website to fetch its icon")
+                    if downloading { ProgressView().controlSize(.small) }
+                    if let error { Text(error).font(.callout).foregroundStyle(.red) }
+                }
             }
         }
         .padding(14)

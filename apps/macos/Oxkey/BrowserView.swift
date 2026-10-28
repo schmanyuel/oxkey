@@ -6,6 +6,8 @@ import OxkeyKit
 private struct GroupTree<Menu: View>: View {
     let group: GroupNode
     let recycleBinId: String?
+    /// The sidebar's selection, for the grey highlight.
+    let selectedId: String?
     @Binding var expanded: Set<String>
     let menu: (GroupNode) -> Menu
 
@@ -18,7 +20,7 @@ private struct GroupTree<Menu: View>: View {
                 set: { if $0 { expanded.insert(group.id) } else { expanded.remove(group.id) } }
             )) {
                 ForEach(group.children, id: \.id) { child in
-                    GroupTree(group: child, recycleBinId: recycleBinId, expanded: $expanded, menu: menu)
+                    GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu)
                 }
             } label: {
                 label
@@ -27,7 +29,9 @@ private struct GroupTree<Menu: View>: View {
     }
 
     private var label: some View {
-        GroupLabel(group: group, isRecycleBin: group.id == recycleBinId)
+        let isRecycleBin = group.id == recycleBinId
+        return GroupLabel(group: group, isRecycleBin: isRecycleBin)
+            .sidebarRow(selected: selectedId == group.id, count: isRecycleBin ? nil : group.totalEntryCount)
             .tag(group.id)
             .contextMenu { menu(group) }
     }
@@ -57,7 +61,8 @@ private enum GroupDialog: Identifiable {
     }
 }
 
-/// Sidebar row: the group's icon, or the trash symbol for the recycle bin.
+/// Sidebar row: a symbol picked from the name for KeePass's folder icons, the group's own icon
+/// otherwise (built-in ones tinted by name), or the grey trash symbol for the recycle bin.
 private struct GroupLabel: View {
     let group: GroupNode
     let isRecycleBin: Bool
@@ -67,17 +72,36 @@ private struct GroupLabel: View {
             Text(group.name)
         } icon: {
             if isRecycleBin {
-                Image(systemName: "trash")
-            } else {
+                Image(systemName: "trash").foregroundStyle(.secondary)
+            } else if GroupStyle.isFolder(group.icon) {
+                Image(systemName: GroupStyle.symbol(forName: group.name))
+                    .foregroundStyle(GroupStyle.color(forName: group.name))
+            } else if case .custom = group.icon {
                 EntryIconView(icon: group.icon)
+            } else {
+                EntryIconView(icon: group.icon).foregroundStyle(GroupStyle.color(forName: group.name))
             }
         }
     }
 }
 
+private extension View {
+    /// Sidebar row look: a neutral grey highlight, focused or not, instead of the accent one; the
+    /// label keeps its colours when selected; an optional right-aligned count.
+    func sidebarRow(selected: Bool, count: Int?) -> some View {
+        environment(\.backgroundProminence, .standard)
+            .badge(count.map { Text("\($0)").monospacedDigit().foregroundStyle(Color(nsColor: .secondaryLabelColor)) })
+            .listRowBackground(selected
+                ? RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+                    .padding(.horizontal, 10)
+                : nil)
+    }
+}
+
 private struct EntryRow: View {
     let entry: EntrySummary
-    /// Set for search results: the group the entry is in, shown after the username.
+    /// Set for search results and All Entries: the group the entry is in, shown after the username.
     var groupName: String?
 
     var body: some View {
@@ -105,6 +129,8 @@ struct BrowserView: View {
     @State private var entryToDelete: EntrySummary?
     @State private var groupToDelete: GroupNode?
     @State private var confirmEmptyBin = false
+    /// The group whose icon the "Change Icon…" sheet is choosing.
+    @State private var iconGroup: GroupNode?
     @State private var showSaved = false
     @State private var expanded: Set<String> = []
 
@@ -113,28 +139,45 @@ struct BrowserView: View {
         NavigationSplitView {
             if let root = session.root {
                 // no group is highlighted while the list shows search results
+                let selectedId = session.isSearching ? nil : session.selectedGroupId
                 List(selection: Binding(
-                    get: { session.isSearching ? nil : session.selectedGroupId },
+                    get: { selectedId },
                     set: { id in
                         // the same group again still leaves the search
                         session.searchText = ""
                         session.selectedGroupId = id
                     }
                 )) {
-                    GroupTree(group: root, recycleBinId: session.recycleBinId, expanded: $expanded) { group in
-                        groupMenu(group, isRoot: group.id == root.id)
+                    Label {
+                        Text("All Entries")
+                    } icon: {
+                        Image(systemName: "square.stack").foregroundStyle(Color.accentColor)
+                    }
+                    .sidebarRow(selected: selectedId == VaultSession.allEntriesId, count: session.allEntries.count)
+                    .tag(VaultSession.allEntriesId)
+                    // the root is not a row: its name heads its children
+                    Section {
+                        ForEach(root.children, id: \.id) { group in
+                            GroupTree(group: group, recycleBinId: session.recycleBinId, selectedId: selectedId,
+                                      expanded: $expanded) { groupMenu($0, isRoot: false) }
+                        }
+                    } header: {
+                        Text(root.name)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .contextMenu { groupMenu(root, isRoot: true) }
                     }
                 }
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
                 .onChange(of: session.selectedGroupId, initial: true) {
-                    // open the path to the selected group, and the root at least
+                    // open the path to the selected group
                     let path = session.selectedGroupId.flatMap { root.path(to: $0)?.dropLast() } ?? []
-                    expanded.formUnion([root.id] + path)
+                    expanded.formUnion(path)
                 }
             }
         } content: {
             let entries = session.visibleEntries
-            let groups = session.isSearching ? groupNames() : [:]
+            let groups = session.isSearching || session.showsAllEntries ? groupNames() : [:]
             List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
                 EntryRow(entry: entry, groupName: groups[entry.id])
                 .contextMenu {
@@ -246,6 +289,21 @@ struct BrowserView: View {
             let n = group.totalEntryCount
             Text("This also deletes \(n) \(n == 1 ? "entry" : "entries") in it and its subgroups. This cannot be undone.")
         }
+        .sheet(isPresented: Binding(get: { iconGroup != nil }, set: { if !$0 { iconGroup = nil } })) {
+            if let group = iconGroup {
+                VStack(alignment: .trailing, spacing: 0) {
+                    IconPickerView(current: group.icon, url: "", allowsImages: false) { choice in
+                        if case .builtin(let index) = choice {
+                            attempt { try session.setGroupIcon(groupId: group.id, icon: .builtin(index: index)) }
+                        }
+                        iconGroup = nil
+                    }
+                    Button("Cancel", role: .cancel) { iconGroup = nil }
+                        .keyboardShortcut(.cancelAction)
+                        .padding([.horizontal, .bottom], 14)
+                }
+            }
+        }
         .confirmationDialog("Empty the Recycle Bin?", isPresented: $confirmEmptyBin) {
             Button("Empty Recycle Bin", role: .destructive) { attempt { try session.emptyRecycleBin() } }
         } message: {
@@ -261,6 +319,7 @@ struct BrowserView: View {
     /// Window title: what the entry list shows.
     private var title: String {
         if session.isSearching { return "Search Results" }
+        if session.showsAllEntries { return "All Entries" }
         return session.selectedGroupId.flatMap { session.root?.find($0)?.name } ?? databaseName
     }
 
@@ -273,7 +332,7 @@ struct BrowserView: View {
         return [databaseName, saveStatus].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
     }
 
-    /// Group name of every entry, for search results.
+    /// Group name of every entry, for search results and All Entries.
     private func groupNames() -> [String: String] {
         var names: [String: String] = [:]
         func collect(_ group: GroupNode) {
@@ -296,6 +355,10 @@ struct BrowserView: View {
     private func groupMenu(_ group: GroupNode, isRoot: Bool) -> some View {
         Button("New Group…") { groupName = ""; groupDialog = .new(parentId: group.id); showGroupDialog = true }
         Button("Rename…") { groupName = group.name; groupDialog = .rename(id: group.id, name: group.name); showGroupDialog = true }
+        // the root has no row to show an icon on
+        if !isRoot && group.id != session.recycleBinId {
+            Button("Change Icon…") { iconGroup = group }
+        }
         if group.id == session.recycleBinId {
             Divider()
             Button("Empty Recycle Bin…", role: .destructive) { confirmEmptyBin = true }
