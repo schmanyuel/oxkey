@@ -17,14 +17,6 @@ extension GroupNode {
         entries.count + children.reduce(0) { $0 + $1.totalEntryCount }
     }
 
-    /// This group if it has entries, else the first subgroup (depth first) that has some. The
-    /// excluded group (the recycle bin) and its subgroups are skipped.
-    func firstWithEntries(excluding excludedId: String?) -> GroupNode? {
-        guard id != excludedId else { return nil }
-        if !entries.isEmpty { return self }
-        return children.lazy.compactMap { $0.firstWithEntries(excluding: excludedId) }.first
-    }
-
     /// Ids of the groups from this one down to `groupId`, both included; nil if it is not inside.
     func path(to groupId: String) -> [String]? {
         if id == groupId { return [id] }
@@ -56,6 +48,8 @@ final class VaultSession {
     var root: GroupNode?
     /// Group id of the KeePass recycle bin, if the database has one.
     private(set) var recycleBinId: String?
+    /// Selection tag of the sidebar's "All Entries" row; no group has this id.
+    static let allEntriesId = "oxkey.all-entries"
     var selectedGroupId: String? {
         didSet {
             guard selectedGroupId != oldValue else { return }
@@ -227,8 +221,7 @@ final class VaultSession {
             self.vault = vault
             reloadTree()
             isDirty = false
-            // open on something to look at, not on an empty root above the real groups
-            selectedGroupId = root.map { $0.firstWithEntries(excluding: recycleBinId) ?? $0 }?.id
+            selectedGroupId = Self.allEntriesId
             selectedEntryId = visibleEntries.first?.id
             state = .unlocked
             defaults.set(fileURL.path, forKey: Preferences.lastDatabase)
@@ -379,8 +372,19 @@ final class VaultSession {
     /// The entries in the middle column: search results, or the selected group's entries.
     var visibleEntries: [EntrySummary] {
         if isSearching { return searchResults }
+        if selectedGroupId == Self.allEntriesId { return allEntries }
         return selectedGroupId.flatMap { root?.find($0) }?.entries ?? []
     }
+
+    /// Every entry outside the recycle bin (root entries included), sorted by title.
+    var allEntries: [EntrySummary] {
+        func collect(_ group: GroupNode) -> [EntrySummary] {
+            group.id == recycleBinId ? [] : group.entries + group.children.flatMap(collect)
+        }
+        return (root.map(collect) ?? []).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    var showsAllEntries: Bool { !isSearching && selectedGroupId == Self.allEntriesId }
 
     /// Entries matching all words of `query`; empty for a blank query or a locked database.
     func search(_ query: String) -> [EntrySummary] {
@@ -429,7 +433,7 @@ final class VaultSession {
 
     func saveEntry(groupId: String, draft: EntryDraft) throws -> String {
         let id = try mutate { try $0.saveEntry(groupId: groupId, draft: draft) }
-        if draft.id == nil && groupId == selectedGroupId { selectedEntryId = id }
+        if draft.id == nil && visibleEntries.contains(where: { $0.id == id }) { selectedEntryId = id }
         return id
     }
 
@@ -492,16 +496,20 @@ final class VaultSession {
         try mutate { try $0.createGroup(parentId: parentId, name: name) }
     }
 
+    func setGroupIcon(groupId: String, icon: EntryIcon) throws {
+        try mutate { try $0.setGroupIcon(groupId: groupId, icon: icon) }
+    }
+
     func renameGroup(id: String, name: String) throws {
         try mutate { try $0.renameGroup(id: id, name: name) }
     }
 
     /// Like `deleteEntry`. A selected group that went to the recycle bin (or one inside it) is
-    /// left for the root, the same as after a permanent delete.
+    /// left for All Entries, the same as after a permanent delete.
     func deleteGroup(id: String) throws {
         let selectedInside = selectedGroupId.map { root?.find(id)?.find($0) != nil } == true
         try mutate { try $0.deleteGroup(id: id) }
-        if selectedInside { selectedGroupId = root?.id }
+        if selectedInside { selectedGroupId = Self.allEntriesId }
     }
 
     // MARK: Import
@@ -603,17 +611,18 @@ final class VaultSession {
         return result
     }
 
-    /// Keeps the group selection inside the tree: a deleted group falls back to the root. A deleted
+    /// Keeps the group selection inside the tree: a deleted group falls back to All Entries. A deleted
     /// or moved entry is deselected by `updateSearch`, which also covers the group's entry list.
     private func reconcileSelection() {
-        guard let root, selectedGroupId.flatMap({ root.find($0) }) == nil else { return }
+        guard let root, selectedGroupId != Self.allEntriesId,
+              selectedGroupId.flatMap({ root.find($0) }) == nil else { return }
         let searching = searchText
-        selectedGroupId = root.id
+        selectedGroupId = Self.allEntriesId
         searchText = searching
     }
 
     func beginNewEntry() {
-        guard state == .unlocked, editor == nil, let group = selectedGroupId ?? root?.id else { return }
+        guard state == .unlocked, editor == nil, let group = selectedGroupId.flatMap({ $0 == Self.allEntriesId ? nil : $0 }) ?? root?.id else { return }
         editor = EditorRequest(groupId: group, entry: nil)
     }
 

@@ -74,7 +74,7 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .unlocked)
         XCTAssertEqual(session.fileURL, url)
         XCTAssertEqual(session.root?.name, "Family")
-        XCTAssertEqual(session.selectedGroupId, session.root?.id)
+        XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
         XCTAssertFalse(session.isDirty)
 
         session.lock()
@@ -82,7 +82,7 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .unlocked)
     }
 
-    func testUnlockOpensFirstGroupWithEntries() async throws {
+    func testUnlockOpensAllEntries() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
@@ -96,11 +96,52 @@ final class VaultSessionTests: XCTestCase {
             id: nil, title: "GitHub", username: "bob", password: "pw", url: "", notes: ""))
         try await session.save()
 
-        // the root has no entries of its own: the first group that has some is shown, with its entry
+        // opens on All Entries with the first entry selected
         session.lock()
         await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
-        XCTAssertEqual(session.selectedGroupId, work)
+        XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
         XCTAssertEqual(session.selectedEntryId, id)
+    }
+
+    func testAllEntriesIncludesRootEntriesAndSkipsRecycleBin() async throws {
+        let session = await unlocked(try tempCopy())
+        let root = try XCTUnwrap(session.root)
+        let inRoot = try session.saveEntry(groupId: root.id, draft: EntryDraft(
+            id: nil, title: "Aaa Root", username: "", password: "", url: "", notes: ""))
+        let doomed = try XCTUnwrap(session.allEntries.first { $0.id != inRoot })
+        try session.deleteEntry(id: doomed.id)
+        session.selectedGroupId = VaultSession.allEntriesId
+        let titles = session.visibleEntries.map(\.title)
+        XCTAssertTrue(session.visibleEntries.contains { $0.id == inRoot })
+        XCTAssertFalse(session.visibleEntries.contains { $0.id == doomed.id })
+        XCTAssertEqual(titles, titles.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+    }
+
+    func testNewEntryFromAllEntriesGoesToRootAndIsSelected() async throws {
+        let session = await unlocked(try tempCopy())
+        session.selectedGroupId = VaultSession.allEntriesId
+        session.beginNewEntry()
+        XCTAssertEqual(session.editor?.groupId, session.root?.id)
+        let id = try session.saveEntry(groupId: try XCTUnwrap(session.editor?.groupId), draft: EntryDraft(
+            id: nil, title: "New", username: "", password: "", url: "", notes: ""))
+        XCTAssertEqual(session.selectedEntryId, id)
+        XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
+    }
+
+    func testDeletedGroupFallsBackToAllEntries() async throws {
+        let session = await unlocked(try tempCopy())
+        let group = try session.createGroup(parentId: try XCTUnwrap(session.root?.id), name: "Temp")
+        session.selectedGroupId = group
+        try session.deleteGroup(id: group)
+        XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
+    }
+
+    func testSetGroupIcon() async throws {
+        let session = await unlocked(try tempCopy())
+        let group = try XCTUnwrap(session.root?.children.first?.id)
+        try session.setGroupIcon(groupId: group, icon: .builtin(index: 62))
+        XCTAssertEqual(session.root?.find(group)?.icon, .builtin(index: 62))
+        XCTAssertTrue(session.isDirty)
     }
 
     // MARK: Editing and saving (always on temp copies, never the committed fixtures)
@@ -345,11 +386,11 @@ final class VaultSessionTests: XCTestCase {
         try session.deleteEntry(id: banking.entries[0].id)
         XCTAssertNil(session.selectedEntryId)
 
-        // deleting the selected group falls back to the root; the root itself cannot be deleted
+        // deleting the selected group falls back to All Entries; the root itself cannot be deleted
         session.selectedGroupId = banking.id
         session.selectedEntryId = nil
         try session.deleteGroup(id: banking.id)
-        XCTAssertEqual(session.selectedGroupId, root.id)
+        XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
         XCTAssertThrowsError(try session.deleteGroup(id: root.id))
     }
 
