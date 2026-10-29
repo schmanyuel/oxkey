@@ -186,12 +186,21 @@ private struct WindowGuard: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) {
         let dirty = session.isDirty
-        let appearance = session.state == .unlocked ? nil : NSAppearance(named: .darkAqua)
+        let locked = session.state != .unlocked
+        let appearance = locked ? NSAppearance(named: .darkAqua) : nil
         let coordinator = context.coordinator
         DispatchQueue.main.async {
             guard let window = view.window else { return }
             window.isDocumentEdited = dirty
             window.appearance = appearance
+            // let the horizon gradient run under a see-through titlebar instead of a grey bar
+            window.titlebarAppearsTransparent = locked
+            window.titleVisibility = locked ? .hidden : .visible
+            if locked {
+                window.styleMask.insert(.fullSizeContentView)
+            } else {
+                window.styleMask.remove(.fullSizeContentView)
+            }
             if coordinator.closeGuard == nil || window.delegate !== coordinator.closeGuard {
                 let guardian = CloseGuard(session: session, original: window.delegate)
                 coordinator.closeGuard = guardian
