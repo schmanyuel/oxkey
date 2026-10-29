@@ -177,6 +177,7 @@ private struct MainWindowOpener: View {
 }
 
 /// Marks the window as edited while there are unsaved changes and asks before closing it.
+/// Keeps the window dark (titlebar included) behind the always-dark unlock screen.
 private struct WindowGuard: NSViewRepresentable {
     let session: VaultSession
 
@@ -185,10 +186,12 @@ private struct WindowGuard: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) {
         let dirty = session.isDirty
+        let appearance = session.state == .unlocked ? nil : NSAppearance(named: .darkAqua)
         let coordinator = context.coordinator
         DispatchQueue.main.async {
             guard let window = view.window else { return }
             window.isDocumentEdited = dirty
+            window.appearance = appearance
             if coordinator.closeGuard == nil || window.delegate !== coordinator.closeGuard {
                 let guardian = CloseGuard(session: session, original: window.delegate)
                 coordinator.closeGuard = guardian

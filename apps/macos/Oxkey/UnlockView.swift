@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct UnlockView: View {
     @Environment(VaultSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var password = ""
     @State private var keyfileURL: URL?
     // importTarget is only ever set when presenting and never cleared, so the
@@ -17,6 +18,8 @@ struct UnlockView: View {
     @State private var hasTouchID = false
     /// Checkbox: store the credentials for Touch ID after unlocking (or creating).
     @State private var rememberTouchID = false
+    /// Bumped on every new error message: shakes the password field.
+    @State private var shakes = 0
     @FocusState private var focus: Field?
 
     private enum Field { case password, confirm }
@@ -30,99 +33,26 @@ struct UnlockView: View {
         guard !isUnlocking else { return false }
         return isCreating ? !password.isEmpty && password == confirmPassword : session.fileURL != nil
     }
+    /// The round Touch ID button is the main control; it replaces the "next time" checkbox.
+    private var showsTouchIDButton: Bool { hasTouchID && !isCreating && session.fileURL != nil }
+
+    private var title: String {
+        if isCreating { return "New Database" }
+        return session.fileURL?.deletingPathExtension().lastPathComponent ?? "Oxkey"
+    }
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 88, height: 88)
-                .accessibilityHidden(true)
-            Text("Oxkey").font(.largeTitle.weight(.semibold))
-
-            VStack(spacing: 12) {
-                if let newFileURL {
-                    fileRow(icon: "doc.badge.plus", title: newFileURL.lastPathComponent, isPlaceholder: false) {
-                        chooseNewFile()
-                    }
-                } else {
-                    fileRow(
-                        icon: "doc.fill",
-                        title: session.fileURL?.lastPathComponent ?? "Choose database…",
-                        isPlaceholder: session.fileURL == nil
-                    ) { choose(.database) }
-                }
-
-                passwordField(isCreating ? "New master password" : "Master password", text: $password, field: .password)
-
-                if isCreating {
-                    passwordField("Repeat master password", text: $confirmPassword, field: .confirm)
-                }
-
-                HStack {
-                    fileRow(
-                        icon: "key.fill",
-                        title: keyfileURL?.lastPathComponent ?? "Key file (optional)",
-                        isPlaceholder: keyfileURL == nil
-                    ) { choose(.keyfile) }
-                    if keyfileURL != nil {
-                        Button { keyfileURL = nil } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .help("Remove key file")
-                    }
-                }
-            }
-
-            if TouchIDStore.isAvailable {
-                Toggle("Unlock with Touch ID next time", isOn: $rememberTouchID)
-                    .toggleStyle(.checkbox)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if passwordsMismatch {
-                Label("The passwords do not match.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                    .font(.callout)
-            } else if let message = session.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                    .font(.callout)
-            }
-
-            Button(action: submit) {
-                if isUnlocking {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity)
-                } else {
-                    Text(isCreating ? "Create Database" : "Unlock").frame(maxWidth: .infinity)
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
-            .disabled(!canSubmit)
-
-            if hasTouchID && !isCreating, let url = session.fileURL {
-                Button {
-                    Task { await session.unlockWithTouchID(fileURL: url) }
-                } label: {
-                    Label("Unlock with Touch ID", systemImage: "touchid").frame(maxWidth: .infinity)
-                }
-                .controlSize(.large)
-                .disabled(isUnlocking)
-            }
-
-            Button(isCreating ? "Open Existing Database Instead" : "New Database…") {
-                if isCreating { leaveCreate() } else { chooseNewFile() }
-            }
-            // a link in the app's accent; .link always draws the system link blue
-            .buttonStyle(.borderless)
-            .foregroundStyle(Color.accentColor)
-            .disabled(isUnlocking)
+        VStack(spacing: 0) {
+            Spacer(minLength: 24)
+            column
+            Spacer(minLength: 24)
+            bottomLinks.padding(.bottom, 20)
         }
-        .frame(width: 320)
-        .padding(40)
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
+        .background(HorizonBackground())
+        // a brand surface, dark in light mode too; WindowGuard darkens the titlebar to match
+        .environment(\.colorScheme, .dark)
         .fileImporter(
             isPresented: $isImporting,
             allowedContentTypes: [.data]
@@ -147,38 +77,205 @@ struct UnlockView: View {
             }
         }
         .task { await session.offerTouchIDAtLaunch() }
-        .onAppear { focus = .password }
+        .onAppear(perform: focusFirstControl)
         .onChange(of: session.fileURL, initial: true) { refreshTouchID() }
         .onChange(of: newFileURL) { refreshTouchID() }
         .onChange(of: session.state) {
             // Touch ID may have been set up or removed by the last unlock
             if session.state == .locked { refreshTouchID() }
             if session.state == .locked && session.errorMessage == nil { password = "" }
-            if session.state == .locked { focus = .password }
+            // after a failed attempt the user retypes, Touch ID button or not
+            if session.state == .locked && session.errorMessage != nil { focus = .password }
+        }
+        .onChange(of: session.errorMessage) {
+            if session.errorMessage != nil && !reduceMotion { shakes += 1 }
         }
     }
 
-    private func fileRow(icon: String, title: String, isPlaceholder: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            FieldBox(icon: icon, isFocused: false) {
-                Text(title)
-                    .foregroundStyle(isPlaceholder ? .secondary : .primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+    private var column: some View {
+        VStack(spacing: 0) {
+            Text(title)
+                .font(.system(size: 28, weight: .bold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            chip.padding(.top, 10)
+
+            if showsTouchIDButton, let url = session.fileURL {
+                touchIDButton(url).padding(.top, 28)
+                orDivider.padding(.vertical, 20)
+            } else {
+                Spacer().frame(height: 28)
+            }
+
+            VStack(spacing: 10) {
+                passwordField(
+                    isCreating ? "New master password" : "Master password",
+                    text: $password, field: .password, submits: !isCreating
+                )
+                if isCreating {
+                    passwordField("Repeat master password", text: $confirmPassword, field: .confirm, submits: true)
+                }
+            }
+            .keyframeAnimator(initialValue: 0.0, trigger: shakes) { content, x in
+                content.offset(x: x)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    LinearKeyframe(-8.0, duration: 0.07)
+                    LinearKeyframe(8.0, duration: 0.07)
+                    LinearKeyframe(-5.0, duration: 0.07)
+                    LinearKeyframe(5.0, duration: 0.07)
+                    LinearKeyframe(0.0, duration: 0.07)
+                }
+            }
+
+            if TouchIDStore.isAvailable && !showsTouchIDButton {
+                Toggle("Unlock with Touch ID next time", isOn: $rememberTouchID)
+                    .toggleStyle(.checkbox)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 12)
+            }
+
+            if passwordsMismatch {
+                errorLabel("The passwords do not match.")
+            } else if let message = session.errorMessage {
+                errorLabel(message)
             }
         }
-        .buttonStyle(.plain)
+        .frame(width: 280)
     }
 
-    private func passwordField(_ prompt: String, text: Binding<String>, field: Field) -> some View {
-        FieldBox(icon: "lock.fill", isFocused: focus == field) {
+    /// The chosen file; opens the database chooser (in create mode the save panel again).
+    private var chip: some View {
+        Button {
+            if isCreating { chooseNewFile() } else { choose(.database) }
+        } label: {
+            Group {
+                if let name = (newFileURL ?? session.fileURL)?.lastPathComponent {
+                    Text("\(name) · Change")
+                } else {
+                    Text("Choose Database…")
+                }
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(.white.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(isUnlocking)
+    }
+
+    private func touchIDButton(_ url: URL) -> some View {
+        VStack(spacing: 8) {
+            Button {
+                Task { await session.unlockWithTouchID(fileURL: url) }
+            } label: {
+                Image(systemName: "touchid")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 56, height: 56)
+                    .background(.white.opacity(0.07), in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                    // a shadow takes the opacity of what casts it: the halo needs an opaque circle
+                    .background(
+                        Circle()
+                            .fill(HorizonBackground.base)
+                            .shadow(color: HorizonBackground.glow.opacity(0.25), radius: 14)
+                    )
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Unlock with Touch ID")
+            .disabled(isUnlocking)
+            Text("Unlock with Touch ID")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var orDivider: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+            Text("or").font(.caption).foregroundStyle(.secondary)
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+        }
+        .frame(width: 220)
+    }
+
+    /// `submits`: the last field carries the arrow button (Return works in every field).
+    private func passwordField(_ prompt: String, text: Binding<String>, field: Field, submits: Bool) -> some View {
+        HStack(spacing: 6) {
             SecureField(prompt, text: text)
                 .textFieldStyle(.plain)
                 .focused($focus, equals: field)
                 .onSubmit(submit)
+            if submits { submitButton }
         }
+        .padding(.leading, 12)
+        .padding(.trailing, 5)
+        .frame(height: 36)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(focus == field ? Color.accentColor : .white.opacity(0.14), lineWidth: focus == field ? 2 : 1)
+        }
+    }
+
+    private var submitButton: some View {
+        Button(action: submit) {
+            Group {
+                if isUnlocking {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold))
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.defaultAction)
+        .disabled(!canSubmit)
+        .opacity(canSubmit || isUnlocking ? 1 : 0.4)
+        .accessibilityLabel(isCreating ? "Create Database" : "Unlock")
+    }
+
+    private func errorLabel(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .foregroundStyle(.red)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 12)
+    }
+
+    private var bottomLinks: some View {
+        HStack(spacing: 6) {
+            if let keyfileURL {
+                Button(keyfileURL.lastPathComponent) { choose(.keyfile) }
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 160)
+                Button { self.keyfileURL = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .help("Remove key file")
+                    .accessibilityLabel("Remove key file")
+            } else {
+                Button("Key File…") { choose(.keyfile) }
+            }
+            Text("·").accessibilityHidden(true)
+            Button(isCreating ? "Open Existing Database Instead" : "New Database…") {
+                if isCreating { leaveCreate() } else { chooseNewFile() }
+            }
+            .disabled(isUnlocking)
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
 
     private func choose(_ target: ImportTarget) {
@@ -201,6 +298,12 @@ struct UnlockView: View {
     private func refreshTouchID() {
         hasTouchID = newFileURL == nil && session.fileURL.map(session.hasTouchID(for:)) == true
         rememberTouchID = hasTouchID
+        focusFirstControl()
+    }
+
+    /// The password field, unless the Touch ID button is the first control (its prompt is up at launch).
+    private func focusFirstControl() {
+        focus = showsTouchIDButton ? nil : .password
     }
 
     private func leaveCreate() {
@@ -229,26 +332,39 @@ struct UnlockView: View {
     }
 }
 
-/// The unlock screen's one field shape: database, password and key file look alike.
-private struct FieldBox<Content: View>: View {
-    let icon: String
-    let isFocused: Bool
-    @ViewBuilder let content: Content
+/// "Horizont": near-black with an orange glow from the top that drifts slowly, and a faint one
+/// from the bottom edge. Still with Reduce Motion.
+private struct HorizonBackground: View {
+    static let base = Color(red: 0x0E / 255, green: 0x0E / 255, blue: 0x10 / 255)
+    static let glow = Color(red: 0xF0 / 255, green: 0x8A / 255, blue: 0x4B / 255)
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drift = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-            content
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            Self.base
+                .overlay {
+                    RadialGradient(
+                        colors: [Self.glow.opacity(0.10), .clear],
+                        center: UnitPoint(x: 0.5, y: 1.1), startRadius: 0, endRadius: width * 0.6
+                    )
+                }
+                .overlay {
+                    // wider than the window so the edges stay out of sight while it drifts
+                    RadialGradient(
+                        colors: [Self.glow.opacity(0.30), .clear],
+                        center: .top, startRadius: 0, endRadius: width * 0.6
+                    )
+                    .frame(width: width * 1.2)
+                    .offset(x: reduceMotion ? 0 : (drift ? 0.04 : -0.04) * width)
+                }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 32)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isFocused ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isFocused ? 2 : 1)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 10).repeatForever(autoreverses: true)) { drift = true }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }
