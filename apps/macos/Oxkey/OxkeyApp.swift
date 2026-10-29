@@ -186,21 +186,12 @@ private struct WindowGuard: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) {
         let dirty = session.isDirty
-        let locked = session.state != .unlocked
-        let appearance = locked ? NSAppearance(named: .darkAqua) : nil
         let coordinator = context.coordinator
+        coordinator.locked = session.state != .unlocked
         DispatchQueue.main.async {
             guard let window = view.window else { return }
             window.isDocumentEdited = dirty
-            window.appearance = appearance
-            // let the horizon gradient run under a see-through titlebar instead of a grey bar
-            window.titlebarAppearsTransparent = locked
-            window.titleVisibility = locked ? .hidden : .visible
-            if locked {
-                window.styleMask.insert(.fullSizeContentView)
-            } else {
-                window.styleMask.remove(.fullSizeContentView)
-            }
+            coordinator.style(window)
             if coordinator.closeGuard == nil || window.delegate !== coordinator.closeGuard {
                 let guardian = CloseGuard(session: session, original: window.delegate)
                 coordinator.closeGuard = guardian
@@ -209,8 +200,31 @@ private struct WindowGuard: NSViewRepresentable {
         }
     }
 
-    final class Coordinator {
+    @MainActor final class Coordinator {
         var closeGuard: CloseGuard?
+        var locked = true
+        private weak var styled: NSWindow?
+        private var observers: [NSObjectProtocol] = []
+
+        /// While locked the titlebar is see-through so the horizon gradient runs under it instead
+        /// of a grey bar. fullSizeContentView stays on afterwards: taking it off again breaks the
+        /// toolbar layout of the unlocked window. Re-applied when the window gains or loses focus
+        /// (Touch ID prompt), which otherwise brings the bar back.
+        func style(_ window: NSWindow) {
+            window.appearance = locked ? NSAppearance(named: .darkAqua) : nil
+            window.titlebarAppearsTransparent = locked
+            window.titleVisibility = locked ? .hidden : .visible
+            if locked { window.styleMask.insert(.fullSizeContentView) }
+            guard styled !== window else { return }
+            styled = window
+            observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        if let self, let window = self.styled { self.style(window) }
+                    }
+                }
+            }
+        }
     }
 }
 
