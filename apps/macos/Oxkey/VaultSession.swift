@@ -289,6 +289,9 @@ final class VaultSession {
         cancelIconDownload()
         iconOffer = nil
         iconSummary = nil
+        showsAudit = false
+        auditReport = nil
+        breachCounts = nil
         vault = nil
         iconCache = [:]
         upgradeThen = nil
@@ -390,6 +393,65 @@ final class VaultSession {
         guard state != .unlocked else { return }
         NSApp.activate()
         openMainWindow()
+    }
+
+    // MARK: Audit
+
+    /// The audit sheet is showing.
+    var showsAudit = false
+    private(set) var auditReport: AuditReport?
+    private(set) var isAuditing = false
+    /// Entry id -> how often its password appears in known breaches; nil until the user checked.
+    private(set) var breachCounts: [String: UInt64]?
+    private(set) var isCheckingBreaches = false
+    var breachCheckError: String?
+
+    /// Opens the audit sheet and analyses the passwords (slow: off the main actor).
+    func beginAudit() {
+        guard let vault, !isAuditing else { return }
+        showsAudit = true
+        isAuditing = true
+        auditReport = nil
+        breachCounts = nil
+        breachCheckError = nil
+        Task {
+            let report = await Task.detached { vault.audit() }.value
+            // locked or reopened meanwhile: the result belongs to a vault that is gone
+            guard self.vault === vault else { return }
+            auditReport = report
+            isAuditing = false
+        }
+    }
+
+    /// Asks the breach service about every password, one request per distinct hash prefix.
+    // ponytail: sequential requests; add a few in parallel if big databases feel slow.
+    func runBreachCheck() async {
+        guard let vault, !isCheckingBreaches else { return }
+        isCheckingBreaches = true
+        breachCheckError = nil
+        defer { isCheckingBreaches = false }
+        let probes = await Task.detached { vault.breachProbes() }.value
+        var counts: [String: UInt64] = [:]
+        do {
+            for (prefix, group) in Dictionary(grouping: probes, by: \.prefix) {
+                let response = try await Breach.fetchRange(prefix: prefix)
+                for probe in group {
+                    let n = breachCount(rangeResponse: response, suffix: probe.suffix)
+                    if n > 0 { counts[probe.entryId] = n }
+                }
+            }
+            guard self.vault === vault else { return }
+            breachCounts = counts
+        } catch {
+            breachCheckError = error.localizedDescription
+        }
+    }
+
+    /// Selects the entry in "All Entries", leaving search.
+    func show(entryId: String) {
+        searchText = ""
+        selectedGroupId = Self.allEntriesId
+        selectedEntryId = entryId
     }
 
     // MARK: Reading

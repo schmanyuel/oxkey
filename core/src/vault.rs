@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
+    audit::{self, AuditReport, BreachProbe, Credential},
     autofill::{new_entry_url, site_matches, url_site},
     error::VaultError,
     import::{import_rows, CsvTable, ImportResult},
@@ -963,6 +964,18 @@ impl Vault {
         Ok(())
     }
 
+    /// Weak (zxcvbn score below 3) and reused passwords. The recycle bin and empty passwords are
+    /// skipped. Slow for big databases: call it off the main thread.
+    pub fn audit(&self) -> AuditReport {
+        audit::audit(self.credentials())
+    }
+
+    /// SHA-1 prefix and suffix of every non-empty password outside the recycle bin, for the
+    /// breach check: send only the prefix, match the suffix with `breach_count`.
+    pub fn breach_probes(&self) -> Vec<BreachProbe> {
+        audit::probes(self.credentials())
+    }
+
     /// True once an edit succeeded since open.
     pub fn is_dirty(&self) -> bool {
         self.lock().dirty
@@ -1005,6 +1018,18 @@ impl Vault {
         // the keepass tree step by step, so such an edit may be half applied, but the tree itself
         // stays structurally valid. Keep serving it rather than bricking an open vault.
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Every entry with its password, so the slow analysis runs without the state lock.
+    fn credentials(&self) -> Vec<Credential> {
+        let mut credentials = Vec::new();
+        self.visit_entries(|e| {
+            credentials.push(Credential {
+                entry: entry_summary(e),
+                password: field(e, fields::PASSWORD),
+            })
+        });
+        credentials
     }
 
     /// Calls `f` for every entry in tree order, outside the recycle bin.

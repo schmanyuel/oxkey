@@ -62,6 +62,8 @@ struct OxkeyApp: App {
                     .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Download Website Icons…") { session.iconOffer = .database }
                     .disabled(session.state != .unlocked || session.editor != nil || session.iconProgress != nil)
+                Button("Audit Passwords…") { session.beginAudit() }
+                    .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")
                     .disabled(!session.isDirty || session.isSaving)

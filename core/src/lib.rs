@@ -1,5 +1,6 @@
 //! Oxkey core: KDBX open/browse/edit/save, exposed to native UIs via UniFFI.
 
+mod audit;
 mod autofill;
 mod bitwarden;
 mod error;
@@ -16,6 +17,7 @@ mod totp;
 mod vault;
 mod zip;
 
+pub use audit::{breach_count, AuditReport, BreachProbe, ReusedGroup};
 pub use error::VaultError;
 pub use generator::{generate_passphrase, generate_password, GeneratedPassword, PasswordOptions};
 pub use import::{

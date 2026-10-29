@@ -44,7 +44,7 @@ All items below are committed follow-ups, roughly in order.
   Credential Exchange (macOS 26)
 - [ ] YubiKey challenge-response
 - [ ] SSH agent (KeeAgent-compatible)
-- [ ] Database audit (weak, reused, HIBP k-anonymity)
+- [x] Database audit (weak, reused, HIBP k-anonymity)
 - [x] Unlock animation: a short transition from the unlock screen into the vault instead of a hard cut
 - [x] Ask for the master password again from time to time even with Touch ID (e.g. every 7 days,
   configurable), so the user does not forget it; Touch ID works again after a correct entry

@@ -57,6 +57,29 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertFalse(session.passwordPromptDue(for: fixture, now: .now.addingTimeInterval(86_400)))
     }
 
+    func testAuditProducesReportAndLockClearsIt() async throws {
+        let session = await unlocked(fixture)
+        session.beginAudit()
+        XCTAssertTrue(session.showsAudit)
+        for _ in 0..<100 where session.auditReport == nil { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNotNil(session.auditReport)
+        XCTAssertFalse(session.isAuditing)
+        session.lock()
+        XCTAssertNil(session.auditReport)
+        XCTAssertFalse(session.showsAudit)
+    }
+
+    func testShowEntrySelectsItInAllEntriesAndLeavesSearch() async throws {
+        let session = await unlocked(fixture)
+        let id = try XCTUnwrap(session.allEntries.first?.id)
+        session.searchText = "something"
+        session.selectedGroupId = session.root?.children.first?.id
+        session.show(entryId: id)
+        XCTAssertEqual(session.searchText, "")
+        XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
+        XCTAssertEqual(session.selectedEntryId, id)
+    }
+
     func testInvalidFileSetsMessage() async {
         let garbage = fixture.deletingLastPathComponent().appendingPathComponent("garbage.kdbx")
         let session = VaultSession(defaults: testDefaults())

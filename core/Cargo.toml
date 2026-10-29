@@ -29,3 +29,4 @@ p256 = { version = "0.14.0", default-features = false, features = ["arithmetic",
 base64 = "0.22"
 idna = "1"  # IDN hosts to punycode (MIT/Apache-2.0)
 idna_adapter = "~1.1"  # unicode-rs backend (MIT/Apache); 1.2 switches to icu4x (Unicode-3.0 license)
+zxcvbn = "3"
