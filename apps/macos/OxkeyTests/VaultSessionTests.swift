@@ -933,4 +933,173 @@ final class VaultSessionTests: XCTestCase {
         await session.iconDownload?.value
         XCTAssertEqual(session.entry(id: id)?.icon, .builtin(index: 19))
     }
+
+    // MARK: Website icons for many entries
+
+    /// Hosts the favicon stub was asked for.
+    private actor FetchLog {
+        var hosts: [String] = []
+        func add(_ url: URL) { hosts.append(url.host() ?? "") }
+    }
+
+    private func iconSession(defaults: UserDefaults? = nil, favicon: @escaping @Sendable (URL) async throws -> Data)
+        async throws -> VaultSession {
+        let session = VaultSession(defaults: defaults ?? testDefaults(), fetchFavicon: favicon)
+        await session.unlock(fileURL: try tempCopy(), password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.state, .unlocked)
+        return session
+    }
+
+    /// A new group below the root with an entry per URL; returns the group and entry ids.
+    private func sites(_ session: VaultSession, _ name: String, _ urls: [String]) throws -> (String, [String]) {
+        let group = try session.createGroup(parentId: try XCTUnwrap(session.root?.id), name: name)
+        let ids = try urls.map { url in
+            try session.saveEntry(groupId: group, draft: EntryDraft(
+                id: nil, title: url, username: "", password: "", url: url, notes: ""))
+        }
+        return (group, ids)
+    }
+
+    /// The Visa entry of the fixture: default icon, https://card.example/, alone in "Cards".
+    private func cardsGroup(_ session: VaultSession) throws -> (group: String, entry: String) {
+        let cards = try XCTUnwrap(session.root?.children.first { $0.name == "Banking" }?.children.first)
+        return (cards.id, try XCTUnwrap(cards.entries.first).id)
+    }
+
+    func testBulkIconDownloadFetchesEachHostOnce() async throws {
+        let png = try samplePNG()
+        let log = FetchLog()
+        let session = try await iconSession { url in
+            await log.add(url)
+            return png
+        }
+        let (group, ids) = try sites(session, "Sites", ["https://github.com/login", "http://github.com", "https://example.org"])
+        try session.setEntryIcon(entryId: ids[2], icon: .builtin(index: 19))
+
+        let all = session.iconCandidates(.database)
+        XCTAssertEqual(all["github.com"]?.count, 2)
+        XCTAssertNil(all["example.org"])
+        XCTAssertNotNil(all["card.example"]) // the fixture's own entries count for the whole database
+
+        session.downloadIcons(.group(group))
+        XCTAssertEqual(session.iconProgress, IconProgress(done: 0, total: 1))
+        await session.bulkIconDownload?.value
+
+        let fetched = await log.hosts
+        XCTAssertEqual(fetched, ["github.com"])
+        guard case .custom(let first) = session.entry(id: ids[0])?.icon else { return XCTFail("no icon set") }
+        XCTAssertEqual(session.entry(id: ids[1])?.icon, .custom(id: first))
+        XCTAssertEqual(session.entry(id: ids[2])?.icon, .builtin(index: 19))
+        XCTAssertEqual(session.iconSummary, "2 icons downloaded.")
+        XCTAssertTrue(session.isDirty)
+        XCTAssertNil(session.iconProgress)
+    }
+
+    func testBulkIconDownloadIgnoresTheAutoDownloadSetting() async throws {
+        let png = try samplePNG()
+        let defaults = testDefaults()
+        defaults.set(false, forKey: Preferences.downloadIcons)
+        let log = FetchLog()
+        let session = try await iconSession(defaults: defaults) { url in
+            await log.add(url)
+            return png
+        }
+        session.downloadIcons(.database)
+        await session.bulkIconDownload?.value
+        let fetched = await log.hosts
+        XCTAssertTrue(fetched.contains("card.example"))
+        XCTAssertNotNil(session.iconSummary)
+    }
+
+    func testBulkIconDownloadReportsSitesWithoutIcon() async throws {
+        let png = try samplePNG()
+        let session = try await iconSession { url in
+            if url.host() == "nothing.example" { throw Favicon.NotFound(host: "nothing.example") }
+            return png
+        }
+        let (group, _) = try sites(session, "Sites", ["https://github.com", "https://nothing.example/x"])
+        session.downloadIcons(.group(group))
+        await session.bulkIconDownload?.value
+        XCTAssertEqual(session.iconSummary, "1 icon downloaded, 1 site had none.")
+    }
+
+    func testBulkIconDownloadSkipsEntriesChangedMeanwhile() async throws {
+        let png = try samplePNG()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let session = try await iconSession { _ in
+            for await _ in gate {}
+            return png
+        }
+        let cards = try cardsGroup(session)
+        session.downloadIcons(.group(cards.group))
+        try session.setEntryIcon(entryId: cards.entry, icon: .builtin(index: 19)) // before the download finishes
+        open.finish()
+        await session.bulkIconDownload?.value
+        XCTAssertEqual(session.entry(id: cards.entry)?.icon, .builtin(index: 19))
+        XCTAssertEqual(session.iconSummary, "0 icons downloaded.")
+    }
+
+    func testBulkIconDownloadStopsOnLock() async throws {
+        let png = try samplePNG()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let session = try await iconSession { _ in
+            for await _ in gate {}
+            return png
+        }
+        let cards = try cardsGroup(session)
+        session.downloadIcons(.group(cards.group))
+        XCTAssertNotNil(session.iconProgress)
+        session.lock()
+        open.finish()
+        await session.bulkIconDownload?.value
+        XCTAssertNil(session.iconProgress)
+        XCTAssertNil(session.iconSummary)
+
+        await session.unlock(fileURL: try XCTUnwrap(session.fileURL), password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.entry(id: cards.entry)?.icon, .builtin(index: 0))
+        XCTAssertFalse(session.isDirty)
+    }
+
+    func testBulkIconDownloadFetchesAtMostFourAtATime() async throws {
+        actor InFlight {
+            var now = 0, most = 0, total = 0
+            func start() { now += 1; total += 1; most = max(most, now) }
+            func end() { now -= 1 }
+        }
+        let png = try samplePNG()
+        let flight = InFlight()
+        let session = try await iconSession { _ in
+            await flight.start()
+            try? await Task.sleep(for: .milliseconds(50))
+            await flight.end()
+            return png
+        }
+        let (group, _) = try sites(session, "Sites", (1...7).map { "https://site\($0).example" })
+        session.downloadIcons(.group(group))
+        await session.bulkIconDownload?.value
+        let (most, total) = await (flight.most, flight.total)
+        XCTAssertEqual(total, 7)
+        XCTAssertLessThanOrEqual(most, 4)
+        XCTAssertGreaterThan(most, 1)
+        XCTAssertEqual(session.iconSummary, "7 icons downloaded.")
+    }
+
+    func testGroupScopeOnlyCoversThatGroup() async throws {
+        let session = try await iconSession { _ in throw URLError(.cancelled) }
+        let (a, aIds) = try sites(session, "A", ["https://a.example"])
+        _ = try sites(session, "B", ["https://b.example"])
+        XCTAssertEqual(session.iconCandidates(.group(a)), ["a.example": aIds])
+        XCTAssertNotNil(session.iconCandidates(.database)["b.example"])
+    }
+
+    func testImportOffersIconsOnlyWithWebsites() async throws {
+        let session = try await iconSession { _ in throw URLError(.cancelled) }
+        let noURLs = CsvTable(headers: ["name", "password"], rows: [["Wifi", "p"]], mapping: [.title, .password], warnings: [])
+        _ = try session.importCSV(noURLs, groupName: "Plain")
+        XCTAssertNil(session.iconOffer)
+
+        let withURLs = CsvTable(headers: ["name", "url"], rows: [["Site", "https://site.example"]], mapping: [.title, .url], warnings: [])
+        let result = try session.importCSV(withURLs, groupName: "Chrome")
+        XCTAssertEqual(session.iconOffer, .group(result.groupId))
+    }
 }

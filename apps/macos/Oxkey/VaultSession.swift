@@ -34,6 +34,15 @@ struct EditorRequest: Identifiable {
     let entry: EntryDetail?
 }
 
+/// What a bulk icon download covers: the whole database or one group with its subgroups.
+enum IconScope: Equatable { case database, group(String) }
+
+/// A running bulk icon download, counted in hosts.
+struct IconProgress: Equatable {
+    var done: Int
+    var total: Int
+}
+
 @MainActor
 @Observable
 final class VaultSession {
@@ -247,6 +256,9 @@ final class VaultSession {
     /// Drops the vault without asking. Use `requestLock` where unsaved edits may exist.
     func lock() {
         attempt += 1
+        cancelIconDownload()
+        iconOffer = nil
+        iconSummary = nil
         vault = nil
         iconCache = [:]
         upgradeThen = nil
@@ -378,10 +390,12 @@ final class VaultSession {
 
     /// Every entry outside the recycle bin (root entries included), sorted by title.
     var allEntries: [EntrySummary] {
-        func collect(_ group: GroupNode) -> [EntrySummary] {
-            group.id == recycleBinId ? [] : group.entries + group.children.flatMap(collect)
-        }
-        return (root.map(collect) ?? []).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        (root.map(entries(in:)) ?? []).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// The group's entries and those of its subgroups, leaving out the recycle bin.
+    private func entries(in group: GroupNode) -> [EntrySummary] {
+        group.id == recycleBinId ? [] : group.entries + group.children.flatMap(entries(in:))
     }
 
     var showsAllEntries: Bool { !isSearching && selectedGroupId == Self.allEntriesId }
@@ -464,6 +478,85 @@ final class VaultSession {
 
     private static let defaultIcon = EntryIcon.builtin(index: 0)
 
+    /// Set by the Download Website Icons menu command and after an import with websites: the UI
+    /// asks, then calls `downloadIcons` or clears it.
+    var iconOffer: IconScope?
+    /// Non-nil while a bulk icon download runs.
+    private(set) var iconProgress: IconProgress?
+    /// Result of the last bulk icon download that finished; the UI shows and clears it.
+    var iconSummary: String?
+    /// The last bulk icon download; tests await it.
+    @ObservationIgnored private(set) var bulkIconDownload: Task<Void, Never>?
+
+    /// Lowercased host -> ids of the entries in `scope` (outside the recycle bin) that have the
+    /// default icon and a website URL.
+    func iconCandidates(_ scope: IconScope) -> [String: [String]] {
+        iconWork(scope).mapValues { $0.map(\.id) }
+    }
+
+    private func iconWork(_ scope: IconScope) -> [String: [EntrySummary]] {
+        let top = switch scope {
+        case .database: root
+        case .group(let id): isInRecycleBin(groupId: id) ? nil : root?.find(id)
+        }
+        var hosts: [String: [EntrySummary]] = [:]
+        for entry in top.map(entries(in:)) ?? [] where entry.icon == Self.defaultIcon {
+            if let host = Favicon.siteURL(entry.url)?.host()?.lowercased() { hosts[host, default: []].append(entry) }
+        }
+        return hosts
+    }
+
+    /// Fetches the website icon of every candidate in `scope` (one fetch per host, at most 4 at a
+    /// time) and gives it to the entries that still have the default icon and the same URL, in one
+    /// edit. Started by the user, so `Preferences.downloadIcons` does not apply. No-op while one runs.
+    func downloadIcons(_ scope: IconScope) {
+        guard vault != nil, iconProgress == nil else { return }
+        let work = iconWork(scope)
+        let sites = work.compactMap { host, entries in Favicon.siteURL(entries[0].url).map { (host, $0) } }
+        let token = attempt
+        let fetch = fetchFavicon
+        iconProgress = IconProgress(done: 0, total: sites.count)
+        bulkIconDownload = Task {
+            var icons: [String: Data] = [:]
+            var failed = 0
+            await withTaskGroup(of: (String, Data?).self) { group in
+                var pending = sites[...]
+                for (host, site) in pending.prefix(4) { group.addTaskUnlessCancelled { (host, try? await fetch(site)) } }
+                pending = pending.dropFirst(4)
+                while let (host, png) = await group.next() {
+                    if let png { icons[host] = png } else { failed += 1 }
+                    if !Task.isCancelled { iconProgress?.done += 1 }
+                    if let (next, site) = pending.popFirst() {
+                        group.addTaskUnlessCancelled { (next, try? await fetch(site)) }
+                    }
+                }
+            }
+            // cancelled (by lock() too): cancelIconDownload cleared the progress already
+            guard !Task.isCancelled, token == attempt else { return }
+            iconProgress = nil
+            let apply = work.flatMap { host, entries in
+                icons[host].map { png in entries.map { ($0, png) } } ?? []
+            }.filter { seen, _ in
+                entry(id: seen.id).map { $0.icon == Self.defaultIcon && $0.url == seen.url } == true
+            }
+            var changed = 0
+            if !apply.isEmpty {
+                try? mutate { vault in
+                    for (seen, png) in apply where (try? vault.setEntryIconImage(entryId: seen.id, png: png)) != nil {
+                        changed += 1
+                    }
+                }
+            }
+            let downloaded = "\(changed) \(changed == 1 ? "icon" : "icons") downloaded"
+            iconSummary = failed == 0 ? "\(downloaded)." : "\(downloaded), \(failed) \(failed == 1 ? "site" : "sites") had none."
+        }
+    }
+
+    func cancelIconDownload() {
+        bulkIconDownload?.cancel()
+        iconProgress = nil
+    }
+
     /// Gives the entry a custom icon from PNG data; returns the icon id.
     @discardableResult
     func setEntryIconImage(entryId: String, png: Data) throws -> String {
@@ -530,6 +623,7 @@ final class VaultSession {
         guard let rootId = root?.id else { throw VaultError.InvalidOperation(message: "The database is locked.") }
         let result = try mutate { try $0.importCsv(parentId: rootId, groupName: groupName, table: table) }
         selectedGroupId = result.groupId
+        if !iconCandidates(.group(result.groupId)).isEmpty { iconOffer = .group(result.groupId) }
         return result
     }
 
