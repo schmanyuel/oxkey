@@ -196,6 +196,7 @@ struct BrowserView: View {
                     }
                 }
                 .background(NoNativeSelectionHighlight())
+                .scrollContentBackground(.hidden)
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
                 .onChange(of: session.selectedGroupId, initial: true) {
                     // open the path to the selected group
@@ -221,6 +222,7 @@ struct BrowserView: View {
                            role: .destructive) { delete(entry) }
                 }
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if entries.isEmpty {
                     if session.isSearching {
@@ -352,6 +354,9 @@ struct BrowserView: View {
             Text("Everything in the Recycle Bin is deleted permanently. This cannot be undone.")
         }
         .frame(minWidth: 820, minHeight: 480)
+        // the unlock screen's brand look, dark in light mode too; WindowGuard darkens the window
+        .background(HorizonBackground())
+        .environment(\.colorScheme, .dark)
     }
 
     private var databaseName: String {

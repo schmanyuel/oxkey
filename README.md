@@ -30,7 +30,7 @@ Early MVP, not audited. Do not trust it with real passwords unless you have back
 - A KDBX 3.1 database is upgraded to KDBX 4 only after you confirm.
 - Lock with Cmd+L to drop the decrypted database from memory.
 - Passkeys, stored as KeePassXC and Strongbox store them (`KPEX_PASSKEY_*` fields), so passkeys from those apps and from a Bitwarden JSON import (P-256 keys) are kept in the database. An entry shows its passkey read-only: website, username, credential ID, user handle and public key. Revealing or copying the private key asks for Touch ID or the Mac's password first. Signing in with passkeys is not supported yet.
-- The unlock screen puts Touch ID first and stays dark in light and dark appearance. Unlocking fades the vault in (skipped with Reduce Motion); locking is instant.
+- The unlock screen puts Touch ID first. It and the vault share one look: near-black with an orange horizon glow, dark in light and dark appearance. Unlocking fades the vault in (skipped with Reduce Motion); locking is instant.
 - Touch ID unlock per database (opt-in checkbox). The master password is kept in the data protection keychain, readable only after Touch ID, on this Mac only, and invalidated when fingerprints change.
 - Remembers the last opened database and asks for Touch ID right at launch when it is set up.
 - Save/Discard prompt on lock, close and quit when there are unsaved changes.

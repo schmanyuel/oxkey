@@ -184,7 +184,7 @@ private struct MainWindowOpener: View {
 }
 
 /// Marks the window as edited while there are unsaved changes and asks before closing it.
-/// Keeps the window dark (titlebar included) behind the always-dark unlock screen.
+/// Keeps the window dark (titlebar included) behind the always-dark unlock screen and vault.
 private struct WindowGuard: NSViewRepresentable {
     let session: VaultSession
 
@@ -226,7 +226,7 @@ private struct WindowGuard: NSViewRepresentable {
         /// toolbar layout of the unlocked window. Re-applied when the window gains or loses focus
         /// (Touch ID prompt), which otherwise brings the bar back.
         func style(_ window: NSWindow) {
-            window.appearance = locked ? NSAppearance(named: .darkAqua) : nil
+            window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = locked
             window.titleVisibility = locked ? .hidden : .visible
             if locked { window.styleMask.insert(.fullSizeContentView) }
