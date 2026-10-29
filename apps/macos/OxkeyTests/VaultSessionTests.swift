@@ -25,6 +25,38 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNil(session.root)
     }
 
+    func testPasswordPromptNotDueWithoutStamp() {
+        let defaults = testDefaults()
+        let session = VaultSession(defaults: defaults)
+        XCTAssertFalse(session.passwordPromptDue(for: fixture))
+        // a database seen for the first time starts its interval now
+        XCTAssertNotNil(defaults.dictionary(forKey: Preferences.passwordUnlocks)?[fixture.path])
+    }
+
+    func testPasswordPromptDueAfterInterval() {
+        let session = VaultSession(defaults: testDefaults())
+        XCTAssertFalse(session.passwordPromptDue(for: fixture))
+        XCTAssertFalse(session.passwordPromptDue(for: fixture, now: .now.addingTimeInterval(6 * 86_400)))
+        XCTAssertTrue(session.passwordPromptDue(for: fixture, now: .now.addingTimeInterval(8 * 86_400)))
+    }
+
+    func testPasswordPromptNeverDueWhenOff() {
+        let defaults = testDefaults()
+        defaults.set(0, forKey: Preferences.passwordPromptDays)
+        let session = VaultSession(defaults: defaults)
+        XCTAssertFalse(session.passwordPromptDue(for: fixture))
+        XCTAssertFalse(session.passwordPromptDue(for: fixture, now: .now.addingTimeInterval(400 * 86_400)))
+    }
+
+    func testPasswordUnlockRestartsInterval() async {
+        let session = VaultSession(defaults: testDefaults())
+        XCTAssertFalse(session.passwordPromptDue(for: fixture))
+        XCTAssertTrue(session.passwordPromptDue(for: fixture, now: .now.addingTimeInterval(10 * 86_400)))
+        await session.unlock(fileURL: fixture, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertFalse(session.passwordPromptDue(for: fixture, now: .now.addingTimeInterval(86_400)))
+    }
+
     func testInvalidFileSetsMessage() async {
         let garbage = fixture.deletingLastPathComponent().appendingPathComponent("garbage.kdbx")
         let session = VaultSession(defaults: testDefaults())

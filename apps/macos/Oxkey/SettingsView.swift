@@ -21,10 +21,15 @@ enum Preferences {
     static let browserIntegration = "browserIntegration"
     /// String: path of the database opened or created last, chosen again at launch.
     static let lastDatabase = "lastDatabase"
+    /// Int: days after typing the master password until Touch ID asks for it again; 0 = never.
+    static let passwordPromptDays = "passwordPromptDays"
+    /// Dictionary: database path -> Date the master password was last typed.
+    static let passwordUnlocks = "passwordUnlocks"
 
     static func register(in defaults: UserDefaults) {
         defaults.register(defaults: [
             autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true, downloadIcons: true,
+            passwordPromptDays: 7,
             browserIntegration: false,
             quickSearchKeyCode: Int(Shortcut.standard.keyCode),
             quickSearchModifiers: Int(Shortcut.standard.modifiers),
@@ -37,6 +42,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.autoSave) private var autoSave = true
     @AppStorage(Preferences.autoLockMinutes) private var autoLockMinutes = 5
     @AppStorage(Preferences.lockOnSleep) private var lockOnSleep = true
+    @AppStorage(Preferences.passwordPromptDays) private var passwordPromptDays = 7
     @AppStorage(Preferences.quickSearch) private var quickSearchOn = true
     @AppStorage(Preferences.downloadIcons) private var downloadIcons = true
     @AppStorage(Preferences.quickSearchKeyCode) private var keyCode = Int(Shortcut.standard.keyCode)
@@ -73,6 +79,16 @@ struct SettingsView: View {
                 Toggle("Lock when the Mac sleeps or the screen locks", isOn: $lockOnSleep)
             } footer: {
                 Text("Unsaved changes are saved before locking when automatic saving is on. An open entry editor is closed without saving.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Picker("Ask for the master password again", selection: $passwordPromptDays) {
+                    Text("Never").tag(0)
+                    ForEach([7, 14, 30], id: \.self) { Text("Every \($0) days").tag($0) }
+                }
+            } footer: {
+                Text("Even with Touch ID, so you do not forget it. Touch ID works again after you enter it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

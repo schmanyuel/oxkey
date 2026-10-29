@@ -16,6 +16,9 @@ struct UnlockView: View {
     @State private var confirmPassword = ""
     /// Touch ID is set up for the chosen database.
     @State private var hasTouchID = false
+    /// Touch ID is paused until the master password is typed again (see `Preferences.passwordPromptDays`).
+    @State private var passwordDue = false
+    @AppStorage(Preferences.passwordPromptDays) private var passwordPromptDays = 7
     /// Checkbox: store the credentials for Touch ID after unlocking (or creating).
     @State private var rememberTouchID = false
     /// Bumped on every new error message: shakes the password field.
@@ -34,7 +37,7 @@ struct UnlockView: View {
         return isCreating ? !password.isEmpty && password == confirmPassword : session.fileURL != nil
     }
     /// The round Touch ID button is the main control; it replaces the "next time" checkbox.
-    private var showsTouchIDButton: Bool { hasTouchID && !isCreating && session.fileURL != nil }
+    private var showsTouchIDButton: Bool { hasTouchID && !passwordDue && !isCreating && session.fileURL != nil }
 
     private var title: String {
         if isCreating { return "New Database" }
@@ -134,6 +137,14 @@ struct UnlockView: View {
                 Toggle("Unlock with Touch ID next time", isOn: $rememberTouchID)
                     .toggleStyle(.checkbox)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 12)
+            }
+
+            if passwordDue && !isCreating {
+                Text("For safety, enter your master password every \(passwordPromptDays) days. Touch ID works again afterwards.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
             }
 
@@ -306,6 +317,7 @@ struct UnlockView: View {
 
     private func refreshTouchID() {
         hasTouchID = newFileURL == nil && session.fileURL.map(session.hasTouchID(for:)) == true
+        passwordDue = hasTouchID && session.fileURL.map { session.passwordPromptDue(for: $0) } == true
         rememberTouchID = hasTouchID
         focus = .password
     }

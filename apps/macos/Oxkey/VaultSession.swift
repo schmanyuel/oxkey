@@ -144,6 +144,29 @@ final class VaultSession {
     /// for Touch ID; nil leaves Touch ID as it is.
     func unlock(fileURL: URL, password: String, keyfileURL: URL?, rememberTouchID: Bool? = nil) async {
         await unlock(fileURL: fileURL, password: password, keyfilePath: keyfileURL?.path, rememberTouchID: rememberTouchID)
+        if state == .unlocked { stampPasswordUnlock(fileURL) }
+    }
+
+    /// Touch ID is paused for this database: the master password was last typed more than
+    /// `Preferences.passwordPromptDays` ago. The stored credentials stay; typing the password
+    /// restarts the interval. A database seen for the first time starts its interval now.
+    func passwordPromptDue(for fileURL: URL, now: Date = .now) -> Bool {
+        guard let last = passwordStamps()[fileURL.path] else {
+            stampPasswordUnlock(fileURL, at: now)
+            return false
+        }
+        let days = defaults.integer(forKey: Preferences.passwordPromptDays)
+        return days > 0 && now.timeIntervalSince(last) > Double(days) * 86_400
+    }
+
+    private func passwordStamps() -> [String: Date] {
+        defaults.dictionary(forKey: Preferences.passwordUnlocks) as? [String: Date] ?? [:]
+    }
+
+    private func stampPasswordUnlock(_ fileURL: URL, at date: Date = .now) {
+        var stamps = passwordStamps()
+        stamps[fileURL.path] = date
+        defaults.set(stamps, forKey: Preferences.passwordUnlocks)
     }
 
     @discardableResult
@@ -163,6 +186,7 @@ final class VaultSession {
         await load(fileURL, remember: rememberTouchID ? credential : nil) {
             try Vault.create(path: path, password: password, keyfilePath: keyPath)
         }
+        if state == .unlocked { stampPasswordUnlock(fileURL) }
     }
 
     // MARK: Touch ID
@@ -191,7 +215,8 @@ final class VaultSession {
     /// Asks for Touch ID and unlocks with the stored credentials. Cancelling does nothing. Stored
     /// credentials that no longer open the database are deleted.
     func unlockWithTouchID(fileURL: URL) async {
-        guard state != .unlocking else { return }
+        // paused: the unlock screen asks for the password (and says why)
+        guard state != .unlocking, !passwordPromptDue(for: fileURL) else { return }
         self.fileURL = fileURL
         errorMessage = nil
         let store = touchID
