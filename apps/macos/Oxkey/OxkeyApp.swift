@@ -21,10 +21,17 @@ struct OxkeyApp: App {
             Group {
                 if session.state == .unlocked {
                     BrowserView()
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
                     UnlockView()
+                        .transition(.opacity)
                 }
             }
+            // Only unlocking is animated: locking must hide the vault at once.
+            .animation(
+                session.state == .unlocked && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                    ? .easeInOut(duration: 0.35) : nil,
+                value: session.state == .unlocked)
             .background(WindowGuard(session: session))
             .background(MainWindowOpener(quickSearch: quickSearch, browser: browser))
             .modifier(SessionDialogs(session: session))
