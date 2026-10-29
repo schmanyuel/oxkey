@@ -193,6 +193,13 @@ struct UnlockView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Unlock with Touch ID")
             .disabled(isUnlocking)
+            // the "next time" checkbox is hidden while this button shows: the way to turn Touch ID off
+            .contextMenu {
+                Button("Forget Touch ID for This Database") {
+                    session.forgetTouchID(for: url)
+                    refreshTouchID()
+                }
+            }
             Text("Unlock with Touch ID")
                 .font(.callout)
                 .foregroundStyle(.secondary)

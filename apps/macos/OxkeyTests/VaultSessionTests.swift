@@ -217,6 +217,19 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertFalse(session.hasTouchID(for: url))
     }
 
+    func testForgetTouchIDRemovesStoredCredentials() async throws {
+        try XCTSkipUnless(TouchIDStore.isAvailable, "no Touch ID on this Mac")
+        let url = try tempCopy()
+        let store = testTouchIDStore()
+        addTeardownBlock { store.remove(for: url) }
+        let session = VaultSession(touchID: store, defaults: testDefaults())
+        try store.store(.init(password: "weakbox-test", keyfilePath: nil), for: url)
+        XCTAssertTrue(session.hasTouchID(for: url))
+
+        session.forgetTouchID(for: url)
+        XCTAssertFalse(session.hasTouchID(for: url))
+    }
+
     /// Another app changes the file in a way the save cannot merge (it no longer opens), so it
     /// refuses with `ChangedOnDisk`.
     private func damageOnDisk(_ url: URL) throws {

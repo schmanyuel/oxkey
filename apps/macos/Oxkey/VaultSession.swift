@@ -174,6 +174,11 @@ final class VaultSession {
         TouchIDStore.isAvailable && touchID.hasCredential(for: fileURL)
     }
 
+    /// Deletes the stored Touch ID credentials for this database; the next unlock needs the password.
+    func forgetTouchID(for fileURL: URL) {
+        touchID.remove(for: fileURL)
+    }
+
     /// Once per app run, when the unlock screen first shows: asks for Touch ID right away if it is
     /// set up for the last database. Later unlock screens (after locking) wait for the button.
     func offerTouchIDAtLaunch() async {
