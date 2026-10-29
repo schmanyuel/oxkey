@@ -52,6 +52,8 @@ struct OxkeyApp: App {
                     .disabled(session.state == .unlocking || session.isSaving || session.editor != nil)
                 Button("Import…") { session.importRequested = true }
                     .disabled(session.state != .unlocked || session.editor != nil)
+                Button("Download Website Icons…") { session.iconOffer = .database }
+                    .disabled(session.state != .unlocked || session.editor != nil || session.iconProgress != nil)
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")
                     .disabled(!session.isDirty || session.isSaving)
@@ -85,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The three alerts that can come from menu commands as well as from the browser.
+/// The alerts that can come from menu commands as well as from the browser.
 private struct SessionDialogs: ViewModifier {
     @Bindable var session: VaultSession
 
@@ -121,6 +123,41 @@ private struct SessionDialogs: ViewModifier {
             } message: {
                 Text(session.actionAlertMessage)
             }
+            // `presenting` hands the actions the scope as it was when the alert appeared.
+            .alert(
+                iconOfferTitle,
+                isPresented: Binding(get: { session.iconOffer != nil }, set: { if !$0 { session.iconOffer = nil } }),
+                presenting: session.iconOffer
+            ) { scope in
+                if session.iconCandidates(scope).values.joined().isEmpty {
+                    Button("OK", role: .cancel) {}
+                } else {
+                    Button("Download") { session.downloadIcons(scope) }
+                    Button("Not Now", role: .cancel) {}
+                }
+            } message: { scope in
+                if !session.iconCandidates(scope).values.joined().isEmpty {
+                    Text("Oxkey contacts each website once to fetch its icon. Entries that already have an icon are not changed.")
+                }
+            }
+            .alert(
+                "Website Icons",
+                isPresented: Binding(get: { session.iconSummary != nil }, set: { if !$0 { session.iconSummary = nil } }),
+                presenting: session.iconSummary
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { summary in
+                Text(summary)
+            }
+    }
+
+    private var iconOfferTitle: String {
+        let n = session.iconOffer.map { session.iconCandidates($0).values.joined().count } ?? 0
+        return switch n {
+        case 0: "No entries need a website icon."
+        case 1: "Download website icons for 1 entry?"
+        default: "Download website icons for \(n) entries?"
+        }
     }
 }
 

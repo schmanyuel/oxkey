@@ -213,6 +213,10 @@ struct BrowserView: View {
                     if showsBinContents {
                         Button("Restore") { attempt { try session.restore(id: entry.id) } }
                     }
+                    Divider()
+                    Button("Download Website Icons…") { session.iconOffer = .database }
+                        .disabled(session.iconProgress != nil)
+                    Divider()
                     Button(session.deletesPermanently(id: entry.id) ? "Delete Permanently…" : "Move to Recycle Bin",
                            role: .destructive) { delete(entry) }
                 }
@@ -269,6 +273,16 @@ struct BrowserView: View {
         }
         .navigationTitle(title)
         .toolbar {
+            if let progress = session.iconProgress {
+                ToolbarItemGroup {
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                        .frame(width: 80)
+                    Text("Icons \(progress.done)/\(progress.total)")
+                        .monospacedDigit()
+                    Button { session.cancelIconDownload() } label: { Label("Stop", systemImage: "xmark.circle") }
+                        .help("Stop Downloading Icons")
+                }
+            }
             ToolbarItemGroup {
                 Button { session.beginNewEntry() } label: { Label("New Entry", systemImage: "plus") }
                     .help("New Entry (⌘N)")
