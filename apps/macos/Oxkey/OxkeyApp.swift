@@ -182,7 +182,14 @@ private struct WindowGuard: NSViewRepresentable {
     let session: VaultSession
 
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context: Context) -> NSView {
+        // updateNSView runs before the view has a window and not again while locked, so the
+        // first window style has to come from here
+        let anchor = WindowAnchor()
+        let coordinator = context.coordinator
+        anchor.onWindow = { coordinator.style($0) }
+        return anchor
+    }
 
     func updateNSView(_ view: NSView, context: Context) {
         let dirty = session.isDirty
@@ -225,6 +232,14 @@ private struct WindowGuard: NSViewRepresentable {
                 }
             }
         }
+    }
+}
+
+private final class WindowAnchor: NSView {
+    var onWindow: ((NSWindow) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        if let window { onWindow?(window) }
     }
 }
 
