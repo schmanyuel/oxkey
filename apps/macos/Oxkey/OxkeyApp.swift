@@ -212,6 +212,7 @@ private struct WindowGuard: NSViewRepresentable {
         var locked = true
         private weak var styled: NSWindow?
         private var observers: [NSObjectProtocol] = []
+        private var transparency: NSKeyValueObservation?
 
         /// While locked the titlebar is see-through so the horizon gradient runs under it instead
         /// of a grey bar. fullSizeContentView stays on afterwards: taking it off again breaks the
@@ -224,6 +225,14 @@ private struct WindowGuard: NSViewRepresentable {
             if locked { window.styleMask.insert(.fullSizeContentView) }
             guard styled !== window else { return }
             styled = window
+            // the system turns the transparency off again once the window is key; put it back
+            transparency = window.observe(\.titlebarAppearsTransparent) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    if let self, self.locked, let window = self.styled, !window.titlebarAppearsTransparent {
+                        window.titlebarAppearsTransparent = true
+                    }
+                }
+            }
             observers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map {
                 NotificationCenter.default.addObserver(forName: $0, object: window, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated {
