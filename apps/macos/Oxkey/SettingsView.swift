@@ -159,7 +159,7 @@ private struct ShortcutRecorder: View {
         let window = NSApp.keyWindow
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: window, queue: .main
-        ) { _ in stop() }
+        ) { _ in MainActor.assumeIsolated { stop() } }  // queue: .main
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.window === window else {
                 stop()
