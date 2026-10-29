@@ -8,9 +8,9 @@ final class BrowserPairingTests: XCTestCase {
     private let service = "dev.oxkey.browser-pairing.tests.\(UUID())"
     private var pairing: BrowserPairing!
 
-    override func setUp() {
-        // XCTest calls setUp on the main thread; the pre-Xcode 26 SDK does not annotate it
-        MainActor.assumeIsolated { pairing = BrowserPairing(service: service) }
+    // async: the sync setUp is not main-actor annotated in the SDK that CI uses (Xcode 16.4)
+    override func setUp() async throws {
+        pairing = BrowserPairing(service: service)
     }
 
     override func tearDown() {
