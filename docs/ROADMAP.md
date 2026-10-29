@@ -58,7 +58,7 @@ running Mac app over native messaging (`docs/specs/2026-10-23-browser-extension.
 core with a server source stays the later item in "Self-hosted sync server + browser extension".
 KeePassXC-Browser would need the Mac app running and cannot reach a remote vault.
 
-- [ ] Browser extension via the Mac app (native messaging, MV3) for Brave, Helium,
+- [x] Browser extension via the Mac app (native messaging, MV3) for Brave, Helium,
   ungoogled-Chromium and Firefox: keyboard-first dropdown under login and one-time-code fields,
   save/update card, generator that saves the entry at once, toolbar popup with search and new
   entry. Ports are part of the site (core matching, also for macOS AutoFill). Personal

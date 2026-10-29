@@ -16,9 +16,11 @@ Oxkey: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + Sw
 ```sh
 make build        # Rust core -> XCFramework (only if core/ changed) -> xcodegen -> Release app
 make test         # cargo test + swift test + xcodebuild test
+make extension   # build the browser extension into target/extension/ (chromium/, firefox/ + zip)
 make install      # build, quit running Oxkey gracefully, copy to /Applications, launch
 OXKEY_AUTOFILL=1 make build   # also build the AutoFill extension (apps/macos/autofill.yml; paid team only)
 
+(cd extension && npm test)                         # extension unit tests (node:test)
 cargo test -p oxkey-core                           # core only (fast, no Xcode needed)
 cargo test -p oxkey-core --test edit bin           # one integration test file, name filter
 swift test --package-path apps/macos/OxkeyKit      # binding smoke tests
@@ -40,6 +42,7 @@ CI (`.github/workflows/rust.yml`) only runs `cargo build`/`cargo test` on Linux,
 apps/macos/Oxkey/         SwiftUI app; VaultSession.swift is the single state owner
 apps/macos/OxkeyAutoFill/ Password AutoFill extension (sandboxed, ASCredentialProviderViewController)
 apps/macos/Shared/        Swift files compiled into both app and extension (TouchIDStore, AutoFillShare)
+extension/                MV3 browser extension (plain JS, Chromium + Firefox), talks to the app over native messaging
 apps/macos/OxkeyKit/      Swift package wrapping the XCFramework + generated bindings
 core/                     crate oxkey-core, exported via #[uniffi::export]
 uniffi-bindgen/           binding generator binary used by the build script
@@ -60,6 +63,7 @@ uniffi-bindgen/           binding generator binary used by the build script
 - `TouchIDStore`: master password in the data-protection keychain with `.biometryCurrentSet`; needs a team-signed build (`DEVELOPMENT_TEAM` in `project.yml`). App runs without App Sandbox (atomic save writes next to the database).
 - `QuickSearch` (global panel, shortcut configurable in Settings, default Shift+Cmd+Space), `AutoLockMonitor` (idle/sleep/screen lock), `Clipboard` (30 s clear, local-only).
 - AutoFill: the sandboxed extension cannot read the database path, so `AutoFillShare` copies the encrypted file plus its original path into the app group container after every open and save (only while Oxkey is enabled in the AutoFill settings) and replaces the system's suggestions (`ASCredentialIdentityStore`) with `Vault::credential_identities`. The extension unlocks that copy with `Vault::open_bytes` on every request (Touch ID item shared via the keychain access group); URL matching is `Vault::entries_for_url`. The extension target lives in `apps/macos/autofill.yml`, included only with `OXKEY_AUTOFILL=1`: its entitlement needs a paid Developer Program team, the default build (free team) has no extension and `AutoFillShare` then never shares anything.
+- Browser extension: `extension/` talks to `oxkey-native-host` (embedded helper, `apps/macos/OxkeyNativeHost/`), which relays frames over a Unix socket to `BrowserBridge` in the app. Browsers are paired once (shared secret in the keychain, HMAC challenge per connection); the toggle is Settings > Browser integration. The bridge reuses `VaultSession`, `Vault::entries_for_url` and `Vault::check_login`/`save_login`. Spec: `docs/specs/2026-10-23-browser-extension.md`.
 - `Favicon.swift` is the app's only network access: when the user asks to download an entry icon, and after saving an entry with a URL and the default icon (`VaultSession.downloadIconIfDefault`, off with `Preferences.downloadIcons`).
 - App tests in `apps/macos/OxkeyTests/` exercise `VaultSession` against real temp databases.
 
