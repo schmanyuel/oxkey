@@ -50,7 +50,6 @@ struct UnlockView: View {
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(HorizonBackground())
         // a brand surface, dark in light mode too; WindowGuard darkens the titlebar to match
         .environment(\.colorScheme, .dark)
         .fileImporter(

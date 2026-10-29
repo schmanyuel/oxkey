@@ -354,8 +354,8 @@ struct BrowserView: View {
             Text("Everything in the Recycle Bin is deleted permanently. This cannot be undone.")
         }
         .frame(minWidth: 820, minHeight: 480)
-        // the unlock screen's brand look, dark in light mode too; WindowGuard darkens the window
-        .background(HorizonBackground())
+        // the horizon look comes from behind (OxkeyApp), dark in light mode too; WindowGuard
+        // darkens the window
         .environment(\.colorScheme, .dark)
     }
 

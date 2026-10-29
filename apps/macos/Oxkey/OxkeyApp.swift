@@ -32,6 +32,7 @@ struct OxkeyApp: App {
                 session.state == .unlocked && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
                     ? .easeInOut(duration: 0.35) : nil,
                 value: session.state == .unlocked)
+            .background(HorizonBackground(inVault: session.state == .unlocked))
             .background(WindowGuard(session: session))
             .background(MainWindowOpener(quickSearch: quickSearch, browser: browser))
             .modifier(SessionDialogs(session: session))
