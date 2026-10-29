@@ -9,7 +9,8 @@ final class BrowserPairingTests: XCTestCase {
     private var pairing: BrowserPairing!
 
     override func setUp() {
-        pairing = BrowserPairing(service: service)
+        // XCTest calls setUp on the main thread; the pre-Xcode 26 SDK does not annotate it
+        MainActor.assumeIsolated { pairing = BrowserPairing(service: service) }
     }
 
     override func tearDown() {
