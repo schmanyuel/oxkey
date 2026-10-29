@@ -20,8 +20,8 @@ struct HorizonBackground: View {
                 .overlay {
                     // the bottom source: faint on the unlock screen, the only one in the vault
                     RadialGradient(
-                        colors: [Self.glow.opacity(inVault ? 0.22 : 0.10), .clear],
-                        center: UnitPoint(x: 0.5, y: 1.1), startRadius: 0, endRadius: width * (inVault ? 0.7 : 0.6)
+                        colors: [Self.glow.opacity(inVault ? 0.28 : 0.10), .clear],
+                        center: UnitPoint(x: 0.5, y: 1.1), startRadius: 0, endRadius: width * (inVault ? 0.75 : 0.6)
                     )
                 }
                 .overlay {
