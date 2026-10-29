@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Linux: the core has to stay platform-neutral.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - run: cargo build --verbose
+    - run: cargo test --verbose
+
+  # macOS: extension tests, core, Swift package and app tests (`make test`). Signed ad hoc and
+  # without entitlements, because there is no team here, so the data protection keychain is not
+  # available: the two suites that need it (browser pairing and bridge) are skipped.
+  mac:
+    runs-on: macos-15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    - run: brew install xcodegen
+    - run: >
+        make test XCODEBUILD_FLAGS="CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS=
+        -skip-testing:OxkeyTests/BrowserBridgeTests -skip-testing:OxkeyTests/BrowserPairingTests"

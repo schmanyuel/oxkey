@@ -5,7 +5,9 @@
 XCFRAMEWORK := apps/macos/OxkeyKit/OxkeyCoreFFI.xcframework/Info.plist
 PROJECT := apps/macos/Oxkey.xcodeproj/project.pbxproj
 APP := target/xcode/Build/Products/Release/Oxkey.app
-XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -allowProvisioningUpdates
+# CI replaces the flags to build ad-hoc signed, without a team (see .github/workflows/ci.yml).
+XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
+XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
 .PHONY: build install test extension
 

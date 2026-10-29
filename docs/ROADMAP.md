@@ -49,7 +49,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Ask for the master password again from time to time even with Touch ID (e.g. every 7 days,
   configurable), so the user does not forget it; Touch ID works again after a correct entry
 - [ ] Signing, notarization, Sparkle or App Store distribution
-- [ ] CI: `cargo test`, `swift test`, app build on GitHub Actions
+- [x] CI: `cargo test` on Linux, `make test` on macOS (extension, core, Swift package, app; ad-hoc
+  signed, so the keychain-bound browser pairing and bridge tests are skipped) on GitHub Actions
 
 ## Browser
 
