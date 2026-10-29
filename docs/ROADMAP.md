@@ -30,6 +30,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] Auto-lock on idle / sleep / screen lock
 - [x] Auto-save after every edit (core saves a snapshot, so edits continue during the KDF)
 - [x] Tags, custom icons, favicons
+- [x] Redesign: Touch ID first unlock screen, All Entries with counts, coloured group symbols,
+  website icons for all entries (offered after import)
 - [x] Merge on external change (instead of refusing save); refuses when attachments do not line up
   (keepass crate limitation) and keeps this database's settings over the other file's
 - [x] macOS Password AutoFill extension (ASCredentialProviderViewController): URL matching in the
