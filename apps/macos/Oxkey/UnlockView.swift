@@ -76,16 +76,19 @@ struct UnlockView: View {
                 chooseNewFile()
             }
         }
-        .task { await session.offerTouchIDAtLaunch() }
-        .onAppear(perform: focusFirstControl)
+        .task {
+            await session.offerTouchIDAtLaunch()
+            // back from a cancelled launch prompt: typing the password needs no click or Tab
+            focus = .password
+        }
+        .onAppear { focus = .password }
         .onChange(of: session.fileURL, initial: true) { refreshTouchID() }
         .onChange(of: newFileURL) { refreshTouchID() }
         .onChange(of: session.state) {
             // Touch ID may have been set up or removed by the last unlock
             if session.state == .locked { refreshTouchID() }
             if session.state == .locked && session.errorMessage == nil { password = "" }
-            // after a failed attempt the user retypes, Touch ID button or not
-            if session.state == .locked && session.errorMessage != nil { focus = .password }
+            if session.state == .locked { focus = .password }
         }
         .onChange(of: session.errorMessage) {
             if session.errorMessage != nil && !reduceMotion { shakes += 1 }
@@ -298,12 +301,7 @@ struct UnlockView: View {
     private func refreshTouchID() {
         hasTouchID = newFileURL == nil && session.fileURL.map(session.hasTouchID(for:)) == true
         rememberTouchID = hasTouchID
-        focusFirstControl()
-    }
-
-    /// The password field, unless the Touch ID button is the first control (its prompt is up at launch).
-    private func focusFirstControl() {
-        focus = showsTouchIDButton ? nil : .password
+        focus = .password
     }
 
     private func leaveCreate() {
