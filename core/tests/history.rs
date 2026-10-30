@@ -206,3 +206,68 @@ fn keepassxc_sees_history_oldest_first() {
     assert!(pos("old-pass-1") < pos("old-pass-2"));
     assert!(pos("old-pass-2") < pos(">bank-pass-3<"));
 }
+
+/// Opens a copy of the fixture whose metadata carries the given history limits.
+fn open_with_limits(path: &str, items: Option<isize>, size: Option<isize>) -> Arc<Vault> {
+    let key = || DatabaseKey::new().with_password(PASSWORD);
+    let mut db = Database::parse(&fs::read(path).unwrap(), key()).unwrap();
+    db.meta.history_max_items = items;
+    db.meta.history_max_size = size;
+    let mut out = Vec::new();
+    db.save(&mut out, key()).unwrap();
+    fs::write(path, out).unwrap();
+    open(path)
+}
+
+#[test]
+fn max_items_drops_the_oldest_versions_first() {
+    let (_d, path) = temp_copy();
+    let v = open_with_limits(&path, Some(3), None);
+    set_password(&v, "new-1");
+    assert_eq!(
+        history_passwords(&v),
+        ["old-pass-1", "old-pass-2", "bank-pass-3"]
+    );
+    set_password(&v, "new-2");
+    set_password(&v, "new-3");
+    let expected = ["bank-pass-3", "new-1", "new-2"];
+    assert_eq!(history_passwords(&v), expected);
+    v.save().unwrap();
+    assert_eq!(file_history_passwords(&path), expected);
+}
+
+#[test]
+fn without_limits_in_the_database_the_keepass_defaults_apply() {
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    for i in 0..15 {
+        set_password(&v, &format!("pw-{i}"));
+    }
+    let h = history_passwords(&v);
+    assert_eq!(h.len(), 10);
+    assert_eq!(h.last().unwrap(), "pw-13");
+}
+
+#[test]
+fn a_negative_limit_means_unlimited() {
+    let (_d, path) = temp_copy();
+    let v = open_with_limits(&path, Some(-1), Some(-1));
+    for i in 0..15 {
+        set_password(&v, &format!("pw-{i}"));
+    }
+    assert_eq!(history_passwords(&v).len(), 2 + 15);
+}
+
+#[test]
+fn max_size_drops_versions_until_the_rest_fits() {
+    let (_d, path) = temp_copy();
+    let v = open_with_limits(&path, Some(-1), Some(400));
+    let big = "x".repeat(150);
+    for i in 0..6 {
+        set_password(&v, &format!("{big}{i}"));
+    }
+    let h = history_passwords(&v);
+    // versions of this entry are a few hundred bytes at most: only the newest ones are left
+    assert!(!h.is_empty() && h.len() < 4, "kept {}", h.len());
+    assert_eq!(h.last().unwrap(), &format!("{big}4"));
+}

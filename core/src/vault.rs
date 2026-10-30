@@ -141,6 +141,8 @@ impl Vault {
         let mut db = Database::with_config(new_database_config());
         db.meta.database_name = Some(name.clone());
         db.meta.generator = Some("Oxkey".into());
+        db.meta.history_max_items = Some(DEFAULT_HISTORY_ITEMS);
+        db.meta.history_max_size = Some(DEFAULT_HISTORY_SIZE);
         db.root_mut().name = name;
 
         let mut st = State {
@@ -243,7 +245,13 @@ impl Vault {
         }
 
         let theirs = parse(&on_disk, key.clone()).map_err(|_| VaultError::ChangedOnDisk)?;
-        let merged = merge::merge(&db, &theirs).ok_or(VaultError::ChangedOnDisk)?;
+        let mut merged = merge::merge(&db, &theirs).ok_or(VaultError::ChangedOnDisk)?;
+        // the merge adds the other side's versions to the histories
+        let mut ids = Vec::new();
+        visit_group(merged.root(), None, &mut |e| ids.push(e.id()));
+        for id in ids {
+            trim_history(&mut merged, id);
+        }
         let bytes = serialize(&merged, key)?;
         // ponytail: no retry when the file changed again during the merge; the next save merges.
         if file_sha256(&path)? != disk_hash {
@@ -638,7 +646,8 @@ impl Vault {
             return Ok(());
         }
         let mut g = st.db.group_mut(gid).expect("group checked above");
-        g.track_changes().edit(|g| g.as_mut().set_icon_builtin(index as usize));
+        g.track_changes()
+            .edit(|g| g.as_mut().set_icon_builtin(index as usize));
         st.touch();
         Ok(())
     }
@@ -1166,6 +1175,57 @@ fn move_snapshot_last(db: &mut Database, eid: EntryId) {
     }
     e.history = Some(ordered);
     // the attachments refer to history positions, which changed
+    db.remove_unused_attachments();
+    trim_history(db, eid);
+}
+
+/// What KeePass uses when the database sets no history limit.
+const DEFAULT_HISTORY_ITEMS: isize = 10;
+const DEFAULT_HISTORY_SIZE: isize = 6 * 1024 * 1024;
+
+/// Enforces `HistoryMaxItems` and `HistoryMaxSize` (the KeePass defaults when the database sets
+/// none; a negative value means unlimited) on one entry by dropping its oldest versions; the
+/// keepass crate ignores both. Call after every history change. Binaries that only the dropped
+/// versions used go too.
+fn trim_history(db: &mut Database, eid: EntryId) {
+    let limit = |v: Option<isize>, default: isize| usize::try_from(v.unwrap_or(default)).ok();
+    let max_items = limit(db.meta.history_max_items, DEFAULT_HISTORY_ITEMS);
+    let max_size = limit(db.meta.history_max_size, DEFAULT_HISTORY_SIZE);
+    let Some(entry) = db.entry(eid) else {
+        return;
+    };
+    let count = entry.history.as_ref().map_or(0, |h| h.get_entries().len());
+    // KeePass counts field names and values plus attachment data of every version
+    let sizes: Vec<usize> = (0..count)
+        .filter_map(|i| entry.historical(i))
+        .map(|v| {
+            let fields: usize = v.fields.iter().map(|(k, f)| k.len() + f.get().len()).sum();
+            fields + v.attachments().map(|a| a.get().len()).sum::<usize>()
+        })
+        .collect();
+    let mut dropped = count.saturating_sub(max_items.unwrap_or(usize::MAX));
+    let mut total: usize = sizes.iter().skip(dropped).sum();
+    if let Some(max_size) = max_size {
+        while total > max_size && dropped < sizes.len() {
+            total -= sizes[dropped];
+            dropped += 1;
+        }
+    }
+    if dropped == 0 {
+        return;
+    }
+    let Some(mut e) = db.entry_mut(eid) else {
+        return;
+    };
+    let Some(history) = e.history.take() else {
+        return;
+    };
+    // oldest first; add_entry inserts at the front, so add the newest first
+    let mut kept = History::default();
+    for v in history.get_entries().iter().skip(dropped).rev() {
+        kept.add_entry(v.clone());
+    }
+    e.history = Some(kept);
     db.remove_unused_attachments();
 }
 
