@@ -999,6 +999,56 @@ impl Vault {
         Ok(target.uuid().to_string())
     }
 
+    /// Moves an entry or group into another group (drag and drop). The recycle bin is no target:
+    /// deleting has its own method. A group cannot go into itself or one of its subgroups.
+    pub fn move_to_group(&self, id: String, group_id: String) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let uuid = Uuid::parse_str(&id).map_err(|_| VaultError::NotFound { id: id.clone() })?;
+        let target = GroupId::from_uuid(
+            Uuid::parse_str(&group_id).map_err(|_| VaultError::NotFound { id: group_id.clone() })?,
+        );
+        let db = &mut st.db;
+        if db.group(target).is_none() {
+            return Err(VaultError::NotFound { id: group_id });
+        }
+        if db.recycle_bin().is_some_and(|bin| within(db, target, bin.id())) {
+            return Err(VaultError::InvalidOperation {
+                message: "Use delete to move items to the recycle bin.".into(),
+            });
+        }
+        if let Some(e) = db.entry(EntryId::from_uuid(uuid)) {
+            if e.parent().id() == target {
+                return Ok(());
+            }
+            let eid = e.id();
+            db.entry_mut(eid)
+                .expect("entry checked above")
+                .track_changes()
+                .move_to(target)
+                .expect("target exists");
+            move_snapshot_last(db, eid);
+        } else if let Some(g) = db.group(GroupId::from_uuid(uuid)) {
+            let gid = g.id();
+            if g.parent().is_none() || within(db, target, gid) {
+                return Err(VaultError::InvalidOperation {
+                    message: "A group cannot be moved into itself.".into(),
+                });
+            }
+            if g.parent().is_some_and(|p| p.id() == target) {
+                return Ok(());
+            }
+            db.group_mut(gid)
+                .expect("group checked above")
+                .track_changes()
+                .move_to(target)
+                .expect("target is outside the group");
+        } else {
+            return Err(VaultError::NotFound { id });
+        }
+        st.touch();
+        Ok(())
+    }
+
     /// Deletes everything in the recycle bin for good. The bin itself stays.
     pub fn empty_recycle_bin(&self) -> Result<(), VaultError> {
         let mut st = self.lock();

@@ -700,6 +700,11 @@ final class VaultSession {
         try mutate { _ = try $0.restore(id: id) }
     }
 
+    /// Drag and drop: moves an entry or group into another group.
+    func moveToGroup(id: String, groupId: String) throws {
+        try mutate { try $0.moveToGroup(id: id, groupId: groupId) }
+    }
+
     func emptyRecycleBin() throws {
         try mutate { try $0.emptyRecycleBin() }
     }

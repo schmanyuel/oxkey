@@ -10,6 +10,8 @@ private struct GroupTree<Menu: View>: View {
     let selectedId: String?
     @Binding var expanded: Set<String>
     let menu: (GroupNode) -> Menu
+    /// An entry or group id was dropped on the row; true if it was taken.
+    let onDrop: ([String], GroupNode) -> Bool
     /// Strength of the tree guide on the left of a subgroup row: 1 at the top of a group's children,
     /// fading towards the last one; 0 for top-level groups, which have none.
     var guide: Double = 0
@@ -17,6 +19,7 @@ private struct GroupTree<Menu: View>: View {
     var guideEnd: Double = 0
     /// Nesting level: 0 for top-level groups.
     var depth = 0
+    @State private var dropTargeted = false
 
     var body: some View {
         if group.children.isEmpty {
@@ -27,7 +30,7 @@ private struct GroupTree<Menu: View>: View {
                 set: { if $0 { expanded.insert(group.id) } else { expanded.remove(group.id) } }
             )) {
                 ForEach(Array(group.children.enumerated()), id: \.element.id) { index, child in
-                    GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu,
+                    GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu, onDrop: onDrop,
                               guide: Self.fade(index, of: group.children.count),
                               guideEnd: Self.fade(index + 1, of: group.children.count), depth: depth + 1)
                 }
@@ -47,6 +50,19 @@ private struct GroupTree<Menu: View>: View {
                         guide: depth > 0 ? .init(from: guide, to: guideEnd, depth: depth) : nil)
             .tag(group.id)
             .contextMenu { menu(group) }
+            .overlay { if dropTargeted { RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: 2) } }
+            .dropDestination(for: String.self) { ids, _ in onDrop(ids, group) } isTargeted: { dropTargeted = $0 }
+            .modifier(DraggableUnless(isFixed: isRecycleBin, id: group.id))
+    }
+}
+
+/// Groups can be dragged to another group, except the recycle bin.
+private struct DraggableUnless: ViewModifier {
+    let isFixed: Bool
+    let id: String
+
+    func body(content: Content) -> some View {
+        if isFixed { content } else { content.draggable(id) }
     }
 }
 
@@ -302,6 +318,20 @@ struct BrowserView: View {
     @State private var iconGroup: GroupNode?
     @State private var showSaved = false
     @State private var expanded: Set<String> = []
+    /// A drag hovers over the root's header.
+    @State private var rootDropTargeted = false
+
+    /// Drop of a dragged entry or group on a sidebar group. On the recycle bin it deletes (entries only).
+    private func drop(_ ids: [String], onto group: GroupNode) -> Bool {
+        guard let id = ids.first, session.entry(id: id) != nil || session.root?.find(id) != nil else { return false }
+        if group.id == session.recycleBinId {
+            guard session.entry(id: id) != nil, !session.deletesPermanently(id: id) else { return false }
+            attempt { try session.deleteEntry(id: id) }
+        } else {
+            attempt { try session.moveToGroup(id: id, groupId: group.id) }
+        }
+        return true
+    }
 
     var body: some View {
         @Bindable var session = session
@@ -329,7 +359,7 @@ struct BrowserView: View {
                         // the recycle bin closes the list
                         ForEach(root.children.filter { $0.id != session.recycleBinId } + root.children.filter { $0.id == session.recycleBinId }, id: \.id) { group in
                             GroupTree(group: group, recycleBinId: session.recycleBinId, selectedId: selectedId,
-                                      expanded: $expanded) { groupMenu($0, isRoot: false) }
+                                      expanded: $expanded, menu: { groupMenu($0, isRoot: false) }, onDrop: drop)
                         }
                     } header: {
                         Text(root.name)
@@ -339,6 +369,9 @@ struct BrowserView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .contextMenu { groupMenu(root, isRoot: true) }
+                            .padding(.vertical, 4)
+                            .dropDestination(for: String.self) { ids, _ in drop(ids, onto: root) } isTargeted: { rootDropTargeted = $0 }
+                            .overlay { if rootDropTargeted { RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: 2) } }
                     }
                 }
                 .background(NoNativeSelectionHighlight())
@@ -357,6 +390,7 @@ struct BrowserView: View {
             let groups = session.isSearching || session.showsAllEntries ? groupNames() : [:]
             List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
                 EntryRow(entry: entry, groupName: groups[entry.id])
+                .draggable(entry.id)
                 .environment(\.backgroundProminence, .standard)
                 .listRowBackground(session.selectedEntryId == entry.id ? EmberPill() : nil)
                 .contextMenu {

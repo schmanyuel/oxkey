@@ -191,6 +191,16 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
     }
 
+    func testMoveToGroupMovesEntryAndMarksDirty() async throws {
+        let session = await unlocked(try tempCopy())
+        let root = try XCTUnwrap(session.root?.id)
+        let group = try session.createGroup(parentId: root, name: "Temp")
+        let entry = try XCTUnwrap(session.allEntries.first)
+        try session.moveToGroup(id: entry.id, groupId: group)
+        XCTAssertEqual(session.entry(id: entry.id)?.groupId, group)
+        XCTAssertThrowsError(try session.moveToGroup(id: group, groupId: group))
+    }
+
     func testSetGroupIcon() async throws {
         let session = await unlocked(try tempCopy())
         let group = try XCTUnwrap(session.root?.children.first?.id)

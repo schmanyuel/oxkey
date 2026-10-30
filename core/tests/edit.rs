@@ -213,6 +213,38 @@ fn delete_unknown_entry_is_not_found() {
 }
 
 #[test]
+fn move_to_group_moves_entries_and_groups() {
+    let v = open();
+    let id = find_title(&v.root(), "Bank Login").unwrap();
+    let email = find_group(&v.root(), "Email").unwrap();
+    let banking = find_group(&v.root(), "Banking").unwrap();
+    v.move_to_group(id.clone(), email.id.clone()).unwrap();
+    assert_eq!(v.entry(id).unwrap().group_id, email.id);
+    assert!(v.is_dirty());
+    // a group goes under another one, but never into itself or below itself
+    v.move_to_group(banking.id.clone(), email.id.clone()).unwrap();
+    let email = find_group(&v.root(), "Email").unwrap();
+    assert!(email.children.iter().any(|g| g.id == banking.id));
+    assert!(matches!(
+        v.move_to_group(email.id.clone(), banking.id.clone()),
+        Err(VaultError::InvalidOperation { .. })
+    ));
+    assert!(matches!(
+        v.move_to_group(v.root().id, email.id.clone()),
+        Err(VaultError::InvalidOperation { .. })
+    ));
+    // the bin is no target
+    let bin_id = {
+        v.delete_entry(find_title(&v.root(), "Bank Login").unwrap()).unwrap();
+        bin(&v).id
+    };
+    assert!(matches!(
+        v.move_to_group(email.id, bin_id),
+        Err(VaultError::InvalidOperation { .. })
+    ));
+}
+
+#[test]
 fn create_rename_delete_group() {
     let v = open();
     let root = v.root();
