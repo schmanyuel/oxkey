@@ -16,6 +16,9 @@ final class BrowserBridgeTests: XCTestCase {
     private var prompted: [String] = []
     /// Answer of the Touch ID prompt for a passkey sign-in.
     private var owner = true
+    /// The passkey the picker returns, and the ones it was shown.
+    private var picked: String?
+    private var offered: [PasskeyMatch] = []
     private var nextId = 0
 
     override func setUp() async throws {
@@ -27,7 +30,12 @@ final class BrowserBridgeTests: XCTestCase {
                 self.prompted.append(browser)
                 return self.approve
             },
-            openMainWindow: {}, openGenerator: {}, confirmOwner: { _ in self.owner }, defaults: defaults)
+            openMainWindow: {}, openGenerator: {},
+            choosePasskey: { _, options in
+                self.offered = options
+                return self.picked
+            },
+            confirmOwner: { _ in self.owner }, defaults: defaults)
         connection = BrowserBridge.Connection()
     }
 
@@ -106,11 +114,11 @@ final class BrowserBridgeTests: XCTestCase {
     // MARK: Tests
 
     /// A Bitwarden login with a passkey for example.com (synthetic test key).
-    private func addPasskey() throws -> String {
+    private func addPasskey(title: String = "Example", credentialId: String = "00112233-4455-6677-8899-aabbccddeeff") throws -> String {
         let json = #"""
-        {"encrypted": false, "items": [{"type": 1, "name": "Example", "login": {"username": "me",
+        {"encrypted": false, "items": [{"type": 1, "name": "\#(title)", "login": {"username": "me",
          "uris": [{"uri": "https://example.com"}], "fido2Credentials": [{
-         "credentialId": "00112233-4455-6677-8899-aabbccddeeff", "keyType": "public-key",
+         "credentialId": "\#(credentialId)", "keyType": "public-key",
          "keyAlgorithm": "ECDSA", "keyCurve": "P-256",
          "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgzSN9gY-P1aSAnVdBl5gm1X5G3NTQWOXcJS-x8mL-EtyhRANCAAT140js3buZu0cFAXzF_WfLG_jA5-iliq6ytoTpgRU5yuUME46d3i4edGbfi2ZX_djWPAd1_z8_CyynI-VjYF6j",
          "rpId": "example.com", "userHandle": "dXNlcg", "userName": "me@example.com"}]}}]}
@@ -148,6 +156,39 @@ final class BrowserBridgeTests: XCTestCase {
         owner = true
         session.lock()
         try await expect("locked", "passkey_assert", request)
+    }
+
+    func testSeveralPasskeysAskWhichOne() async throws {
+        let work = try addPasskey(title: "Work")
+        let personal = try addPasskey(title: "Personal", credentialId: "11112233-4455-6677-8899-aabbccddeeff")
+        try await authenticate()
+        let hash = Data(repeating: 7, count: 32).base64EncodedString()
+        let request: [String: Any] = ["url": "https://example.com/", "rp_id": "example.com", "client_data_hash": hash]
+
+        // no entry named: the user picks among both
+        picked = personal
+        let signed = try await result("passkey_assert", request)
+        XCTAssertEqual(signed["credential_id"] as? String, "EREiM0RVZneImaq7zN3u_w")
+        XCTAssertEqual(Set(offered.map(\.entryId)), [work, personal])
+
+        // cancelled picker, a pick that is not offered
+        picked = nil
+        try await expect("denied", "passkey_assert", request)
+        picked = "0"
+        try await expect("not_found", "passkey_assert", request)
+
+        // the extension names the entry when it is the only candidate: no picker
+        offered = []
+        picked = nil
+        let named = try await result("passkey_assert", request.merging(["entry_id": work]) { $1 })
+        XCTAssertEqual(named["credential_id"] as? String, "ABEiM0RVZneImaq7zN3u_w")
+        XCTAssertTrue(offered.isEmpty)
+        try await expect("not_found", "passkey_assert", request.merging(["entry_id": "0"]) { $1 })
+
+        // allow_ids narrows to one passkey: no picker either
+        let narrowed = try await result("passkey_assert", request.merging(["allow_ids": ["EREiM0RVZneImaq7zN3u_w"]]) { $1 })
+        XCTAssertEqual(narrowed["credential_id"] as? String, "EREiM0RVZneImaq7zN3u_w")
+        XCTAssertTrue(offered.isEmpty)
     }
 
     func testPasskeyCreate() async throws {

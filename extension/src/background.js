@@ -562,7 +562,7 @@ client.addEventListener('status', () => {
 
 // A page's navigator.credentials.get(): the app signs with a passkey for the site, after Touch ID.
 // null = none (or locked, or declined): the page-world hook then calls the browser's own.
-// ponytail: with several passkeys for a site the first one signs; add a picker when needed.
+// With several passkeys for the site the app asks which one signs.
 async function passkeySignIn(msg, sender) {
   if (typeof msg.rpId !== 'string' || typeof msg.clientDataHash !== 'string') return null;
   const site = { url: sender.url, rp_id: msg.rpId };
@@ -570,7 +570,8 @@ async function passkeySignIn(msg, sender) {
   const { passkeys } = await client.request('passkey_list', { ...site, allow_ids });
   if (!passkeys.length) return null;
   return client.request('passkey_assert', {
-    ...site, entry_id: passkeys[0].entry_id, client_data_hash: msg.clientDataHash,
+    ...site, allow_ids, client_data_hash: msg.clientDataHash,
+    ...(passkeys.length === 1 && { entry_id: passkeys[0].entry_id }),
   });
 }
 

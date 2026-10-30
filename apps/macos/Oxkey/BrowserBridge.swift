@@ -30,6 +30,7 @@ final class BrowserBridge {
     private let confirmPairing: (_ browser: String, _ code: String) async -> Bool
     private let openMainWindow: () -> Void
     private let openGenerator: () -> Void
+    private let choosePasskey: (_ rpId: String, _ options: [PasskeyMatch]) async -> String?
     private let confirmOwner: (_ reason: String) async -> Bool
     private let defaults: UserDefaults
     private let decoder = JSONDecoder()
@@ -51,8 +52,10 @@ final class BrowserBridge {
     init(session: VaultSession, pairing: BrowserPairing,
          confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
          openMainWindow: @escaping () -> Void, openGenerator: @escaping () -> Void,
+         choosePasskey: @escaping (_ rpId: String, _ options: [PasskeyMatch]) async -> String? = { _, _ in nil },
          confirmOwner: @escaping (_ reason: String) async -> Bool = { await TouchIDStore.confirmOwner(reason: $0) },
          defaults: UserDefaults = .standard) {
+        self.choosePasskey = choosePasskey
         self.confirmOwner = confirmOwner
         self.session = session
         self.pairing = pairing
@@ -223,9 +226,23 @@ final class BrowserBridge {
             return ["passkeys": found.map(PasskeyChoice.init)]
         case "passkey_assert":
             let hash = try need(r.clientDataHash.flatMap { Data(base64Encoded: $0) })
-            let (url, rpId, id) = try (need(r.url), need(r.rpId), need(r.entryId))
-            // fails before the prompt for a site the passkey does not fit
-            _ = try session.passkeys(url: url, rpId: rpId, allowIds: [])
+            let (url, rpId) = try (need(r.url), need(r.rpId))
+            // fails before any prompt for a site the passkeys do not fit
+            let matches = try session.passkeys(url: url, rpId: rpId, allowIds: r.allowIds ?? [])
+            // the extension names the entry when it is the only one; with several, the user picks
+            let id: String
+            if let given = r.entryId {
+                guard matches.contains(where: { $0.entryId == given }) else { throw Failure.notFound }
+                id = given
+            } else if matches.count == 1 {
+                id = matches[0].entryId
+            } else if matches.count > 1 {
+                guard let picked = await choosePasskey(rpId, matches) else { throw Failure.denied }
+                guard matches.contains(where: { $0.entryId == picked }) else { throw Failure.notFound }
+                id = picked
+            } else {
+                throw Failure.notFound
+            }
             guard await confirmOwner("sign in to \(rpId) with a passkey") else { throw Failure.denied }
             // the user may have locked the database while the prompt was showing
             guard session.state == .unlocked else { throw Failure.locked }

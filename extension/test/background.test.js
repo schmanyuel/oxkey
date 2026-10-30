@@ -106,6 +106,14 @@ test('passkey sign-in: the site comes from the sender, the first passkey signs, 
   assert.equal(requests[1].entry_id, 'e1');
   assert.equal(requests[1].client_data_hash, 'aGFzaA==');
 
+  // several passkeys: no entry named, the app asks the user
+  answers.passkey_list = () => ({ passkeys: [{ entry_id: 'e1', credential_id: 'c' }, { entry_id: 'e2', credential_id: 'd' }] });
+  requests.length = 0;
+  assert.deepEqual(await fromPage(msg, sender), assertion);
+  assert.equal(requests[1].type, 'passkey_assert');
+  assert.equal('entry_id' in requests[1], false);
+  assert.deepEqual(requests[1].allow_ids, ['c']);
+
   answers.passkey_list = () => ({ passkeys: [] });
   requests.length = 0;
   assert.equal(await fromPage(msg, sender), null);

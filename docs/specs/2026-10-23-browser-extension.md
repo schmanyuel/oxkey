@@ -67,7 +67,8 @@ prepares for it only by keeping the extension's data access behind one small req
 8. **Passkey sign-in (added later).** A MAIN-world content script replaces
    `navigator.credentials.get` for user-initiated, top-frame, non-conditional requests; the
    relay sends `webauthn-get` to the background, which asks the app (`passkey_list`, then
-   `passkey_assert` with `url`, `rp_id`, `entry_id`, `client_data_hash`). The site is the sender's
+   `passkey_assert` with `url`, `rp_id`, `allow_ids`, `client_data_hash` and, when exactly one
+   passkey fits, its `entry_id`; with several the app shows a picker). The site is the sender's
    URL; the core checks the rpId against it. The app asks Touch ID per assertion and returns
    authenticator data and signature; the private key never leaves the app. No match, locked or
    declined: the page gets the browser's own `get`. `create` works the same way (`webauthn-create`,
