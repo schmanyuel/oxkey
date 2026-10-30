@@ -67,6 +67,8 @@ struct OxkeyApp: App {
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")
                     .disabled(!session.isDirty || session.isSaving)
+                Button("Save a Copy…") { session.chooseCopyLocation() }
+                    .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Lock") { session.requestLock() }
                     .keyboardShortcut("l")
                     .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)
@@ -122,11 +124,15 @@ private struct SessionDialogs: ViewModifier {
             }
             .alert(
                 session.changedOnDisk ? "Database changed on disk" : "Something went wrong",
-                isPresented: Binding(get: { session.actionError != nil }, set: { if !$0 { session.actionError = nil } })
+                isPresented: Binding(get: { session.actionError != nil }, set: { if !$0 { session.actionError = nil; session.saveFailed = false } })
             ) {
                 if session.changedOnDisk {
+                    Button("Save a Copy…") { session.chooseCopyLocation() }
                     Button("Reopen Database", role: .destructive) { session.reopen() }
                     Button("Keep Editing", role: .cancel) {}
+                } else if session.saveFailed {
+                    Button("Save a Copy…") { session.chooseCopyLocation() }
+                    Button("OK", role: .cancel) {}
                 } else {
                     Button("OK", role: .cancel) {}
                 }

@@ -134,7 +134,7 @@ Security notes:
   a plain path today; with the sandbox it needs a security-scoped bookmark.
 - [ ] History limits: the `keepass` crate ignores `HistoryMaxItems` / `HistoryMaxSize` from the
   database metadata, so history grows without bound. Enforce both in the core on save.
-- [ ] Save a copy… escape hatch for ChangedOnDisk and missing/moved files (before daily use)
+- [x] Save a copy… escape hatch for ChangedOnDisk and missing/moved files (before daily use)
 - [ ] Third-party license notices (MIT notices, MPL-2.0 source pointer for UniFFI) before distribution
 
 ## Later / maybe

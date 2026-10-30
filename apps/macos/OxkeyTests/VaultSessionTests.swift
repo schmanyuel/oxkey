@@ -805,6 +805,52 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.actionAlertMessage, "The item no longer exists.")
     }
 
+    func testSaveCopyKeepsUnsavedEditsAfterChangedOnDisk() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        try damageOnDisk(url)
+        _ = try? await session.save()
+        XCTAssertTrue(session.saveFailed)
+        XCTAssertTrue(session.changedOnDisk)
+        let damaged = try Data(contentsOf: url)
+
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).kdbx")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        session.actionError = nil  // the alert was dismissed
+        await session.saveCopy(to: copy)
+
+        XCTAssertNil(session.actionError)
+        XCTAssertTrue(session.isDirty, "a copy does not count as saved")
+        XCTAssertEqual(session.fileURL, url)
+        XCTAssertEqual(try Data(contentsOf: url), damaged, "the original is not touched")
+        let attributes = try FileManager.default.attributesOfItem(atPath: copy.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
+        // the copy opens with the same password and has the edit
+        let reopened = try Vault.openBytes(data: Data(contentsOf: copy), password: "weakbox-test", keyfile: nil)
+        XCTAssertTrue(reopened.root().children.contains { $0.name == "Mine" })
+    }
+
+    func testSaveCopyRefusesTheDatabaseItself() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        let before = try Data(contentsOf: url)
+        await session.saveCopy(to: url)
+        XCTAssertEqual(session.actionError, "Choose a different file. Save writes the open database itself.")
+        XCTAssertEqual(try Data(contentsOf: url), before)
+    }
+
+    func testSaveFailedClearsWithTheNextReport() async throws {
+        let url = try tempCopy()
+        let session = await unlocked(url)
+        try damageOnDisk(url)
+        _ = try session.createGroup(parentId: try XCTUnwrap(session.root).id, name: "Mine")
+        _ = try? await session.save()
+        XCTAssertTrue(session.saveFailed)
+        session.report(VaultError.NotFound(id: "x"))
+        XCTAssertFalse(session.saveFailed)
+    }
+
     func testSaveFromUnsavedPromptOnKdbx3PresentsUpgradePromptAndWritesNothing() async throws {
         let url = try tempCopy(of: "kdbx3.kdbx")
         let session = await unlocked(url)

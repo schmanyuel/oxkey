@@ -94,6 +94,8 @@ final class VaultSession {
     var actionError: String?
     /// The failed save was a `ChangedOnDisk`: offer to reopen the database.
     var changedOnDisk = false
+    /// The last save failed, so the edits exist only in memory: offer "Save a Copy…".
+    var saveFailed = false
     var editor: EditorRequest?
 
     @ObservationIgnored private var upgradeThen: PendingAction?
@@ -308,6 +310,7 @@ final class VaultSession {
         pendingUnsavedPrompt = false
         pendingUpgradePrompt = false
         changedOnDisk = false
+        saveFailed = false
         actionError = nil
         editor = nil
         previewURL = nil
@@ -902,6 +905,7 @@ final class VaultSession {
             guard token == attempt else { throw error }
             actionError = Self.message(for: error)
             changedOnDisk = (error as? VaultError) == .ChangedOnDisk
+            saveFailed = true
             throw error
         }
         guard token == attempt else { return false }
@@ -940,6 +944,39 @@ final class VaultSession {
     func report(_ error: Error) {
         actionError = Self.message(for: error)
         changedOnDisk = false
+        saveFailed = false
+    }
+
+    /// Asks where to put a copy of the database as it is in memory (File > Save a Copy…, and the
+    /// failed-save alert). Meant for the case where `save()` cannot write the original.
+    func chooseCopyLocation() {
+        let panel = NSSavePanel()
+        panel.title = "Save a Copy"
+        // No allowedContentTypes: see UnlockView.chooseNewFile.
+        let name = fileURL?.deletingPathExtension().lastPathComponent ?? "Passwords"
+        panel.nameFieldStringValue = "\(name) copy.kdbx"
+        panel.directoryURL = fileURL?.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await saveCopy(to: url) }
+    }
+
+    /// Writes the database as it is in memory to `url`; the open database, its file and its dirty
+    /// state stay as they are. Refuses the database's own file, because that would skip the
+    /// check for changes by other apps.
+    func saveCopy(to url: URL) async {
+        guard let vault else { return }
+        if url.standardizedFileURL.resolvingSymlinksInPath() == fileURL?.standardizedFileURL.resolvingSymlinksInPath() {
+            report(VaultError.InvalidOperation(message: "Choose a different file. Save writes the open database itself."))
+            return
+        }
+        do {
+            // to_bytes() runs the KDF: keep it off the main actor.
+            let data = try await Task.detached { try vault.toBytes() }.value
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            report(error)
+        }
     }
 
     static func message(for error: Error) -> String {
