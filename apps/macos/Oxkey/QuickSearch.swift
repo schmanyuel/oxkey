@@ -85,9 +85,18 @@ final class QuickSearch: NSObject, NSWindowDelegate {
         let panel = panel ?? makePanel()
         self.panel = panel
         // a fresh view each time: empty query, nothing selected
-        panel.contentView = NSHostingView(rootView: QuickSearchView { [weak self] in self?.close() }.environment(session))
+        panel.contentView = NSHostingView(rootView: QuickSearchView(done: { [weak self] in self?.close() }, edit: { [weak self] id in self?.edit(entryId: id) }).environment(session))
         panel.center()
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closes the panel and shows the entry in the main window's editor.
+    private func edit(entryId: String) {
+        close()
+        session.show(entryId: entryId)
+        openMainWindow?()
+        NSApp.activate()
+        session.beginEditSelected()
     }
 
     func close() {
@@ -131,9 +140,10 @@ private final class QuickSearchPanel: NSPanel {
     }
 }
 
-/// Search field and results. Return copies the password, ⌘B the username, ⌘T the one-time code.
+/// Search field and results. Return copies the password, ⌘B the username, ⌘T the one-time code, ⌘E opens the entry in the editor.
 struct QuickSearchView: View {
     let done: () -> Void
+    let edit: (String) -> Void
 
     @Environment(VaultSession.self) private var session
     @State private var query = ""
@@ -181,6 +191,10 @@ struct QuickSearchView: View {
                     .keyboardShortcut("b")
                 hint("One-Time Code", key: "\u{2318}T") { copy(.oneTimeCode) }
                     .keyboardShortcut("t")
+                hint("Edit", key: "\u{2318}E") {
+                    if let id = selection { edit(id) } else { NSSound.beep() }
+                }
+                .keyboardShortcut("e")
                 Spacer()
             }
             .buttonStyle(.borderless)
