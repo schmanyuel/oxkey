@@ -15,6 +15,8 @@ private struct GroupTree<Menu: View>: View {
     var guide: Double = 0
     /// Strength at the bottom edge of this row, so the rows' segments join into one smooth fade.
     var guideEnd: Double = 0
+    /// Nesting level: 0 for top-level groups.
+    var depth = 0
 
     var body: some View {
         if group.children.isEmpty {
@@ -27,7 +29,7 @@ private struct GroupTree<Menu: View>: View {
                 ForEach(Array(group.children.enumerated()), id: \.element.id) { index, child in
                     GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu,
                               guide: Self.fade(index, of: group.children.count),
-                              guideEnd: Self.fade(index + 1, of: group.children.count))
+                              guideEnd: Self.fade(index + 1, of: group.children.count), depth: depth + 1)
                 }
             } label: {
                 label
@@ -41,22 +43,10 @@ private struct GroupTree<Menu: View>: View {
         let isRecycleBin = group.id == recycleBinId
         return GroupLabel(group: group, isRecycleBin: isRecycleBin, nested: guide > 0)
             .padding(.leading, guide > 0 ? 12 : 0) // air between the tree guide and a subgroup's icon
-            .sidebarRow(selected: selectedId == group.id, count: isRecycleBin ? nil : group.totalEntryCount)
+            .sidebarRow(selected: selectedId == group.id, count: isRecycleBin ? nil : group.totalEntryCount,
+                        guide: depth > 0 ? .init(from: guide, to: guideEnd, depth: depth) : nil)
             .tag(group.id)
             .contextMenu { menu(group) }
-            .background(alignment: .leading) {
-                // a hairline that hangs under the parent's icon and fades out towards the last child
-                if guide > 0 {
-                    Rectangle()
-                        .fill(LinearGradient(colors: [HorizonBackground.glow.opacity(0.30 * guide),
-                                                      HorizonBackground.glow.opacity(0.30 * guideEnd)],
-                                             startPoint: .top, endPoint: .bottom))
-                        .frame(width: 1)
-                        // reaches up over the gap to the row above, not down, so segments never overlap and double up
-                        .padding(.top, -13)
-                        .offset(x: 0)
-                }
-            }
     }
 }
 
@@ -122,6 +112,34 @@ private struct EmberPill: View {
     }
 }
 
+/// The tree guide of one subgroup row: strength at its top and bottom edge, and its nesting level.
+private struct TreeGuide {
+    let from: Double
+    let to: Double
+    let depth: Int
+}
+
+/// A sidebar row's background: the ember pill when selected, plus the tree guide. It is the
+/// row's background, not its content's, so it fills the whole row and the guide has no gaps.
+private struct SidebarRowBackground: View {
+    let selected: Bool
+    let guide: TreeGuide?
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if selected { EmberPill() }
+            if let guide {
+                LinearGradient(colors: [HorizonBackground.glow.opacity(0.30 * guide.from),
+                                        HorizonBackground.glow.opacity(0.30 * guide.to)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(width: 1)
+                    // measured from the pill's edge: under the parent's icon, one step further in per level
+                    .padding(.leading, 10 + 27 + 12.5 * Double(guide.depth - 1))
+            }
+        }
+    }
+}
+
 private extension ToolbarContent {
     /// macOS 26 wraps toolbar items in a glass capsule; the vault look wants bare icons on the window.
     @ToolbarContentBuilder func bare() -> some ToolbarContent {
@@ -145,12 +163,10 @@ private extension View {
 
     /// Sidebar row look: a soft ember pill, focused or not, instead of the system highlight; the
     /// label keeps its colours when selected; an optional right-aligned count.
-    func sidebarRow(selected: Bool, count: Int?) -> some View {
+    func sidebarRow(selected: Bool, count: Int?, guide: TreeGuide? = nil) -> some View {
         environment(\.backgroundProminence, .standard)
             .badge(count.map { Text("\($0)").monospacedDigit().foregroundStyle(selected ? HorizonBackground.glow : Color(nsColor: .secondaryLabelColor)) })
-            .listRowBackground(selected
-                ? EmberPill()
-                : nil)
+            .listRowBackground(SidebarRowBackground(selected: selected, guide: guide))
     }
 }
 
