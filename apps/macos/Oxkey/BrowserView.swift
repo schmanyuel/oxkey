@@ -415,6 +415,8 @@ struct BrowserView: View {
             }
         }
         .navigationTitle(title)
+        // the design has no sidebar button; the glass square it gets on macOS 26 does not fit the vault look
+        .toolbar(removing: .sidebarToggle)
         .toolbar {
             if let progress = session.iconProgress {
                 ToolbarItemGroup {
