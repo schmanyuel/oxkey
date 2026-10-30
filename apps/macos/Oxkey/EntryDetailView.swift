@@ -30,7 +30,7 @@ struct EntryDetailView: View {
                         FieldRow(label: field.key, value: field.value, isSecret: field.protected)
                     }
                 }
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                .background(HorizonBackground.card, in: RoundedRectangle(cornerRadius: 10))
 
                 if let passkey = entry.passkey {
                     PasskeySection(passkey: passkey)
@@ -82,7 +82,7 @@ private struct PasskeySection: View {
                     confirmReason: "show the private key of the passkey for \u{201C}\(passkey.relyingParty)\u{201D}"
                 )
             }
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .background(HorizonBackground.card, in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }
@@ -102,7 +102,7 @@ private struct TagChips: View {
                             .font(.callout)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 3)
-                            .background(.quaternary.opacity(0.5), in: Capsule())
+                            .background(HorizonBackground.card, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .help("Search for \(tag)")
@@ -143,7 +143,7 @@ private struct AttachmentsSection: View {
                 }
                 ForEach(attachments, id: \.name, content: row)
             }
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .background(HorizonBackground.card, in: RoundedRectangle(cornerRadius: 10))
             .overlay {
                 if dropTargeted {
                     RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 2)
@@ -243,7 +243,7 @@ private struct HistorySection: View {
                         Divider().padding(.leading, 14)
                     }
                 }
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                .background(HorizonBackground.card, in: RoundedRectangle(cornerRadius: 10))
             }
             .sheet(isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil } })) {
                 if let shown {
@@ -286,7 +286,7 @@ private struct HistoryVersionView: View {
                             FieldRow(label: field.key, value: field.value, isSecret: field.protected)
                         }
                     }
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                    .background(HorizonBackground.card, in: RoundedRectangle(cornerRadius: 10))
                     if !entry.notes.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Notes").font(.subheadline).foregroundStyle(.secondary)

@@ -244,6 +244,8 @@ private struct WindowGuard: NSViewRepresentable {
         func style(_ window: NSWindow) {
             window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = locked
+            // no hairline under the toolbar: the vault look is one continuous surface
+            window.titlebarSeparatorStyle = .none
             window.titleVisibility = locked ? .hidden : .visible
             if locked { window.styleMask.insert(.fullSizeContentView) }
             guard styled !== window else { return }

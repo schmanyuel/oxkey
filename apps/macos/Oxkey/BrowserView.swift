@@ -85,16 +85,44 @@ private struct GroupLabel: View {
     }
 }
 
+/// Selected row: a soft ember pill with a fine rim. Shared by the sidebar and the entry list.
+private struct EmberPill: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10)
+            .fill(HorizonBackground.glow.opacity(0.16))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HorizonBackground.glow.opacity(0.22)))
+            .padding(.horizontal, 10)
+    }
+}
+
+private extension ToolbarContent {
+    /// macOS 26 wraps toolbar items in a glass capsule; the vault look wants bare icons on the window.
+    @ToolbarContentBuilder func bare() -> some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
+    }
+}
+
 private extension View {
-    /// Sidebar row look: a neutral grey highlight, focused or not, instead of the accent one; the
+    /// No soft scroll-edge band under the toolbar: the window background shows through it.
+    @ViewBuilder func flatToolbar() -> some View {
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
+
+    /// Sidebar row look: a soft ember pill, focused or not, instead of the system highlight; the
     /// label keeps its colours when selected; an optional right-aligned count.
     func sidebarRow(selected: Bool, count: Int?) -> some View {
         environment(\.backgroundProminence, .standard)
-            .badge(count.map { Text("\($0)").monospacedDigit().foregroundStyle(Color(nsColor: .secondaryLabelColor)) })
+            .badge(count.map { Text("\($0)").monospacedDigit().foregroundStyle(selected ? HorizonBackground.glow : Color(nsColor: .secondaryLabelColor)) })
             .listRowBackground(selected
-                ? RoundedRectangle(cornerRadius: 6)
-                    .fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
-                    .padding(.horizontal, 10)
+                ? EmberPill()
                 : nil)
     }
 }
@@ -123,6 +151,41 @@ private struct NoNativeSelectionHighlight: NSViewRepresentable {
     private static func table(in view: NSView) -> NSTableView? {
         if let table = view as? NSTableView { return table }
         return view.subviews.lazy.compactMap(table(in:)).first
+    }
+}
+
+/// macOS 26 draws the sidebar as a floating glass pane with hard edges. This moves the sidebar
+/// content out of the glass view, hides the glass and hides the divider and shadow views, so the window background runs through
+/// all three columns. SwiftUI rebuilds parts of the split view on layout changes, hence the second
+/// pass; the divider rects still resize the columns while their views are hidden.
+private struct FlatSidebar: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        for delay in [0.0, 0.4] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak view] in
+                guard let root = view?.window?.contentView?.superview else { return }
+                Self.flatten(root)
+            }
+        }
+    }
+
+    private static func flatten(_ view: NSView) {
+        // take the sidebar content out of the glass pane and hide the pane
+        if #available(macOS 26.0, *), let glass = view as? NSGlassEffectView,
+           let content = glass.contentView, let wrapper = glass.superview,
+           String(describing: type(of: wrapper)) == "_NSSplitViewItemViewWrapper" {
+            glass.contentView = nil
+            content.translatesAutoresizingMaskIntoConstraints = true
+            content.frame = wrapper.bounds
+            content.autoresizingMask = [.width, .height]
+            wrapper.addSubview(content)
+            glass.isHidden = true
+            return
+        }
+        let name = String(describing: type(of: view))
+        if ["NSSplitDividerView", "_NSSplitViewShadowView", "NSTitlebarBackgroundView"].contains(name) { view.isHidden = true }
+        view.subviews.forEach(flatten)
     }
 }
 
@@ -190,6 +253,8 @@ struct BrowserView: View {
                         }
                     } header: {
                         Text(root.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .textCase(nil)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .contextMenu { groupMenu(root, isRoot: true) }
@@ -197,6 +262,7 @@ struct BrowserView: View {
                 }
                 .background(NoNativeSelectionHighlight())
                 .scrollContentBackground(.hidden)
+                .flatToolbar()
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
                 .onChange(of: session.selectedGroupId, initial: true) {
                     // open the path to the selected group
@@ -209,6 +275,8 @@ struct BrowserView: View {
             let groups = session.isSearching || session.showsAllEntries ? groupNames() : [:]
             List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
                 EntryRow(entry: entry, groupName: groups[entry.id])
+                .environment(\.backgroundProminence, .standard)
+                .listRowBackground(session.selectedEntryId == entry.id ? EmberPill() : nil)
                 .contextMenu {
                     Button("Edit…") { session.selectedEntryId = entry.id; session.beginEditSelected() }
                     if showsBinContents {
@@ -222,7 +290,9 @@ struct BrowserView: View {
                            role: .destructive) { delete(entry) }
                 }
             }
+            .background(NoNativeSelectionHighlight())
             .scrollContentBackground(.hidden)
+            .flatToolbar()
             .overlay {
                 if entries.isEmpty {
                     if session.isSearching {
@@ -242,12 +312,13 @@ struct BrowserView: View {
             if let id = session.selectedEntryId,
                session.visibleEntries.contains(where: { $0.id == id }),
                let entry = session.entry(id: id) {
-                EntryDetailView(entry: entry).id(entry.id)
+                EntryDetailView(entry: entry).id(entry.id).flatToolbar()
             } else {
                 ContentUnavailableView("No Entry Selected", systemImage: "key",
                                        description: Text("Select an entry to see its fields."))
             }
         }
+        .background(FlatSidebar())
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
         .navigationSubtitle(subtitle)
         .overlay(alignment: .bottom) {
@@ -284,6 +355,7 @@ struct BrowserView: View {
                     Button { session.cancelIconDownload() } label: { Label("Stop", systemImage: "xmark.circle") }
                         .help("Stop Downloading Icons")
                 }
+                .bare()
             }
             ToolbarItemGroup {
                 Button { session.beginNewEntry() } label: { Label("New Entry", systemImage: "plus") }
@@ -299,6 +371,7 @@ struct BrowserView: View {
                     .help("Delete Entry")
                     .disabled(session.selectedEntryId == nil)
             }
+            .bare()
             ToolbarItemGroup {
                 Button { Task { await session.saveRequested() } } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .help("Save (⌘S)")
@@ -307,6 +380,7 @@ struct BrowserView: View {
                     .help("Lock (⌘L)")
                     .disabled(session.isSaving)
             }
+            .bare()
         }
         .sheet(item: $session.editor) { EntryEditorView(request: $0) }
         .sheet(isPresented: $session.showsAudit) { AuditView() }

@@ -5,8 +5,14 @@ import SwiftUI
 /// edge and quiets down, so the vault stays calm. Drift and sinking are off with Reduce Motion.
 /// Sits under the lock/vault switch in `OxkeyApp`, so the glow can travel between the two.
 struct HorizonBackground: View {
-    static let base = Color(red: 0x0E / 255, green: 0x0E / 255, blue: 0x10 / 255)
+    // warm near-black: every grey in the vault is tinted the same way, so nothing reads as system grey
+    static let base = Color(red: 0x0E / 255, green: 0x0D / 255, blue: 0x0D / 255)
     static let glow = Color(red: 0xF0 / 255, green: 0x8A / 255, blue: 0x4B / 255)
+
+    /// Vault surfaces: a faint warm tint instead of the system's neutral grey.
+    static let card = Color(red: 1, green: 0.90, blue: 0.82).opacity(0.04)
+    static let hairline = Color(red: 1, green: 0.88, blue: 0.78).opacity(0.075)
+    static let hover = Color(red: 1, green: 0.92, blue: 0.86).opacity(0.05)
 
     let inVault: Bool
 
@@ -20,8 +26,15 @@ struct HorizonBackground: View {
                 .overlay {
                     // the bottom source: faint on the unlock screen, the only one in the vault
                     RadialGradient(
-                        colors: [Self.glow.opacity(inVault ? 0.28 : 0.10), .clear],
+                        colors: [Self.glow.opacity(inVault ? 0.30 : 0.10), .clear],
                         center: UnitPoint(x: 0.5, y: 1.1), startRadius: 0, endRadius: width * (inVault ? 0.75 : 0.6)
+                    )
+                }
+                .overlay {
+                    // a second, smaller source in the bottom-left corner, only in the vault: it warms the sidebar
+                    RadialGradient(
+                        colors: [Self.glow.opacity(inVault ? 0.12 : 0), .clear],
+                        center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: width * 0.4
                     )
                 }
                 .overlay {
