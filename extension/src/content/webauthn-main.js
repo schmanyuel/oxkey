@@ -15,6 +15,15 @@
   const b64url = (v) => toUrl(b64(v));
   const fromB64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
 
+  // The browser's response classes have getter-only properties on their prototypes, so plain
+  // assignment (Object.assign) throws: define own properties instead.
+  const own = (target, props) => {
+    for (const [key, value] of Object.entries(props)) {
+      Object.defineProperty(target, key, { value, enumerable: true, configurable: true });
+    }
+    return target;
+  };
+
   // What the browser gives a page when the user says no.
   const cancelled = () => new DOMException('The operation was cancelled.', 'NotAllowedError');
 
@@ -34,7 +43,7 @@
 
   function credential(result, clientDataJSON) {
     const response = Object.create(AuthenticatorAssertionResponse.prototype);
-    Object.assign(response, {
+    own(response, {
       clientDataJSON,
       authenticatorData: fromB64(result.authenticator_data),
       signature: fromB64(result.signature),
@@ -42,7 +51,7 @@
     });
     const id = result.credential_id;
     const out = Object.create(PublicKeyCredential.prototype);
-    Object.assign(out, {
+    own(out, {
       id, rawId: fromB64(id), response, type: 'public-key', authenticatorAttachment: 'platform',
       getClientExtensionResults: () => ({}),
       toJSON: () => ({
@@ -86,7 +95,7 @@
   function created(result, clientDataJSON) {
     const id = result.credential_id;
     const response = Object.create(AuthenticatorAttestationResponse.prototype);
-    Object.assign(response, {
+    own(response, {
       clientDataJSON,
       attestationObject: fromB64(result.attestation_object),
       getTransports: () => ['internal'],
@@ -95,7 +104,7 @@
       getPublicKeyAlgorithm: () => -7,
     });
     const out = Object.create(PublicKeyCredential.prototype);
-    Object.assign(out, {
+    own(out, {
       id, rawId: fromB64(id), response, type: 'public-key', authenticatorAttachment: 'platform',
       getClientExtensionResults: () => ({}),
       toJSON: () => ({

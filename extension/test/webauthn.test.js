@@ -9,12 +9,18 @@ const b64 = (s) => Buffer.from(s).toString('base64');
 function page({ answer, activation = true }) {
   const requests = [];
   const window = load('hidden.html', ['webauthn-main.js'], (w) => {
-    w.PublicKeyCredential = class {};
-    w.AuthenticatorAssertionResponse = class {};
+    // like the browser's: the properties are getter-only on the prototype, assignment throws
+    const getterOnly = (names) => {
+      const cls = class {};
+      for (const name of names) Object.defineProperty(cls.prototype, name, { get() { throw new TypeError('Illegal invocation'); } });
+      return cls;
+    };
+    w.PublicKeyCredential = getterOnly(['id', 'rawId', 'type', 'response', 'authenticatorAttachment']);
+    w.AuthenticatorAssertionResponse = getterOnly(['clientDataJSON', 'authenticatorData', 'signature', 'userHandle']);
     w.TextEncoder = TextEncoder;
     Object.defineProperty(w, 'crypto', { value: globalThis.crypto });
     Object.defineProperty(w.navigator, 'userActivation', { value: { isActive: activation } });
-    w.AuthenticatorAttestationResponse = class {};
+    w.AuthenticatorAttestationResponse = getterOnly(['clientDataJSON', 'attestationObject']);
     Object.defineProperty(w.navigator, 'credentials', {
       value: { get: async () => 'browser', create: async () => 'browser' },
     });
