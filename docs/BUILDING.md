@@ -1,0 +1,74 @@
+# Building Oxkey
+
+## Requirements
+
+- macOS 14 or later, Apple Silicon or Intel
+- [Rust](https://rustup.rs) (stable) and both macOS targets:
+  ```sh
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin
+  ```
+- Xcode (with command line tools), signed in with an Apple ID (Xcode > Settings > Accounts). A free personal team is enough. Touch ID needs a team-signed build for its keychain access group; set `DEVELOPMENT_TEAM` in `apps/macos/project.yml` to your own team ID. Free-team builds expire after 7 days, then build again.
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
+- Optional, for regenerating fixtures and the compatibility tests: `brew install --cask keepassxc`
+
+## Build and install
+
+From the repo root:
+
+```sh
+make install    # builds the app and copies it to /Applications
+make test       # Rust, Swift package and app tests
+```
+
+`make build` only builds. The Rust core and the Xcode project are rebuilt only when their inputs changed. Free-team builds stop launching after 7 days; run `make install` again then.
+
+The steps behind it, also from the repo root:
+
+```sh
+scripts/build-xcframework.sh          # Rust core -> OxkeyKit XCFramework + Swift bindings
+(cd apps/macos && xcodegen)           # generates apps/macos/Oxkey.xcodeproj
+open apps/macos/Oxkey.xcodeproj
+```
+
+Then run the `Oxkey` scheme in Xcode, or build from the command line (`-allowProvisioningUpdates` lets Xcode create the signing certificate and profile):
+
+```sh
+xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -configuration Release -derivedDataPath target/xcode -allowProvisioningUpdates build
+```
+
+The app lands in `target/xcode/Build/Products/Release/Oxkey.app`. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
+
+## Tests
+
+From the repo root:
+
+```sh
+cargo test -p oxkey-core
+swift test --package-path apps/macos/OxkeyKit
+xcodebuild test -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -destination 'platform=macOS' -allowProvisioningUpdates
+```
+
+The last two need the XCFramework and the Xcode project from the Build step.
+
+To also run the tests that check files against KeePassXC itself:
+
+```sh
+KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo test -p oxkey-core -- --include-ignored
+```
+
+The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tests/fixtures/README.md).
+
+## Repository layout
+
+```
+core/                 Rust core (crate oxkey-core) and its tests and fixtures
+uniffi-bindgen/       Binding generator used by the build script
+scripts/              build-xcframework.sh, make-app-icon.swift/.sh (draws the AppIcon.icon layers)
+apps/macos/
+  project.yml         XcodeGen spec for the app
+  Oxkey/              SwiftUI app
+  OxkeyKit/           Swift package around the XCFramework
+  OxkeyTests/         App tests
+docs/                 MVP spec and roadmap
+```
+
