@@ -40,6 +40,7 @@ private struct GroupTree<Menu: View>: View {
     private var label: some View {
         let isRecycleBin = group.id == recycleBinId
         return GroupLabel(group: group, isRecycleBin: isRecycleBin, nested: guide > 0)
+            .padding(.leading, guide > 0 ? 12 : 0) // air between the tree guide and a subgroup's icon
             .sidebarRow(selected: selectedId == group.id, count: isRecycleBin ? nil : group.totalEntryCount)
             .tag(group.id)
             .contextMenu { menu(group) }
