@@ -52,3 +52,11 @@ test: $(XCFRAMEWORK) $(PROJECT)
 	cargo test -p oxkey-core
 	swift test --package-path apps/macos/OxkeyKit
 	$(XCODEBUILD) -destination 'platform=macOS' -derivedDataPath target/xcode test
+
+# make command for launchd
+cron: build
+	@osascript -e 'if application "Oxkey" is running then tell application "Oxkey" to quit' 2>/dev/null || true
+	@for i in $$(seq 60); do pgrep -xq Oxkey || break; sleep 0.5; done; \
+	  if pgrep -xq Oxkey; then echo "Oxkey is still running; quit it and run make install again."; exit 1; fi
+	rm -rf /Applications/Oxkey.app
+	ditto $(APP) /Applications/Oxkey.app
