@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Oxkey</title>
+  <link rel="stylesheet" href="theme.css">
+  <style>
+    body { overflow: hidden; }
+    .menu { padding: 0 5px 5px; }
+    .head { margin: 0 -5px 5px; }
+    #question { padding: 4px 8px 8px; font-weight: 600; }
+    #list { max-height: 260px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="menu">
+    <div class="head">
+      <svg viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>
+      <span id="site"></span>
+    </div>
+    <div id="question">Sign in with a passkey</div>
+    <ul id="list" class="ox-list" role="listbox" tabindex="0" aria-labelledby="question"></ul>
+    <div class="sep"></div>
+    <div class="hints"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>↵</kbd> sign in</span><span><kbd>esc</kbd> cancel</span></div>
+  </div>
+  <script type="module" src="passkey.js"></script>
+</body>
+</html>

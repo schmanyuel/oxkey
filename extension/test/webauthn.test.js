@@ -94,6 +94,12 @@ test('create: an excluded credential is an InvalidStateError, a site without ES2
   assert.equal(rsa.requests.length, 0);
 });
 
+test('a cancelled sign-in or registration is NotAllowedError, not the browser dialog', async () => {
+  const { window } = page({ answer: () => ({ cancelled: true }) });
+  await assert.rejects(window.navigator.credentials.get(options), { name: 'NotAllowedError' });
+  await assert.rejects(window.navigator.credentials.create(creation), { name: 'NotAllowedError' });
+});
+
 test('no passkey, or a request the hook does not handle, goes to the browser', async () => {
   const none = page({ answer: () => null });
   assert.equal(await none.window.navigator.credentials.get(options), 'browser');

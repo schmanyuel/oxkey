@@ -531,6 +531,7 @@ api.runtime.onConnect.addListener((port) => {
   if (sender.id !== api.runtime.id || !isExtensionUrl(sender.url)) port.disconnect();
   else if (port.name === 'dropdown') dropdownPort(port, sender);
   else if (port.name === 'card') cardPort(port, sender);
+  else if (port.name === 'passkey') passkeyPort(port);
   else if (port.name === 'popup' && isPopup(sender)) popupPort(port);
   else port.disconnect();
 });
@@ -562,17 +563,64 @@ client.addEventListener('status', () => {
 
 // A page's navigator.credentials.get(): the app signs with a passkey for the site, after Touch ID.
 // null = none (or locked, or declined): the page-world hook then calls the browser's own.
-// With several passkeys for the site the app asks which one signs.
+// With several passkeys for the site a small window asks which account signs in.
+// {cancelled: true} = the user said no (the page gets NotAllowedError).
 async function passkeySignIn(msg, sender) {
   if (typeof msg.rpId !== 'string' || typeof msg.clientDataHash !== 'string') return null;
   const site = { url: sender.url, rp_id: msg.rpId };
   const allow_ids = Array.isArray(msg.allow) ? msg.allow.filter((a) => typeof a === 'string') : [];
   const { passkeys } = await client.request('passkey_list', { ...site, allow_ids });
   if (!passkeys.length) return null;
-  return client.request('passkey_assert', {
-    ...site, allow_ids, client_data_hash: msg.clientDataHash,
-    ...(passkeys.length === 1 && { entry_id: passkeys[0].entry_id }),
+  const entry_id = passkeys.length === 1 ? passkeys[0].entry_id
+    : await pickPasskey(msg.rpId, passkeys.map((p) => ({ id: p.entry_id, title: p.title, sub: p.username })));
+  if (!entry_id) return { cancelled: true };
+  return client.request('passkey_assert', { ...site, allow_ids, entry_id, client_data_hash: msg.clientDataHash });
+}
+
+// --- Passkey picker window ---
+// An extension window, so no page can reach or restyle it. Its URL holds a random token; the
+// window claims it over a port, and closing the window cancels.
+
+const PICK_MS = 120000;
+const pickers = new Map(); // token -> {site, options, done}
+
+function pickPasskey(site, options) {
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  return new Promise((resolve) => {
+    let win = null;
+    let finished = false;
+    const closeWindow = () => { if (win) api.windows.remove(win.id).catch(() => {}); };
+    const done = (id) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      pickers.delete(token);
+      closeWindow();
+      resolve(id);
+    };
+    const timer = setTimeout(() => done(null), PICK_MS);
+    pickers.set(token, { site, options, done });
+    api.windows.create({
+      url: api.runtime.getURL(`ui/passkey.html#${token}`), type: 'popup', focused: true,
+      width: 380, height: Math.min(130 + 52 * options.length, 460),
+    }).then((w) => { win = w; if (finished) closeWindow(); }, () => done(null));
   });
+}
+
+function passkeyPort(port) {
+  let picker = null;
+  port.onMessage.addListener((m) => {
+    if (m?.type === 'hello') {
+      picker = pickers.get(m.token);
+      if (picker) port.postMessage({ type: 'view', site: picker.site, options: picker.options });
+      else port.disconnect();
+    } else if (m?.type === 'choose' && picker?.options.some((o) => o.id === m.entry_id)) {
+      picker.done(m.entry_id);
+    } else if (m?.type === 'cancel') {
+      picker?.done(null);
+    }
+  });
+  port.onDisconnect.addListener(() => picker?.done(null));
 }
 
 // A page's navigator.credentials.create(): the app makes a passkey entry after Touch ID.
@@ -614,7 +662,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if ((msg?.type === 'webauthn-get' || msg?.type === 'webauthn-create')
       && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {
     (msg.type === 'webauthn-get' ? passkeySignIn : passkeyCreate)(msg, sender)
-      .then(sendResponse, () => sendResponse(null));
+      .then(sendResponse, (e) => sendResponse(e?.code === 'denied' ? { cancelled: true } : null));
     return true;
   }
   if (msg?.type === 'card-pending' && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {

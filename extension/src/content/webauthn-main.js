@@ -15,6 +15,9 @@
   const b64url = (v) => toUrl(b64(v));
   const fromB64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
 
+  // What the browser gives a page when the user says no.
+  const cancelled = () => new DOMException('The operation was cancelled.', 'NotAllowedError');
+
   // The relay answers with null for "not here": the original takes over.
   function ask(oxkey, request) {
     const id = ++nextId;
@@ -76,6 +79,7 @@
       allow: (pk.allowCredentials ?? []).map((c) => b64url(c.id)),
       clientDataHash: data.hash,
     });
+    if (result?.cancelled) throw cancelled();
     return result ? credential(result, data.json) : original(options);
   };
 
@@ -125,6 +129,7 @@
       userHandle: pk.user?.id ? b64url(pk.user.id) : '',
       exclude: (pk.excludeCredentials ?? []).map((c) => b64url(c.id)),
     });
+    if (result?.cancelled) throw cancelled();
     if (result?.excluded) throw new DOMException('A passkey for this account already exists.', 'InvalidStateError');
     return result ? created(result, data.json) : originalCreate(options);
   };

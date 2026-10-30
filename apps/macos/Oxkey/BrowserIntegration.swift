@@ -1,6 +1,5 @@
 import AppKit
 import Observation
-import OxkeyKit
 
 /// The browsers' native messaging host manifests (`dev.oxkey.browser.json`), which let the
 /// extension start `oxkey-native-host`.
@@ -94,8 +93,7 @@ final class BrowserService {
             openGenerator: { [weak self] in
                 NSApp.activate()
                 self?.openWindow?("generator")
-            },
-            choosePasskey: { rpId, options in Self.choosePasskey(rpId: rpId, from: options) })
+            })
         socket = BrowserSocket(
             path: BridgePaths.socket,
             onRelay: { [weak self] id, frame in await self?.relay(id, frame) ?? false },
@@ -158,23 +156,6 @@ final class BrowserService {
     private func request(_ id: BrowserSocket.ConnectionID, _ frame: Data) async -> Data {
         guard let connection = connections[id] else { return Data() }
         return await bridge.handle(frame, on: connection)
-    }
-
-    /// Asks which of several passkeys of a site signs in; the entry's id, or nil if cancelled.
-    private static func choosePasskey(rpId: String, from options: [PasskeyMatch]) -> String? {
-        NSApp.activate()
-        let alert = NSAlert()
-        alert.messageText = "Sign in to \(rpId) with a passkey"
-        alert.informativeText = "Choose the account."
-        let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
-        for option in options {
-            menu.addItem(withTitle: option.username.isEmpty ? option.title : "\(option.title) — \(option.username)")
-        }
-        alert.accessoryView = menu
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        return options[menu.indexOfSelectedItem].entryId
     }
 
     private static func confirmPairing(browser: String, code: String) -> Bool {

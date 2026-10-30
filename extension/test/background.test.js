@@ -23,6 +23,8 @@ let host;
 let connects = 0;
 let onConnect;
 let onMessage;
+const windowsCreated = []; // options of windows.create
+const windowsRemoved = []; // ids
 
 function nativePort() {
   connects += 1;
@@ -55,6 +57,10 @@ globalThis.chrome = {
     onMessage: { addListener: (l) => { onMessage = l; } },
   },
   storage: { local, session },
+  windows: {
+    create: async (o) => { windowsCreated.push(o); return { id: 5 }; },
+    remove: async (id) => { windowsRemoved.push(id); },
+  },
   tabs: {
     query: async () => [{ id: 7, url: 'https://example.com/login' }],
     sendMessage: async (tab, m, o) => { tabMessages.push([tab, m, o]); return tabReply(m); },
@@ -67,6 +73,7 @@ await import('../src/background.js');
 // An extension page's port as the background sees it.
 function connect(name, url) {
   const listeners = [];
+  const gone = [];
   const port = {
     name,
     sender: { id: 'ext', url },
@@ -75,10 +82,11 @@ function connect(name, url) {
     postMessage: (m) => port.out.push(structuredClone(m)),
     disconnect: () => { port.disconnected = true; },
     onMessage: { addListener: (l) => listeners.push(l) },
-    onDisconnect: { addListener: () => {} },
+    onDisconnect: { addListener: (l) => gone.push(l) },
   };
   onConnect(port);
   port.send = (m) => listeners.forEach((l) => l(m));
+  port.close = () => gone.forEach((l) => l()); // the page behind it went away
   return port;
 }
 
@@ -106,13 +114,9 @@ test('passkey sign-in: the site comes from the sender, the first passkey signs, 
   assert.equal(requests[1].entry_id, 'e1');
   assert.equal(requests[1].client_data_hash, 'aGFzaA==');
 
-  // several passkeys: no entry named, the app asks the user
-  answers.passkey_list = () => ({ passkeys: [{ entry_id: 'e1', credential_id: 'c' }, { entry_id: 'e2', credential_id: 'd' }] });
-  requests.length = 0;
-  assert.deepEqual(await fromPage(msg, sender), assertion);
-  assert.equal(requests[1].type, 'passkey_assert');
-  assert.equal('entry_id' in requests[1], false);
-  assert.deepEqual(requests[1].allow_ids, ['c']);
+  // the user said no at Touch ID: the page gets "cancelled", not the browser's dialog
+  answers.passkey_assert = () => ({ error: 'denied' });
+  assert.deepEqual(await fromPage(msg, sender), { cancelled: true });
 
   answers.passkey_list = () => ({ passkeys: [] });
   requests.length = 0;
@@ -121,6 +125,56 @@ test('passkey sign-in: the site comes from the sender, the first passkey signs, 
 
   answers.passkey_list = () => ({ error: 'locked' });
   assert.equal(await fromPage(msg, sender), null);
+});
+
+test('several passkeys: an extension window asks, the choice signs, closing or esc cancels', async () => {
+  const sender = { tab: { id: 7 }, frameId: 0, url: 'https://login.example.com/signin' };
+  const msg = { type: 'webauthn-get', rpId: 'example.com', allow: [], clientDataHash: 'aGFzaA==' };
+  const assertion = { credential_id: 'd', user_handle: '', authenticator_data: 'YQ==', signature: 'Yg==' };
+  answers.passkey_list = () => ({ passkeys: [
+    { entry_id: 'e1', title: 'Work', username: 'a@example.com', credential_id: 'c' },
+    { entry_id: 'e2', title: 'Private', username: 'b@example.com', credential_id: 'd' },
+  ] });
+  answers.passkey_assert = () => assertion;
+  const ask = async () => {
+    requests.length = 0;
+    windowsCreated.length = 0;
+    windowsRemoved.length = 0;
+    const result = fromPage(msg, sender);
+    await tick();
+    const [{ url, type }] = windowsCreated;
+    assert.equal(type, 'popup');
+    const port = connect('passkey', url);
+    port.send({ type: 'hello', token: url.split('#')[1] });
+    return { result, port };
+  };
+
+  // choose: the window shows both, the entry the user picked signs, the window closes
+  let { result, port } = await ask();
+  assert.ok(!port.disconnected);
+  assert.deepEqual(port.out[0], { type: 'view', site: 'example.com', options: [
+    { id: 'e1', title: 'Work', sub: 'a@example.com' },
+    { id: 'e2', title: 'Private', sub: 'b@example.com' },
+  ] });
+  port.send({ type: 'choose', entry_id: 'nope' }); // not offered: ignored
+  port.send({ type: 'choose', entry_id: 'e2' });
+  assert.deepEqual(await result, assertion);
+  assert.deepEqual(requests.map((r) => [r.type, r.entry_id]), [['passkey_list', undefined], ['passkey_assert', 'e2']]);
+  assert.deepEqual(windowsRemoved, [5]);
+
+  // esc, and closing the window: cancelled, nothing signed
+  ({ result, port } = await ask());
+  port.send({ type: 'cancel' });
+  assert.deepEqual(await result, { cancelled: true });
+  assert.deepEqual(requests.map((r) => r.type), ['passkey_list']);
+  ({ result, port } = await ask());
+  port.close();
+  assert.deepEqual(await result, { cancelled: true });
+
+  // a window that does not know the token gets nothing
+  const stray = connect('passkey', 'chrome-extension://ext/ui/passkey.html#bogus');
+  stray.send({ type: 'hello', token: 'bogus' });
+  assert.ok(stray.disconnected);
 });
 
 test('passkey create: the site comes from the sender, an excluded credential stops it', async () => {
@@ -144,7 +198,7 @@ test('passkey create: the site comes from the sender, an excluded credential sto
   assert.deepEqual(requests[0].allow_ids, ['c']);
 
   answers.passkey_create = () => ({ error: 'denied' });
-  assert.equal(await fromPage(msg, sender), null);
+  assert.deepEqual(await fromPage(msg, sender), { cancelled: true });
 });
 
 test('passkey sign-in is refused for subframes, extension pages and bad requests', async () => {

@@ -69,7 +69,7 @@ KeePassXC-Browser would need the Mac app running and cannot reach a remote vault
   signing in the core, Touch ID per sign-in; no paid team needed)
 - [x] Passkeys in the browser extension: create (`navigator.credentials.create`, ES256, no
   attestation, new entry in the root group)
-- [x] Passkeys in the browser extension: a picker (in the Mac app) for several passkeys of one site
+- [x] Passkeys in the browser extension: a picker (small extension window) for several passkeys of one site
 - [ ] Later: own browser extension with WASM core and server source: see "Self-hosted sync server
   + browser extension"
 - [ ] Maybe later: KeePassXC-Browser native-messaging protocol in the Mac app (reuse the existing
