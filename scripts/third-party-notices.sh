@@ -10,11 +10,13 @@ cd "$ROOT"
 
 cargo fetch --locked --quiet
 mkdir -p target
+# --no-dedupe --prefix depth: the script drops everything below a proc macro, whose dependencies
+# are built for the machine running cargo and would make the output differ between Mac and Linux.
 {
   for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo tree --locked -p oxkey-core -e normal --prefix none --target "$target" -f '{p}'
+    cargo tree --locked -p oxkey-core -e normal --no-dedupe --prefix depth --target "$target" -f '{p}'
   done
-} | sort -u > target/linked-crates.txt
+} > target/linked-crates.txt
 cargo metadata --format-version 1 --locked > target/cargo-metadata.json
 
 python3 -I - target/linked-crates.txt target/cargo-metadata.json THIRD_PARTY_NOTICES.md <<'PY'
@@ -105,16 +107,25 @@ def standard_text(p):
             f"https://spdx.org/licenses/{spdx}.html. Source: {p.get('repository')}")
 
 packages = {(p["name"], p["version"]): p for p in json.load(open(metadata_file))["packages"]}
-linked = []
+found = {}
+skip_below = None  # depth of the proc macro whose subtree is being skipped
 for line in open(linked_file):
-    m = re.match(r"(\S+) v(\S+)(.*)", line)
-    # proc macros run at build time and are not part of the app; workspace members have no source
-    if not m or "(proc-macro)" in m.group(3):
+    m = re.match(r"(\d+)(\S+) v(\S+)(.*)", line)
+    if not m:
         continue
-    package = packages[(m.group(1), m.group(2))]
-    if package["source"]:
-        linked.append(package)
-linked.sort(key=lambda p: (p["name"], p["version"]))
+    depth = int(m.group(1))
+    if skip_below is not None:
+        if depth > skip_below:
+            continue
+        skip_below = None
+    # proc macros run at build time and are not part of the app, nor are their dependencies
+    if "(proc-macro)" in m.group(4):
+        skip_below = depth
+        continue
+    package = packages[(m.group(2), m.group(3))]
+    if package["source"]:  # workspace members have no source
+        found[(package["name"], package["version"])] = package
+linked = [found[k] for k in sorted(found)]
 
 problems = []
 groups = defaultdict(list)  # license texts -> crates sharing them
