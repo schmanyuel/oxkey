@@ -574,6 +574,23 @@ async function passkeySignIn(msg, sender) {
   });
 }
 
+// A page's navigator.credentials.create(): the app makes a passkey entry after Touch ID.
+// {excluded: true} = the user already has one of the excluded credentials (the page gets
+// InvalidStateError); null = not handled (locked, declined): the browser's own `create`.
+async function passkeyCreate(msg, sender) {
+  if (typeof msg.rpId !== 'string') return null;
+  const site = { url: sender.url, rp_id: msg.rpId };
+  const exclude = Array.isArray(msg.exclude) ? msg.exclude.filter((a) => typeof a === 'string') : [];
+  if (exclude.length) {
+    const { passkeys } = await client.request('passkey_list', { ...site, allow_ids: exclude });
+    if (passkeys.length) return { excluded: true };
+  }
+  const text = (v) => (typeof v === 'string' ? v : '');
+  return client.request('passkey_create', {
+    ...site, rp_name: text(msg.rpName), user_name: text(msg.userName), user_handle: text(msg.userHandle),
+  });
+}
+
 api.commands?.onCommand.addListener(async (command, tab) => {
   if (command !== 'open-dropdown') return;
   tab ??= (await api.tabs.query({ active: true, currentWindow: true }))[0];
@@ -593,8 +610,10 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     submitted(msg, sender).catch(() => {});
     return false;
   }
-  if (msg?.type === 'webauthn-get' && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {
-    passkeySignIn(msg, sender).then(sendResponse, () => sendResponse(null));
+  if ((msg?.type === 'webauthn-get' || msg?.type === 'webauthn-create')
+      && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {
+    (msg.type === 'webauthn-get' ? passkeySignIn : passkeyCreate)(msg, sender)
+      .then(sendResponse, () => sendResponse(null));
     return true;
   }
   if (msg?.type === 'card-pending' && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {

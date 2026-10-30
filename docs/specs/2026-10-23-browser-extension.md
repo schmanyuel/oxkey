@@ -70,7 +70,9 @@ prepares for it only by keeping the extension's data access behind one small req
    `passkey_assert` with `url`, `rp_id`, `entry_id`, `client_data_hash`). The site is the sender's
    URL; the core checks the rpId against it. The app asks Touch ID per assertion and returns
    authenticator data and signature; the private key never leaves the app. No match, locked or
-   declined: the page gets the browser's own `get`.
+   declined: the page gets the browser's own `get`. `create` works the same way (`webauthn-create`,
+   `passkey_create`; only for sites that accept ES256, attestation `none`, new entry in the root
+   group); an `excludeCredentials` match gives the page `InvalidStateError`.
 9. **Personal distribution.** No store listing. Chromium: load unpacked in developer mode, with a
    fixed extension ID via the manifest `key`. Firefox: signed by Mozilla as an "unlisted" add-on and
    installed from the resulting `.xpi`.
@@ -78,8 +80,7 @@ prepares for it only by keeping the extension's data access behind one small req
 ## Non-goals (this version)
 
 - Server source, WASM core, multi-user, sharing.
-- Creating passkeys in the browser (sign-in exists, see constraint 8), credit cards, identities,
-  attachments.
+- Credit cards, identities, attachments. (Passkeys: see constraint 8.)
 - Safari, Windows, Linux, the KeePassXC-Browser protocol, store publishing.
 - Filling into cross-origin iframes (only frames whose origin matches the entry).
 - Editing or deleting existing entries in the extension (beyond "update password" from goal 3).

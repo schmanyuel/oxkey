@@ -128,7 +128,7 @@ export class OxkeyClient extends EventTarget {
   // `reuse`: only over the open connection, never start one (no user action behind it).
   async request(type, fields = {}, { timeoutMs, reuse = false } = {}) {
     const conn = await this.#ready(reuse);
-    const t = timeoutMs ?? (type === 'unlock' || type === 'passkey_assert' ? LONG_MS : this.#timeoutMs);
+    const t = timeoutMs ?? (['unlock', 'passkey_assert', 'passkey_create'].includes(type) ? LONG_MS : this.#timeoutMs);
     return this.#send(conn, type, fields, t);
   }
 

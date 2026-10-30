@@ -206,3 +206,75 @@ fn passkey_sign_in_checks_the_site_and_signs() {
         .passkey_assert("0".into(), origin, "example.com".into(), hash, true)
         .is_err());
 }
+
+#[test]
+fn created_passkey_is_saved_and_signs_in() {
+    use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+    use p256::pkcs8::DecodePublicKey;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db.kdbx");
+    fs::copy(
+        format!(
+            "{}/tests/fixtures/kdbx4-password.kdbx",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        &path,
+    )
+    .unwrap();
+    let path = path.to_str().unwrap().to_string();
+    let v = Vault::open(path.clone(), Some(PASSWORD.into()), None).unwrap();
+
+    let origin = "https://login.example.org/register".to_string();
+    assert!(v
+        .passkey_create(
+            "https://evil.com".into(),
+            "example.org".into(),
+            "".into(),
+            "me".into(),
+            "dXNlcg".into(),
+            true
+        )
+        .is_err());
+    let made = v
+        .passkey_create(
+            origin.clone(),
+            "example.org".into(),
+            "Example Org".into(),
+            "me@example.org".into(),
+            "dXNlcg".into(),
+            true,
+        )
+        .unwrap();
+    // authenticator data: rpIdHash, flags UP|UV|AT, count, AAGUID, id length, id, COSE key
+    let data = &made.authenticator_data;
+    assert_eq!(data.len(), 148);
+    assert_eq!(data[32], 0x45);
+    assert_eq!(&data[53..55], &[0, 16]);
+    assert!(made.attestation_object.ends_with(data));
+    assert_eq!(&made.attestation_object[..4], &[0xa3, 0x63, b'f', b'm']);
+    assert_eq!(made.credential_id.len(), 22);
+
+    // saved as an entry, found again after a save and reopen, and it signs in
+    v.save().unwrap();
+    let v = Vault::open(path, Some(PASSWORD.into()), None).unwrap();
+    let entry = v.entry(made.entry_id.clone()).unwrap();
+    assert_eq!(entry.title, "Example Org");
+    assert_eq!(entry.url, "https://example.org");
+    let p = entry.passkey.expect("passkey saved");
+    assert_eq!(p.credential_id, made.credential_id);
+    assert_eq!(p.user_handle, "dXNlcg");
+    assert_eq!(p.username, "me@example.org");
+    let found = v
+        .passkeys_for_rp(origin.clone(), "example.org".into(), vec![])
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    let hash = vec![3u8; 32];
+    let a = v
+        .passkey_assert(made.entry_id, origin, "example.org".into(), hash.clone(), true)
+        .unwrap();
+    let key = VerifyingKey::from_public_key_der(&made.public_key).unwrap();
+    let signed = [a.authenticator_data.as_slice(), &hash].concat();
+    key.verify(&signed, &Signature::from_der(&a.signature).unwrap())
+        .unwrap();
+}

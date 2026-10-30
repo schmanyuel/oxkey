@@ -160,6 +160,19 @@ pub struct PasskeyAssertion {
     pub signature: Vec<u8>,
 }
 
+/// A passkey Oxkey created for a WebAuthn registration.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PasskeyCreated {
+    pub entry_id: String,
+    /// base64url
+    pub credential_id: String,
+    pub authenticator_data: Vec<u8>,
+    /// SubjectPublicKeyInfo DER.
+    pub public_key: Vec<u8>,
+    /// CBOR, attestation format `none`.
+    pub attestation_object: Vec<u8>,
+}
+
 /// An older version of an entry, from its history.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HistoryVersion {

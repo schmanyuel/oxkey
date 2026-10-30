@@ -26,9 +26,9 @@ use crate::{
     model::{
         AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
         EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved,
-        PasskeyAssertion, PasskeyMatch,
+        PasskeyAssertion, PasskeyCreated, PasskeyMatch,
     },
-    passkey::{is_passkey_field, passkey, sign_assertion},
+    passkey::{self, is_passkey_field, new_passkey, passkey, sign_assertion},
     save::{file_sha256, write_atomically},
 };
 
@@ -369,6 +369,57 @@ impl Vault {
             user_handle: p.user_handle,
             authenticator_data,
             signature,
+        })
+    }
+
+    /// Creates a passkey for a WebAuthn registration from page `origin` for `rp_id` (same rule as
+    /// `passkeys_for_rp`) and saves it as a new entry in the root group, titled `rp_name` (the
+    /// relying party ID if empty) with URL `https://<rp_id>`. `user_handle` is base64url.
+    /// `user_verified` sets the UV flag; the caller asks the user first.
+    pub fn passkey_create(
+        &self,
+        origin: String,
+        rp_id: String,
+        rp_name: String,
+        user_name: String,
+        user_handle: String,
+        user_verified: bool,
+    ) -> Result<PasskeyCreated, VaultError> {
+        let rp_id = check_rp_id(&origin, &rp_id)?;
+        let new = new_passkey(&rp_id, user_verified).ok_or_else(|| VaultError::Io {
+            message: "no randomness available".into(),
+        })?;
+        let title = Some(rp_name.trim()).filter(|t| !t.is_empty()).unwrap_or(&rp_id);
+        let entry_id = self.save_entry(
+            self.root().id,
+            EntryDraft {
+                id: None,
+                title: title.into(),
+                username: user_name.clone(),
+                password: String::new(),
+                url: format!("https://{rp_id}"),
+                notes: String::new(),
+                custom_fields: None,
+                tags: None,
+            },
+        )?;
+        let mut st = self.lock();
+        let mut e = st
+            .db
+            .entry_mut(parse_entry_id(&entry_id)?)
+            .ok_or_else(|| VaultError::NotFound { id: entry_id.clone() })?;
+        e.set_unprotected(passkey::RELYING_PARTY, &rp_id);
+        e.set_unprotected(passkey::USERNAME, &user_name);
+        e.set_unprotected(passkey::CREDENTIAL_ID, &new.credential_id);
+        e.set_unprotected(passkey::USER_HANDLE, &user_handle);
+        e.set_protected(passkey::PRIVATE_KEY_PEM, &new.private_key_pem);
+        st.touch();
+        Ok(PasskeyCreated {
+            entry_id,
+            credential_id: new.credential_id,
+            authenticator_data: new.authenticator_data,
+            public_key: new.public_key,
+            attestation_object: new.attestation_object,
         })
     }
 

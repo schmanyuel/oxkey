@@ -115,6 +115,30 @@ test('passkey sign-in: the site comes from the sender, the first passkey signs, 
   assert.equal(await fromPage(msg, sender), null);
 });
 
+test('passkey create: the site comes from the sender, an excluded credential stops it', async () => {
+  const sender = { tab: { id: 7 }, frameId: 0, url: 'https://login.example.com/register' };
+  const msg = { type: 'webauthn-create', rpId: 'example.com', rpName: 'Example', userName: 'me', userHandle: 'dXNlcg', exclude: [] };
+  const made = { entry_id: 'e9', credential_id: 'c', authenticator_data: 'YQ==', public_key: 'Yg==', attestation_object: 'Yw==' };
+  answers.passkey_create = () => made;
+  requests.length = 0;
+
+  assert.deepEqual(await fromPage({ ...msg, url: 'https://evil.com/' }, sender), made);
+  assert.deepEqual(requests.map((r) => r.type), ['passkey_create']);
+  assert.deepEqual(
+    [requests[0].url, requests[0].rp_id, requests[0].rp_name, requests[0].user_name, requests[0].user_handle],
+    ['https://login.example.com/register', 'example.com', 'Example', 'me', 'dXNlcg'],
+  );
+
+  answers.passkey_list = () => ({ passkeys: [{ entry_id: 'e1', credential_id: 'c' }] });
+  requests.length = 0;
+  assert.deepEqual(await fromPage({ ...msg, exclude: ['c'] }, sender), { excluded: true });
+  assert.deepEqual(requests.map((r) => r.type), ['passkey_list']);
+  assert.deepEqual(requests[0].allow_ids, ['c']);
+
+  answers.passkey_create = () => ({ error: 'denied' });
+  assert.equal(await fromPage(msg, sender), null);
+});
+
 test('passkey sign-in is refused for subframes, extension pages and bad requests', async () => {
   const msg = { type: 'webauthn-get', rpId: 'example.com', allow: [], clientDataHash: 'aGFzaA==' };
   requests.length = 0;

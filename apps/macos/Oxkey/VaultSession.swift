@@ -531,6 +531,15 @@ final class VaultSession {
             entryId: entryId, origin: url, rpId: rpId, clientDataHash: clientDataHash, userVerified: true)
     }
 
+    /// Creates a passkey for a WebAuthn registration from the page at `url` as a new entry; the
+    /// caller asked the user first.
+    func createPasskey(url: String, rpId: String, rpName: String, userName: String, userHandle: String) throws -> PasskeyCreated {
+        try mutate {
+            try $0.passkeyCreate(
+                origin: url, rpId: rpId, rpName: rpName, userName: userName, userHandle: userHandle, userVerified: true)
+        }
+    }
+
     /// Whether a login submitted in the browser is new, changed or already saved.
     func checkLogin(url: String, username: String, password: String, generatedId: String?) throws -> LoginCheck {
         guard let vault else { throw VaultError.InvalidOperation(message: "The database is locked.") }

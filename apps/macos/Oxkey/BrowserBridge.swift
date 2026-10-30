@@ -230,6 +230,15 @@ final class BrowserBridge {
             // the user may have locked the database while the prompt was showing
             guard session.state == .unlocked else { throw Failure.locked }
             return AssertionReply(try session.passkeyAssertion(entryId: id, url: url, rpId: rpId, clientDataHash: hash))
+        case "passkey_create":
+            let (url, rpId) = try (need(r.url), need(r.rpId))
+            // fails before the prompt for a site the relying party does not fit
+            _ = try session.passkeys(url: url, rpId: rpId, allowIds: [])
+            guard await confirmOwner("create a passkey for \(rpId)") else { throw Failure.denied }
+            guard session.state == .unlocked else { throw Failure.locked }
+            return CreatedReply(try session.createPasskey(
+                url: url, rpId: rpId, rpName: r.rpName ?? "", userName: r.userName ?? "",
+                userHandle: r.userHandle ?? ""))
         case "discard_entry":
             let id = try need(r.entryId)
             guard created.contains(id) else { throw Failure.denied }
@@ -334,6 +343,9 @@ private struct Request: Decodable {
     var rpId: String?
     var allowIds: [String]?
     var clientDataHash: String?
+    var rpName: String?
+    var userName: String?
+    var userHandle: String?
 }
 
 private struct Reply: Encodable {
@@ -408,6 +420,17 @@ private struct AssertionReply: Encodable {
     init(_ a: PasskeyAssertion) {
         (credentialId, userHandle) = (a.credentialId, a.userHandle)
         (authenticatorData, signature) = (a.authenticatorData, a.signature)
+    }
+}
+
+/// `PasskeyCreated`: the byte fields are base64 (`Data`).
+private struct CreatedReply: Encodable {
+    let entryId, credentialId: String
+    let authenticatorData, publicKey, attestationObject: Data
+
+    init(_ c: PasskeyCreated) {
+        (entryId, credentialId) = (c.entryId, c.credentialId)
+        (authenticatorData, publicKey, attestationObject) = (c.authenticatorData, c.publicKey, c.attestationObject)
     }
 }
 

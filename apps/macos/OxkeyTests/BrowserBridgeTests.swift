@@ -150,6 +150,32 @@ final class BrowserBridgeTests: XCTestCase {
         try await expect("locked", "passkey_assert", request)
     }
 
+    func testPasskeyCreate() async throws {
+        try await authenticate()
+        let page = "https://login.example.org/register"
+        let request: [String: Any] = [
+            "url": page, "rp_id": "example.org", "rp_name": "Example Org",
+            "user_name": "me@example.org", "user_handle": "dXNlcg",
+        ]
+        let made = try await result("passkey_create", request)
+        XCTAssertEqual(try base64(made["authenticator_data"]).count, 148)
+        XCTAssertFalse(try base64(made["public_key"]).isEmpty)
+        XCTAssertFalse(try base64(made["attestation_object"]).isEmpty)
+        let id = try XCTUnwrap(made["entry_id"] as? String)
+        let entry = try XCTUnwrap(session.entry(id: id))
+        XCTAssertEqual(entry.title, "Example Org")
+        XCTAssertEqual(entry.passkey?.credentialId, made["credential_id"] as? String)
+        XCTAssertEqual(session.entriesForURL("https://example.org").map(\.id), [id])
+
+        // a site the relying party does not fit, a cancelled prompt, a locked database
+        try await expect("invalid", "passkey_create", request.merging(["url": "https://evil.com"]) { $1 })
+        owner = false
+        try await expect("denied", "passkey_create", request)
+        owner = true
+        session.lock()
+        try await expect("locked", "passkey_create", request)
+    }
+
     func testRequestsNeedAuth() async throws {
         try await expect("unpaired", "entries_for_url", ["url": "https://example.com"])
         try await expect("unpaired", "status")

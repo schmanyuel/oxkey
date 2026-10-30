@@ -3,10 +3,8 @@
 const api = globalThis.browser ?? globalThis.chrome;
 
 addEventListener('message', (e) => {
-  const m = e.data;
-  if (e.source !== window || m?.oxkey !== 'webauthn-get') return;
-  const reply = (result) => postMessage({ oxkey: 'webauthn-result', id: m.id, result }, location.origin);
-  api.runtime
-    .sendMessage({ type: 'webauthn-get', rpId: m.rpId, allow: m.allow, clientDataHash: m.clientDataHash })
-    .then((r) => reply(r ?? null), () => reply(null));
+  const { oxkey, id, ...request } = e.data ?? {};
+  if (e.source !== window || (oxkey !== 'webauthn-get' && oxkey !== 'webauthn-create')) return;
+  const reply = (result) => postMessage({ oxkey: 'webauthn-result', id, result }, location.origin);
+  api.runtime.sendMessage({ type: oxkey, ...request }).then((r) => reply(r ?? null), () => reply(null));
 });

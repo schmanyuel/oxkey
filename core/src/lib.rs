@@ -26,7 +26,7 @@ pub use import::{
 pub use model::{
     AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
     EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved, Passkey,
-    PasskeyAssertion, PasskeyMatch,
+    PasskeyAssertion, PasskeyCreated, PasskeyMatch,
 };
 pub use totp::{totp, TotpCode};
 pub use vault::Vault;

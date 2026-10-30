@@ -14,11 +14,14 @@ function page({ answer, activation = true }) {
     w.TextEncoder = TextEncoder;
     Object.defineProperty(w, 'crypto', { value: globalThis.crypto });
     Object.defineProperty(w.navigator, 'userActivation', { value: { isActive: activation } });
-    Object.defineProperty(w.navigator, 'credentials', { value: { get: async () => 'browser' } });
+    w.AuthenticatorAttestationResponse = class {};
+    Object.defineProperty(w.navigator, 'credentials', {
+      value: { get: async () => 'browser', create: async () => 'browser' },
+    });
     // jsdom's postMessage sets no source
     w.postMessage = (data) => setTimeout(() => w.dispatchEvent(new w.MessageEvent('message', { data, source: w })), 0);
     w.addEventListener('message', (e) => {
-      if (e.data?.oxkey !== 'webauthn-get') return;
+      if (!['webauthn-get', 'webauthn-create'].includes(e.data?.oxkey)) return;
       requests.push(e.data);
       w.postMessage({ oxkey: 'webauthn-result', id: e.data.id, result: answer(e.data) });
     });
@@ -45,6 +48,50 @@ test('a passkey answer becomes the credential the page asked for', async () => {
   assert.equal(Buffer.from(credential.response.signature).toString(), 'sig');
   assert.equal(Buffer.from(credential.response.userHandle).toString(), 'user');
   assert.equal(credential.type, 'public-key');
+});
+
+const creation = {
+  publicKey: {
+    challenge: new Uint8Array([1, 2, 3]).buffer,
+    rp: { id: 'example.com', name: 'Example' },
+    user: { id: new Uint8Array([117, 115, 101, 114]).buffer, name: 'me@example.com', displayName: 'Me' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -8 }, { type: 'public-key', alg: -7 }],
+    excludeCredentials: [{ id: new Uint8Array([9]).buffer }],
+  },
+};
+
+test('a created passkey becomes the registration the page asked for', async () => {
+  const { window, requests } = page({
+    answer: () => ({
+      credential_id: 'Ab-_', authenticator_data: b64('data'), public_key: b64('key'), attestation_object: b64('att'),
+    }),
+  });
+  const credential = await window.navigator.credentials.create(creation);
+  assert.equal(requests[0].oxkey, 'webauthn-create');
+  assert.deepEqual({ ...requests[0], id: 0 }, {
+    oxkey: 'webauthn-create', id: 0, rpId: 'example.com', rpName: 'Example', userName: 'me@example.com',
+    userHandle: 'dXNlcg', exclude: ['CQ'],
+  });
+  const client = JSON.parse(Buffer.from(credential.response.clientDataJSON).toString());
+  assert.deepEqual(client, { type: 'webauthn.create', challenge: 'AQID', origin: 'https://example.com', crossOrigin: false });
+  assert.equal(credential.id, 'Ab-_');
+  assert.equal(Buffer.from(credential.response.attestationObject).toString(), 'att');
+  assert.equal(Buffer.from(credential.response.getPublicKey()).toString(), 'key');
+  assert.equal(credential.response.getPublicKeyAlgorithm(), -7);
+  assert.deepEqual(Array.from(credential.response.getTransports()), ['internal']);
+});
+
+test('create: an excluded credential is an InvalidStateError, a site without ES256 gets the browser', async () => {
+  const taken = page({ answer: () => ({ excluded: true }) });
+  await assert.rejects(taken.window.navigator.credentials.create(creation), { name: 'InvalidStateError' });
+
+  const none = page({ answer: () => null });
+  assert.equal(await none.window.navigator.credentials.create(creation), 'browser');
+
+  const rsa = page({ answer: () => assert.fail('asked') });
+  const onlyRsa = { publicKey: { ...creation.publicKey, pubKeyCredParams: [{ type: 'public-key', alg: -257 }] } };
+  assert.equal(await rsa.window.navigator.credentials.create(onlyRsa), 'browser');
+  assert.equal(rsa.requests.length, 0);
 });
 
 test('no passkey, or a request the hook does not handle, goes to the browser', async () => {
