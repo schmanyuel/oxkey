@@ -43,6 +43,17 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://*/*", "http://localhost/*"],
+      "js": ["content/webauthn-main.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://*/*", "http://localhost/*"],
+      "js": ["content/webauthn-relay.js"],
+      "run_at": "document_start"
+    },
+    {
       "matches": [
         "<all_urls>"
       ],

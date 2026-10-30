@@ -38,6 +38,28 @@ fn public_key_pem(private_key: &str) -> Option<String> {
     key.public_key().to_public_key_pem(LineEnding::LF).ok()
 }
 
+/// WebAuthn assertion for `client_data_hash`: the authenticator data (RP ID hash, flags, sign
+/// count 0 like KeePassXC) and the ES256 signature (ASN.1 DER) over authenticator data followed
+/// by the hash. `None` if the key is not P-256.
+pub(crate) fn sign_assertion(
+    private_key: &str,
+    rp_id: &str,
+    client_data_hash: &[u8],
+    user_verified: bool,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    use p256::ecdsa::{signature::Signer, Signature, SigningKey};
+    use sha2::{Digest, Sha256};
+
+    let key = SigningKey::from(p256::SecretKey::from_pkcs8_pem(private_key.trim()).ok()?);
+    let mut data = Sha256::digest(rp_id.as_bytes()).to_vec();
+    data.push(0x01 | if user_verified { 0x04 } else { 0 }); // UP, UV
+    data.extend_from_slice(&[0; 4]); // sign count
+    let mut signed = data.clone();
+    signed.extend_from_slice(client_data_hash);
+    let signature: Signature = key.sign(&signed);
+    Some((data, signature.to_der().as_bytes().to_vec()))
+}
+
 /// A P-256 private key as PKCS#8 DER (Bitwarden's `keyValue`), as the PEM stored in
 /// `KPEX_PASSKEY_PRIVATE_KEY_PEM`. `None` if it is not a P-256 key.
 pub(crate) fn pem_from_der(der: &[u8]) -> Option<String> {
@@ -70,6 +92,30 @@ pYqusraE6YEVOcrlDBOOnd4uHnRm34tmV/3Y1jwHdf8/PwsspyPlY2Beow==
             public_key_pem("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"),
             None
         );
+    }
+
+    #[test]
+    fn assertion_verifies_against_the_public_key() {
+        use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+        use p256::pkcs8::DecodePublicKey;
+        use sha2::{Digest, Sha256};
+
+        let hash = [7u8; 32];
+        let (data, sig) = sign_assertion(PRIVATE, "example.com", &hash, true).unwrap();
+        assert_eq!(data[..32], Sha256::digest(b"example.com")[..]);
+        assert_eq!(data[32], 0x05);
+        assert_eq!(data[33..], [0; 4]);
+        let key = VerifyingKey::from_public_key_pem(PUBLIC).unwrap();
+        let signed = [data.as_slice(), &hash].concat();
+        key.verify(&signed, &Signature::from_der(&sig).unwrap())
+            .unwrap();
+        assert_eq!(
+            sign_assertion(PRIVATE, "example.com", &hash, false)
+                .unwrap()
+                .0[32],
+            0x01
+        );
+        assert!(sign_assertion("junk", "example.com", &hash, true).is_none());
     }
 
     #[test]

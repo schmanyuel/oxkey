@@ -560,6 +560,20 @@ client.addEventListener('status', () => {
   }
 });
 
+// A page's navigator.credentials.get(): the app signs with a passkey for the site, after Touch ID.
+// null = none (or locked, or declined): the page-world hook then calls the browser's own.
+// ponytail: with several passkeys for a site the first one signs; add a picker when needed.
+async function passkeySignIn(msg, sender) {
+  if (typeof msg.rpId !== 'string' || typeof msg.clientDataHash !== 'string') return null;
+  const site = { url: sender.url, rp_id: msg.rpId };
+  const allow_ids = Array.isArray(msg.allow) ? msg.allow.filter((a) => typeof a === 'string') : [];
+  const { passkeys } = await client.request('passkey_list', { ...site, allow_ids });
+  if (!passkeys.length) return null;
+  return client.request('passkey_assert', {
+    ...site, entry_id: passkeys[0].entry_id, client_data_hash: msg.clientDataHash,
+  });
+}
+
 api.commands?.onCommand.addListener(async (command, tab) => {
   if (command !== 'open-dropdown') return;
   tab ??= (await api.tabs.query({ active: true, currentWindow: true }))[0];
@@ -578,6 +592,10 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === 'submitted' && !isExtensionUrl(sender.url)) {
     submitted(msg, sender).catch(() => {});
     return false;
+  }
+  if (msg?.type === 'webauthn-get' && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {
+    passkeySignIn(msg, sender).then(sendResponse, () => sendResponse(null));
+    return true;
   }
   if (msg?.type === 'card-pending' && sender.tab && sender.frameId === 0 && !isExtensionUrl(sender.url)) {
     withPending((list) => list.find((p) => p.tab === sender.tab.id && p.card)?.id).then(

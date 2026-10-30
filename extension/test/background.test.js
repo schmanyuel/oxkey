@@ -22,6 +22,7 @@ let tabReply = () => undefined;
 let host;
 let connects = 0;
 let onConnect;
+let onMessage;
 
 function nativePort() {
   connects += 1;
@@ -51,7 +52,7 @@ globalThis.chrome = {
     getURL: (p) => `chrome-extension://ext/${p}`,
     connectNative: nativePort,
     onConnect: { addListener: (l) => { onConnect = l; } },
-    onMessage: { addListener: () => {} },
+    onMessage: { addListener: (l) => { onMessage = l; } },
   },
   storage: { local, session },
   tabs: {
@@ -82,6 +83,52 @@ function connect(name, url) {
 }
 
 const POPUP = 'chrome-extension://ext/popup.html';
+
+// A content script's message as the background answers it.
+const fromPage = (msg, sender) => new Promise((resolve) => {
+  assert.equal(onMessage(msg, sender, resolve), true);
+});
+
+test('passkey sign-in: the site comes from the sender, the first passkey signs, none gives null', async () => {
+  const sender = { tab: { id: 7 }, frameId: 0, url: 'https://login.example.com/signin' };
+  const msg = { type: 'webauthn-get', rpId: 'example.com', allow: ['c'], clientDataHash: 'aGFzaA==' };
+  const assertion = { credential_id: 'c', user_handle: '', authenticator_data: 'YQ==', signature: 'Yg==' };
+  answers.passkey_list = () => ({ passkeys: [{ entry_id: 'e1', title: 'T', username: 'u', credential_id: 'c' }] });
+  answers.passkey_assert = () => assertion;
+  requests.length = 0;
+
+  assert.deepEqual(await fromPage({ ...msg, url: 'https://evil.com/' }, sender), assertion);
+  assert.deepEqual(requests.map((r) => [r.type, r.url, r.rp_id]), [
+    ['passkey_list', 'https://login.example.com/signin', 'example.com'],
+    ['passkey_assert', 'https://login.example.com/signin', 'example.com'],
+  ]);
+  assert.deepEqual(requests[0].allow_ids, ['c']);
+  assert.equal(requests[1].entry_id, 'e1');
+  assert.equal(requests[1].client_data_hash, 'aGFzaA==');
+
+  answers.passkey_list = () => ({ passkeys: [] });
+  requests.length = 0;
+  assert.equal(await fromPage(msg, sender), null);
+  assert.deepEqual(requests.map((r) => r.type), ['passkey_list']);
+
+  answers.passkey_list = () => ({ error: 'locked' });
+  assert.equal(await fromPage(msg, sender), null);
+});
+
+test('passkey sign-in is refused for subframes, extension pages and bad requests', async () => {
+  const msg = { type: 'webauthn-get', rpId: 'example.com', allow: [], clientDataHash: 'aGFzaA==' };
+  requests.length = 0;
+  for (const sender of [
+    { tab: { id: 7 }, frameId: 3, url: 'https://example.com/' },
+    { tab: { id: 7 }, frameId: 0, url: 'chrome-extension://ext/popup.html' },
+    { frameId: 0, url: 'https://example.com/' },
+  ]) {
+    assert.equal(onMessage(msg, sender, () => {}), false);
+  }
+  const ok = { tab: { id: 7 }, frameId: 0, url: 'https://example.com/' };
+  assert.equal(await fromPage({ ...msg, clientDataHash: undefined }, ok), null);
+  assert.deepEqual(requests, []);
+});
 
 test('confirmed fill is refused from any page but the popup', async () => {
   for (const url of ['chrome-extension://ext/ui/dropdown.html', 'chrome-extension://ext/options.html', 'https://example.com/']) {

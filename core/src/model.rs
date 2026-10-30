@@ -138,6 +138,28 @@ pub struct Passkey {
     pub private_key: String,
 }
 
+/// A passkey that fits a WebAuthn request. No key material.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PasskeyMatch {
+    pub entry_id: String,
+    pub title: String,
+    pub username: String,
+    /// base64url, as stored.
+    pub credential_id: String,
+}
+
+/// The parts of a WebAuthn assertion the entry's passkey produces.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PasskeyAssertion {
+    /// base64url, as stored.
+    pub credential_id: String,
+    /// base64url, as stored; empty if the entry has none.
+    pub user_handle: String,
+    pub authenticator_data: Vec<u8>,
+    /// ES256, ASN.1 DER.
+    pub signature: Vec<u8>,
+}
+
 /// An older version of an entry, from its history.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HistoryVersion {

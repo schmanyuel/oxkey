@@ -26,8 +26,9 @@ use crate::{
     model::{
         AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
         EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved,
+        PasskeyAssertion, PasskeyMatch,
     },
-    passkey::{is_passkey_field, passkey},
+    passkey::{is_passkey_field, passkey, sign_assertion},
     save::{file_sha256, write_atomically},
 };
 
@@ -307,6 +308,68 @@ impl Vault {
         });
         hits.sort_by_key(|(parent, _)| *parent); // stable
         hits.into_iter().map(|(_, e)| e).collect()
+    }
+
+    /// Passkeys for a WebAuthn request from page `origin` (`https://host`, or `http://localhost`)
+    /// for `rp_id`: the entries outside the recycle bin whose passkey has this relying party and,
+    /// when `allow_ids` is not empty, one of these credential IDs (base64url). Tree order.
+    /// `InvalidOperation` if `rp_id` is not the origin's host or a parent domain of it.
+    pub fn passkeys_for_rp(
+        &self,
+        origin: String,
+        rp_id: String,
+        allow_ids: Vec<String>,
+    ) -> Result<Vec<PasskeyMatch>, VaultError> {
+        let rp_id = check_rp_id(&origin, &rp_id)?;
+        let mut hits = Vec::new();
+        self.visit_entries(|e| {
+            let Some(p) = passkey(|k| e.get(k).map(String::from)) else {
+                return;
+            };
+            if p.relying_party.to_lowercase() == rp_id
+                && (allow_ids.is_empty() || allow_ids.contains(&p.credential_id))
+            {
+                hits.push(PasskeyMatch {
+                    entry_id: e.id().uuid().to_string(),
+                    title: field(e, fields::TITLE),
+                    username: p.username,
+                    credential_id: p.credential_id,
+                });
+            }
+        });
+        Ok(hits)
+    }
+
+    /// Signs a WebAuthn assertion with the passkey of `entry_id` (outside the recycle bin,
+    /// `NotFound`; no P-256 passkey for this `rp_id` and `origin`: `InvalidOperation`).
+    /// `user_verified` sets the UV flag; the caller asks the user first.
+    pub fn passkey_assert(
+        &self,
+        entry_id: String,
+        origin: String,
+        rp_id: String,
+        client_data_hash: Vec<u8>,
+        user_verified: bool,
+    ) -> Result<PasskeyAssertion, VaultError> {
+        let rp_id = check_rp_id(&origin, &rp_id)?;
+        let st = self.lock();
+        let e = live_entry(&st.db, parse_entry_id(&entry_id)?)
+            .ok_or(VaultError::NotFound { id: entry_id })?;
+        let invalid = || VaultError::InvalidOperation {
+            message: "no usable passkey for this site".into(),
+        };
+        let p = passkey(|k| e.get(k).map(String::from))
+            .filter(|p| p.relying_party.to_lowercase() == rp_id)
+            .ok_or_else(invalid)?;
+        let (authenticator_data, signature) =
+            sign_assertion(&p.private_key, &rp_id, &client_data_hash, user_verified)
+                .ok_or_else(invalid)?;
+        Ok(PasskeyAssertion {
+            credential_id: p.credential_id,
+            user_handle: p.user_handle,
+            authenticator_data,
+            signature,
+        })
     }
 
     /// What to ask after a login form on `url` was submitted with `username` and `password`.
@@ -1265,6 +1328,36 @@ fn not_a_web_address() -> VaultError {
 /// Usernames as typed into login forms: surrounding spaces and case do not matter.
 fn same_username(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+/// The relying party ID (lowercase) if a page on `origin` may use it: https (or http on
+/// `localhost`), and `rp_id` is the origin's host or a parent domain of it. Ports do not matter.
+/// There is no public suffix list, so `co.uk` passes for `a.co.uk`.
+fn check_rp_id(origin: &str, rp_id: &str) -> Result<String, VaultError> {
+    let invalid = || VaultError::InvalidOperation {
+        message: "relying party does not fit the page".into(),
+    };
+    let origin = origin.trim().to_lowercase();
+    let (scheme, rest) = origin.split_once("://").ok_or_else(invalid)?;
+    let host = rest.split(['/', ':']).next().unwrap_or_default();
+    let rp = rp_id.trim().to_lowercase();
+    let valid_host = |h: &str| {
+        !h.is_empty()
+            && h.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            && h.parse::<std::net::Ipv4Addr>().is_err()
+    };
+    let secure = scheme == "https" || (scheme == "http" && host == "localhost");
+    let fits = rp == host
+        || (rp.contains('.')
+            && host
+                .strip_suffix(rp.as_str())
+                .is_some_and(|sub| sub.ends_with('.')));
+    if secure && valid_host(host) && valid_host(&rp) && fits {
+        Ok(rp)
+    } else {
+        Err(invalid())
+    }
 }
 
 /// The entry, unless it is missing or in the recycle bin.

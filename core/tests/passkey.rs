@@ -93,3 +93,116 @@ fn imported_passkey_is_saved_shown_and_kept_by_edits() {
         .unwrap();
     assert_eq!(v.entry(id).unwrap().passkey, Some(passkey));
 }
+
+#[test]
+fn passkey_sign_in_checks_the_site_and_signs() {
+    use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
+    use p256::pkcs8::DecodePublicKey;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db.kdbx");
+    fs::copy(
+        format!(
+            "{}/tests/fixtures/kdbx4-password.kdbx",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        &path,
+    )
+    .unwrap();
+    let v = Vault::open(path.to_str().unwrap().into(), Some(PASSWORD.into()), None).unwrap();
+    let table = read_import(BITWARDEN_JSON.into()).unwrap();
+    let r = v
+        .import_csv(v.root().id, "Bitwarden".into(), table)
+        .unwrap();
+    let group = v
+        .root()
+        .children
+        .into_iter()
+        .find(|g| g.id == r.group_id)
+        .unwrap();
+    let id = group.entries[0].id.clone();
+
+    let origin = "https://login.example.com".to_string();
+    let found = v
+        .passkeys_for_rp(origin.clone(), "example.com".into(), vec![])
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].entry_id, id);
+    assert_eq!(found[0].credential_id, "ABEiM0RVZneImaq7zN3u_w");
+    let allow = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        v.passkeys_for_rp(
+            origin.clone(),
+            "example.com".into(),
+            allow(&["ABEiM0RVZneImaq7zN3u_w"])
+        )
+        .unwrap()
+        .len(),
+        1
+    );
+    assert!(v
+        .passkeys_for_rp(origin.clone(), "example.com".into(), allow(&["other"]))
+        .unwrap()
+        .is_empty());
+    // fits the page, but no entry has a passkey for it
+    assert!(v
+        .passkeys_for_rp(origin.clone(), "login.example.com".into(), vec![])
+        .unwrap()
+        .is_empty());
+
+    // the relying party must fit the page: sibling and unrelated domains, http, IPs
+    for (o, rp) in [
+        ("https://evil.com", "example.com"),
+        ("https://example.com", "login.example.com"),
+        ("https://notexample.com", "example.com"),
+        ("http://example.com", "example.com"),
+        ("https://example.com", "com"),
+        ("https://127.0.0.1", "127.0.0.1"),
+        ("example.com", "example.com"),
+    ] {
+        assert!(
+            v.passkeys_for_rp(o.into(), rp.into(), vec![]).is_err(),
+            "{o} {rp}"
+        );
+    }
+
+    let hash = vec![9u8; 32];
+    let a = v
+        .passkey_assert(
+            id.clone(),
+            origin.clone(),
+            "example.com".into(),
+            hash.clone(),
+            true,
+        )
+        .unwrap();
+    assert_eq!(a.credential_id, "ABEiM0RVZneImaq7zN3u_w");
+    assert_eq!(a.user_handle, "dXNlcg");
+    let key = VerifyingKey::from_public_key_pem(PUBLIC).unwrap();
+    let signed = [a.authenticator_data.as_slice(), &hash].concat();
+    key.verify(&signed, &Signature::from_der(&a.signature).unwrap())
+        .unwrap();
+
+    // wrong relying party for this entry, wrong site, unknown entry
+    assert!(v
+        .passkey_assert(
+            id.clone(),
+            "https://other.com".into(),
+            "other.com".into(),
+            hash.clone(),
+            true
+        )
+        .is_err());
+    assert!(v
+        .passkey_assert(
+            id,
+            "https://evil.com".into(),
+            "example.com".into(),
+            hash.clone(),
+            true
+        )
+        .is_err());
+    assert!(v
+        .passkey_assert("0".into(), origin, "example.com".into(), hash, true)
+        .is_err());
+}

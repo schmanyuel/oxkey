@@ -15,7 +15,7 @@ The passphrase generator uses the EFF large wordlist, copyright Electronic Front
 licensed under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/), from
 https://www.eff.org/dice. It is embedded unmodified.
 
-## Rust crates (121)
+## Rust crates (122)
 
 ### adler2 2.0.1
 
@@ -7575,7 +7575,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### ecdsa 0.17.0
+### ecdsa 0.17.0, rfc6979 0.6.0
 
 License: Apache-2.0 OR MIT
 

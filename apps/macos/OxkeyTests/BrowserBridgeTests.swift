@@ -14,6 +14,8 @@ final class BrowserBridgeTests: XCTestCase {
     /// Answer of the pairing prompt, and the browser names it was shown with.
     private var approve = true
     private var prompted: [String] = []
+    /// Answer of the Touch ID prompt for a passkey sign-in.
+    private var owner = true
     private var nextId = 0
 
     override func setUp() async throws {
@@ -25,7 +27,7 @@ final class BrowserBridgeTests: XCTestCase {
                 self.prompted.append(browser)
                 return self.approve
             },
-            openMainWindow: {}, openGenerator: {}, defaults: defaults)
+            openMainWindow: {}, openGenerator: {}, confirmOwner: { _ in self.owner }, defaults: defaults)
         connection = BrowserBridge.Connection()
     }
 
@@ -102,6 +104,51 @@ final class BrowserBridgeTests: XCTestCase {
     }
 
     // MARK: Tests
+
+    /// A Bitwarden login with a passkey for example.com (synthetic test key).
+    private func addPasskey() throws -> String {
+        let json = #"""
+        {"encrypted": false, "items": [{"type": 1, "name": "Example", "login": {"username": "me",
+         "uris": [{"uri": "https://example.com"}], "fido2Credentials": [{
+         "credentialId": "00112233-4455-6677-8899-aabbccddeeff", "keyType": "public-key",
+         "keyAlgorithm": "ECDSA", "keyCurve": "P-256",
+         "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgzSN9gY-P1aSAnVdBl5gm1X5G3NTQWOXcJS-x8mL-EtyhRANCAAT140js3buZu0cFAXzF_WfLG_jA5-iliq6ytoTpgRU5yuUME46d3i4edGbfi2ZX_djWPAd1_z8_CyynI-VjYF6j",
+         "rpId": "example.com", "userHandle": "dXNlcg", "userName": "me@example.com"}]}}]}
+        """#
+        let result = try session.importCSV(OxkeyKit.readImport(text: json), groupName: "Passkeys")
+        let group = try XCTUnwrap(session.root?.children.first { $0.id == result.groupId })
+        return try XCTUnwrap(group.entries.first?.id)
+    }
+
+    func testPasskeySignIn() async throws {
+        let id = try addPasskey()
+        try await authenticate()
+        let page = "https://login.example.com/signin"
+
+        let list = try await result("passkey_list", ["url": page, "rp_id": "example.com"])
+        let choices = try XCTUnwrap(list["passkeys"] as? [[String: Any]])
+        XCTAssertEqual(choices.count, 1)
+        XCTAssertEqual(choices[0]["entry_id"] as? String, id)
+        XCTAssertEqual(choices[0]["credential_id"] as? String, "ABEiM0RVZneImaq7zN3u_w")
+        XCTAssertNil(choices[0]["private_key"])
+
+        let hash = Data(repeating: 7, count: 32).base64EncodedString()
+        let request: [String: Any] = ["url": page, "rp_id": "example.com", "entry_id": id, "client_data_hash": hash]
+        let signed = try await result("passkey_assert", request)
+        XCTAssertEqual(signed["credential_id"] as? String, "ABEiM0RVZneImaq7zN3u_w")
+        XCTAssertEqual(signed["user_handle"] as? String, "dXNlcg")
+        XCTAssertEqual(try base64(signed["authenticator_data"]).count, 37)
+        XCTAssertFalse(try base64(signed["signature"]).isEmpty)
+
+        // a site the passkey does not fit, a cancelled Touch ID prompt, a locked database
+        try await expect("invalid", "passkey_assert", request.merging(["url": "https://evil.com"]) { $1 })
+        try await expect("invalid", "passkey_list", ["url": "https://evil.com", "rp_id": "example.com"])
+        owner = false
+        try await expect("denied", "passkey_assert", request)
+        owner = true
+        session.lock()
+        try await expect("locked", "passkey_assert", request)
+    }
 
     func testRequestsNeedAuth() async throws {
         try await expect("unpaired", "entries_for_url", ["url": "https://example.com"])

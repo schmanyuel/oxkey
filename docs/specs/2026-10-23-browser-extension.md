@@ -64,14 +64,22 @@ prepares for it only by keeping the extension's data access behind one small req
 7. **Browsers.** Brave, Helium, ungoogled-Chromium and Firefox are the user's browsers and must
    work. Chrome, Vivaldi, Arc and Edge come for free with the same Chromium build if their
    native-messaging folder exists.
-8. **Personal distribution.** No store listing. Chromium: load unpacked in developer mode, with a
+8. **Passkey sign-in (added later).** A MAIN-world content script replaces
+   `navigator.credentials.get` for user-initiated, top-frame, non-conditional requests; the
+   relay sends `webauthn-get` to the background, which asks the app (`passkey_list`, then
+   `passkey_assert` with `url`, `rp_id`, `entry_id`, `client_data_hash`). The site is the sender's
+   URL; the core checks the rpId against it. The app asks Touch ID per assertion and returns
+   authenticator data and signature; the private key never leaves the app. No match, locked or
+   declined: the page gets the browser's own `get`.
+9. **Personal distribution.** No store listing. Chromium: load unpacked in developer mode, with a
    fixed extension ID via the manifest `key`. Firefox: signed by Mozilla as an "unlisted" add-on and
    installed from the resulting `.xpi`.
 
 ## Non-goals (this version)
 
 - Server source, WASM core, multi-user, sharing.
-- Passkeys/WebAuthn in the browser, credit cards, identities, attachments.
+- Creating passkeys in the browser (sign-in exists, see constraint 8), credit cards, identities,
+  attachments.
 - Safari, Windows, Linux, the KeePassXC-Browser protocol, store publishing.
 - Filling into cross-origin iframes (only frames whose origin matches the entry).
 - Editing or deleting existing entries in the extension (beyond "update password" from goal 3).

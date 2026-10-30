@@ -30,6 +30,7 @@ final class BrowserBridge {
     private let confirmPairing: (_ browser: String, _ code: String) async -> Bool
     private let openMainWindow: () -> Void
     private let openGenerator: () -> Void
+    private let confirmOwner: (_ reason: String) async -> Bool
     private let defaults: UserDefaults
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
@@ -50,7 +51,9 @@ final class BrowserBridge {
     init(session: VaultSession, pairing: BrowserPairing,
          confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
          openMainWindow: @escaping () -> Void, openGenerator: @escaping () -> Void,
+         confirmOwner: @escaping (_ reason: String) async -> Bool = { await TouchIDStore.confirmOwner(reason: $0) },
          defaults: UserDefaults = .standard) {
+        self.confirmOwner = confirmOwner
         self.session = session
         self.pairing = pairing
         self.confirmPairing = confirmPairing
@@ -215,6 +218,18 @@ final class BrowserBridge {
                 groupId: r.groupId, entryId: r.entryId))
             if case .created(let id) = saved { created.insert(id) }
             return Kinded(saved)
+        case "passkey_list":
+            let found = try session.passkeys(url: need(r.url), rpId: need(r.rpId), allowIds: r.allowIds ?? [])
+            return ["passkeys": found.map(PasskeyChoice.init)]
+        case "passkey_assert":
+            let hash = try need(r.clientDataHash.flatMap { Data(base64Encoded: $0) })
+            let (url, rpId, id) = try (need(r.url), need(r.rpId), need(r.entryId))
+            // fails before the prompt for a site the passkey does not fit
+            _ = try session.passkeys(url: url, rpId: rpId, allowIds: [])
+            guard await confirmOwner("sign in to \(rpId) with a passkey") else { throw Failure.denied }
+            // the user may have locked the database while the prompt was showing
+            guard session.state == .unlocked else { throw Failure.locked }
+            return AssertionReply(try session.passkeyAssertion(entryId: id, url: url, rpId: rpId, clientDataHash: hash))
         case "discard_entry":
             let id = try need(r.entryId)
             guard created.contains(id) else { throw Failure.denied }
@@ -316,6 +331,9 @@ private struct Request: Decodable {
     var password: String?
     var generatedId: String?
     var groupId: String?
+    var rpId: String?
+    var allowIds: [String]?
+    var clientDataHash: String?
 }
 
 private struct Reply: Encodable {
@@ -370,6 +388,26 @@ private struct Summary: Encodable {
 
     init(_ e: EntrySummary) {
         (id, title, username, url, hasTotp) = (e.id, e.title, e.username, e.url, e.hasTotp)
+    }
+}
+
+/// `PasskeyMatch`: what the extension shows to pick from. No key material.
+private struct PasskeyChoice: Encodable {
+    let entryId, title, username, credentialId: String
+
+    init(_ m: PasskeyMatch) {
+        (entryId, title, username, credentialId) = (m.entryId, m.title, m.username, m.credentialId)
+    }
+}
+
+/// `PasskeyAssertion`: the two byte fields are base64 (`Data`).
+private struct AssertionReply: Encodable {
+    let credentialId, userHandle: String
+    let authenticatorData, signature: Data
+
+    init(_ a: PasskeyAssertion) {
+        (credentialId, userHandle) = (a.credentialId, a.userHandle)
+        (authenticatorData, signature) = (a.authenticatorData, a.signature)
     }
 }
 

@@ -37,7 +37,8 @@ All items below are committed follow-ups, roughly in order.
 - [x] macOS Password AutoFill extension (ASCredentialProviderViewController): URL matching in the
   core, encrypted copy shared through the app group, Touch ID or password on every request.
   Opt-in build (`OXKEY_AUTOFILL=1`) until there is a paid Developer Program team
-- [ ] AutoFill: key file databases, one-time codes (macOS 15 `prepareOneTimeCodeCredentialList`)
+- [ ] AutoFill: key file databases, one-time codes (macOS 15 `prepareOneTimeCodeCredentialList`);
+  needs a paid team, deferred
 - [x] Passkeys: store and view (KeePassXC `KPEX_PASSKEY_*` fields, Bitwarden JSON import), private key
   only after Touch ID
 - [ ] Passkeys: sign in and create through the AutoFill extension (needs a paid team), export via
@@ -64,6 +65,10 @@ KeePassXC-Browser would need the Mac app running and cannot reach a remote vault
   save/update card, generator that saves the entry at once, toolbar popup with search and new
   entry. Ports are part of the site (core matching, also for macOS AutoFill). Personal
   distribution (unpacked, Firefox unlisted). Plan: `docs/superpowers/plans/2026-10-24-browser-extension.md`
+- [x] Passkeys in the browser extension: sign in (`navigator.credentials.get` hook in the page,
+  signing in the core, Touch ID per sign-in; no paid team needed)
+- [ ] Passkeys in the browser extension: create (`navigator.credentials.create`), a picker for
+  several passkeys of one site
 - [ ] Later: own browser extension with WASM core and server source: see "Self-hosted sync server
   + browser extension"
 - [ ] Maybe later: KeePassXC-Browser native-messaging protocol in the Mac app (reuse the existing
