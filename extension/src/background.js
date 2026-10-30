@@ -572,7 +572,10 @@ async function passkeySignIn(msg, sender) {
   const { passkeys } = await client.request('passkey_list', { ...site, allow_ids });
   if (!passkeys.length) return null;
   const entry_id = passkeys.length === 1 ? passkeys[0].entry_id
-    : await pickPasskey(msg.rpId, passkeys.map((p) => ({ id: p.entry_id, title: p.title, sub: p.username })));
+    : await pickPasskey(msg.rpId, passkeys.map((p) => ({
+      // the account is what tells them apart; the entry title only when it says more than the site
+      id: p.entry_id, title: p.username || p.title, sub: p.username && p.title !== msg.rpId ? p.title : '',
+    })));
   if (!entry_id) return { cancelled: true };
   return client.request('passkey_assert', { ...site, allow_ids, entry_id, client_data_hash: msg.clientDataHash });
 }

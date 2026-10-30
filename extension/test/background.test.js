@@ -153,8 +153,8 @@ test('several passkeys: an extension window asks, the choice signs, closing or e
   let { result, port } = await ask();
   assert.ok(!port.disconnected);
   assert.deepEqual(port.out[0], { type: 'view', site: 'example.com', options: [
-    { id: 'e1', title: 'Work', sub: 'a@example.com' },
-    { id: 'e2', title: 'Private', sub: 'b@example.com' },
+    { id: 'e1', title: 'a@example.com', sub: 'Work' },
+    { id: 'e2', title: 'b@example.com', sub: 'Private' },
   ] });
   port.send({ type: 'choose', entry_id: 'nope' }); // not offered: ignored
   port.send({ type: 'choose', entry_id: 'e2' });
