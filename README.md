@@ -36,7 +36,7 @@ Oxkey opens, edits and saves standard `.kdbx` files, so the same database keeps 
 
 ## What it does
 
-| | |
+| Area | What you get |
 |---|---|
 | **Unlock** | Password, key file or both. Touch ID per database, auto-lock on idle, sleep and screen lock. |
 | **Find** | Search across title, username, URL, notes and tags. Quick Search from any app with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd>. |
