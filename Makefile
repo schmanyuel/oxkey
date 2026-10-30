@@ -9,7 +9,11 @@ APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
-.PHONY: build install test extension
+.PHONY: build install test extension notices
+
+# Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
+notices:
+	scripts/third-party-notices.sh
 
 build: $(XCFRAMEWORK) $(PROJECT)
 	$(XCODEBUILD) -configuration Release -derivedDataPath target/xcode build

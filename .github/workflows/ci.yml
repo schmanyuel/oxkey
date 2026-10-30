@@ -17,6 +17,8 @@ jobs:
     - uses: actions/checkout@v4
     - run: cargo build --verbose
     - run: cargo test --verbose
+    # THIRD_PARTY_NOTICES.md must match Cargo.lock; also fails on a license that is not allowed.
+    - run: scripts/third-party-notices.sh && git diff --exit-code THIRD_PARTY_NOTICES.md
 
   # macOS: extension tests, core, Swift package and app tests (`make test`). Signed ad hoc and
   # without entitlements, because there is no team here, so the data protection keychain is not

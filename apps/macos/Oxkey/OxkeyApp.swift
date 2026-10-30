@@ -73,6 +73,13 @@ struct OxkeyApp: App {
                     .keyboardShortcut("l")
                     .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)
             }
+            CommandGroup(after: .appInfo) {
+                Button("Third-Party Notices") {
+                    if let notices = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md") {
+                        NSWorkspace.shared.open(notices)
+                    }
+                }
+            }
         }
 
         // Opened from the browser extension ("Open generator"); the settings are the editor's.

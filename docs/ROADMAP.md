@@ -135,7 +135,7 @@ Security notes:
 - [x] History limits: the `keepass` crate ignores `HistoryMaxItems` / `HistoryMaxSize` from the
   database metadata, so history grows without bound. Enforce both in the core on save.
 - [x] Save a copy… escape hatch for ChangedOnDisk and missing/moved files (before daily use)
-- [ ] Third-party license notices (MIT notices, MPL-2.0 source pointer for UniFFI) before distribution
+- [x] Third-party license notices (MIT notices, MPL-2.0 source pointer for UniFFI) before distribution
 
 ## Later / maybe
 
