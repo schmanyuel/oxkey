@@ -53,7 +53,7 @@ private struct GroupTree<Menu: View>: View {
                                              startPoint: .top, endPoint: .bottom))
                         .frame(width: 1)
                         // reaches up over the gap to the row above, not down, so segments never overlap and double up
-                        .padding(.top, -6)
+                        .padding(.top, -13)
                         .offset(x: 0)
                 }
             }
