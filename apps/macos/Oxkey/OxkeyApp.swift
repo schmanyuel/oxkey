@@ -237,13 +237,13 @@ private struct WindowGuard: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         private var transparency: NSKeyValueObservation?
 
-        /// While locked the titlebar is see-through so the horizon gradient runs under it instead
-        /// of a grey bar. fullSizeContentView stays on afterwards: taking it off again breaks the
+        /// The titlebar is see-through, locked and unlocked, so the horizon gradient runs under it
+        /// instead of a band of material. fullSizeContentView stays on afterwards: taking it off again breaks the
         /// toolbar layout of the unlocked window. Re-applied when the window gains or loses focus
         /// (Touch ID prompt), which otherwise brings the bar back.
         func style(_ window: NSWindow) {
             window.appearance = NSAppearance(named: .darkAqua)
-            window.titlebarAppearsTransparent = locked
+            window.titlebarAppearsTransparent = true
             // no hairline under the toolbar: the vault look is one continuous surface
             window.titlebarSeparatorStyle = .none
             window.titleVisibility = locked ? .hidden : .visible
@@ -253,7 +253,7 @@ private struct WindowGuard: NSViewRepresentable {
             // the system turns the transparency off again once the window is key; put it back
             transparency = window.observe(\.titlebarAppearsTransparent) { [weak self] _, _ in
                 MainActor.assumeIsolated {
-                    if let self, self.locked, let window = self.styled, !window.titlebarAppearsTransparent {
+                    if let self, let window = self.styled, !window.titlebarAppearsTransparent {
                         window.titlebarAppearsTransparent = true
                     }
                 }

@@ -10,6 +10,9 @@ private struct GroupTree<Menu: View>: View {
     let selectedId: String?
     @Binding var expanded: Set<String>
     let menu: (GroupNode) -> Menu
+    /// Strength of the tree guide on the left of a subgroup row: 1 at the top of a group's children,
+    /// fading towards the last one; 0 for top-level groups, which have none.
+    var guide: Double = 0
 
     var body: some View {
         if group.children.isEmpty {
@@ -19,8 +22,9 @@ private struct GroupTree<Menu: View>: View {
                 get: { expanded.contains(group.id) },
                 set: { if $0 { expanded.insert(group.id) } else { expanded.remove(group.id) } }
             )) {
-                ForEach(group.children, id: \.id) { child in
-                    GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu)
+                ForEach(Array(group.children.enumerated()), id: \.element.id) { index, child in
+                    GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu,
+                              guide: 1 - 0.8 * Double(index) / Double(max(group.children.count - 1, 1)))
                 }
             } label: {
                 label
@@ -34,6 +38,16 @@ private struct GroupTree<Menu: View>: View {
             .sidebarRow(selected: selectedId == group.id, count: isRecycleBin ? nil : group.totalEntryCount)
             .tag(group.id)
             .contextMenu { menu(group) }
+            .background(alignment: .leading) {
+                // a hairline that hangs under the parent's icon and fades out towards the last child
+                if guide > 0 {
+                    Rectangle()
+                        .fill(HorizonBackground.glow.opacity(0.30 * guide))
+                        .frame(width: 1)
+                        .padding(.vertical, -6)
+                        .offset(x: 0)
+                }
+            }
     }
 }
 
@@ -155,36 +169,70 @@ private struct NoNativeSelectionHighlight: NSViewRepresentable {
 }
 
 /// macOS 26 draws the sidebar as a floating glass pane with hard edges. This moves the sidebar
-/// content out of the glass view, hides the glass and hides the divider and shadow views, so the window background runs through
-/// all three columns. SwiftUI rebuilds parts of the split view on layout changes, hence the second
-/// pass; the divider rects still resize the columns while their views are hidden.
+/// content out of the glass view, hides the glass and the divider, shadow and toolbar background
+/// views, so the window background runs through all three columns. AppKit builds the toolbar
+/// background late and rebuilds parts of the split view on layout changes, so the pass repeats
+/// after window updates (at most every 0.25 s); the divider rects still resize the columns while
+/// their views are hidden.
 private struct FlatSidebar: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
+    @MainActor final class Coordinator {
+        nonisolated(unsafe) var observer: NSObjectProtocol?
+        var pending = false
 
-    func updateNSView(_ view: NSView, context: Context) {
-        for delay in [0.0, 0.4] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak view] in
-                guard let root = view?.window?.contentView?.superview else { return }
-                Self.flatten(root)
+        deinit { observer.map(NotificationCenter.default.removeObserver) }
+
+        func schedule(_ window: NSWindow) {
+            guard !pending else { return }
+            pending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak window] in
+                self?.pending = false
+                if let root = window?.contentView?.superview{ FlatSidebar.flatten(root) }
             }
         }
     }
 
-    private static func flatten(_ view: NSView) {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
+        DispatchQueue.main.async { [weak view] in
+            guard let window = view?.window else { return }
+            // the sidebar has to leave the glass before its first layout, or its counts sit too far left
+            if let root = window.contentView?.superview { FlatSidebar.flatten(root) }
+            coordinator.schedule(window)
+            guard coordinator.observer == nil else { return }
+            coordinator.observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didUpdateNotification, object: window, queue: .main
+            ) { [weak coordinator, weak window] _ in
+                MainActor.assumeIsolated {
+                    if let coordinator, let window { coordinator.schedule(window) }
+                }
+            }
+        }
+    }
+
+    fileprivate static func flatten(_ view: NSView) {
         // take the sidebar content out of the glass pane and hide the pane
         if #available(macOS 26.0, *), let glass = view as? NSGlassEffectView,
            let content = glass.contentView, let wrapper = glass.superview,
            String(describing: type(of: wrapper)) == "_NSSplitViewItemViewWrapper" {
             glass.contentView = nil
-            content.translatesAutoresizingMaskIntoConstraints = true
-            content.frame = wrapper.bounds
-            content.autoresizingMask = [.width, .height]
+            content.translatesAutoresizingMaskIntoConstraints = false
             wrapper.addSubview(content)
+            NSLayoutConstraint.activate([
+                content.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor),
+                content.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor),
+                content.topAnchor.constraint(equalTo: wrapper.topAnchor),
+                content.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
+            ])
             glass.isHidden = true
             return
         }
         let name = String(describing: type(of: view))
-        if ["NSSplitDividerView", "_NSSplitViewShadowView", "NSTitlebarBackgroundView"].contains(name) { view.isHidden = true }
+        if ["NSSplitDividerView", "_NSSplitViewShadowView", "NSTitlebarBackgroundView"].contains(name) {
+            view.isHidden = true
+        }
         view.subviews.forEach(flatten)
     }
 }
