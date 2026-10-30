@@ -137,6 +137,8 @@ private struct SidebarRowBackground: View {
                     .padding(.leading, 10 + 27 + 12.5 * Double(guide.depth - 1))
             }
         }
+        // without this the row sizes the background to its content and centres it
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
@@ -342,6 +344,7 @@ struct BrowserView: View {
                 .background(NoNativeSelectionHighlight())
                 .scrollContentBackground(.hidden)
                 .flatToolbar()
+                .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(min: 160, ideal: 200)
                 .onChange(of: session.selectedGroupId, initial: true) {
                     // open the path to the selected group
