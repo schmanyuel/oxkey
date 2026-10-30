@@ -13,6 +13,8 @@ private struct GroupTree<Menu: View>: View {
     /// Strength of the tree guide on the left of a subgroup row: 1 at the top of a group's children,
     /// fading towards the last one; 0 for top-level groups, which have none.
     var guide: Double = 0
+    /// Strength at the bottom edge of this row, so the rows' segments join into one smooth fade.
+    var guideEnd: Double = 0
 
     var body: some View {
         if group.children.isEmpty {
@@ -24,7 +26,8 @@ private struct GroupTree<Menu: View>: View {
             )) {
                 ForEach(Array(group.children.enumerated()), id: \.element.id) { index, child in
                     GroupTree(group: child, recycleBinId: recycleBinId, selectedId: selectedId, expanded: $expanded, menu: menu,
-                              guide: 1 - 0.8 * Double(index) / Double(max(group.children.count - 1, 1)))
+                              guide: Self.fade(index, of: group.children.count),
+                              guideEnd: Self.fade(index + 1, of: group.children.count))
                 }
             } label: {
                 label
@@ -32,9 +35,11 @@ private struct GroupTree<Menu: View>: View {
         }
     }
 
+    private static func fade(_ index: Int, of count: Int) -> Double { 1 - 0.8 * Double(index) / Double(max(count, 1)) }
+
     private var label: some View {
         let isRecycleBin = group.id == recycleBinId
-        return GroupLabel(group: group, isRecycleBin: isRecycleBin)
+        return GroupLabel(group: group, isRecycleBin: isRecycleBin, nested: guide > 0)
             .sidebarRow(selected: selectedId == group.id, count: isRecycleBin ? nil : group.totalEntryCount)
             .tag(group.id)
             .contextMenu { menu(group) }
@@ -42,7 +47,9 @@ private struct GroupTree<Menu: View>: View {
                 // a hairline that hangs under the parent's icon and fades out towards the last child
                 if guide > 0 {
                     Rectangle()
-                        .fill(HorizonBackground.glow.opacity(0.30 * guide))
+                        .fill(LinearGradient(colors: [HorizonBackground.glow.opacity(0.30 * guide),
+                                                      HorizonBackground.glow.opacity(0.30 * guideEnd)],
+                                             startPoint: .top, endPoint: .bottom))
                         .frame(width: 1)
                         .padding(.vertical, -6)
                         .offset(x: 0)
@@ -80,6 +87,8 @@ private enum GroupDialog: Identifiable {
 private struct GroupLabel: View {
     let group: GroupNode
     let isRecycleBin: Bool
+    /// Subgroups stay neutral grey, so only the top level carries colour.
+    let nested: Bool
 
     var body: some View {
         Label {
@@ -88,8 +97,10 @@ private struct GroupLabel: View {
             if isRecycleBin {
                 Image(systemName: "trash").foregroundStyle(.secondary)
             } else if GroupStyle.isFolder(group.icon) {
-                Image(systemName: GroupStyle.symbol(forName: group.name))
-                    .foregroundStyle(GroupStyle.color(forName: group.name))
+                let symbol = GroupStyle.symbol(forName: group.name)
+                Image(systemName: symbol)
+                    .foregroundStyle(nested ? Color(nsColor: .secondaryLabelColor)
+                                     : symbol == "folder" ? HorizonBackground.glow : GroupStyle.color(forName: group.name))
             } else if case .custom = group.icon {
                 EntryIconView(icon: group.icon)
             } else {
@@ -295,13 +306,15 @@ struct BrowserView: View {
                     .tag(VaultSession.allEntriesId)
                     // the root is not a row: its name heads its children
                     Section {
-                        ForEach(root.children, id: \.id) { group in
+                        // the recycle bin closes the list
+                        ForEach(root.children.filter { $0.id != session.recycleBinId } + root.children.filter { $0.id == session.recycleBinId }, id: \.id) { group in
                             GroupTree(group: group, recycleBinId: session.recycleBinId, selectedId: selectedId,
                                       expanded: $expanded) { groupMenu($0, isRoot: false) }
                         }
                     } header: {
                         Text(root.name)
                             .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
                             .textCase(nil)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
@@ -353,6 +366,13 @@ struct BrowserView: View {
                         }
                     }
                 }
+            }
+            .overlay(alignment: .trailing) {
+                // a hairline between list and detail that fades out at both ends
+                LinearGradient(colors: [.clear, .white.opacity(0.10), .white.opacity(0.10), .clear],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(width: 1)
+                    .allowsHitTesting(false)
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 280)
         } detail: {
