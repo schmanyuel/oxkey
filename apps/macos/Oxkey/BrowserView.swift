@@ -52,7 +52,8 @@ private struct GroupTree<Menu: View>: View {
                                                       HorizonBackground.glow.opacity(0.30 * guideEnd)],
                                              startPoint: .top, endPoint: .bottom))
                         .frame(width: 1)
-                        .padding(.vertical, -6)
+                        // reaches up over the gap to the row above, not down, so segments never overlap and double up
+                        .padding(.top, -6)
                         .offset(x: 0)
                 }
             }
