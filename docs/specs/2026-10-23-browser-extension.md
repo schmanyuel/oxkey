@@ -68,8 +68,9 @@ prepares for it only by keeping the extension's data access behind one small req
    `navigator.credentials.get` for user-initiated, top-frame, non-conditional requests; the
    relay sends `webauthn-get` to the background, which asks the app (`passkey_list`, then
    `passkey_assert` with `url`, `rp_id`, `allow_ids`, `entry_id`, `client_data_hash`; with several
-   passkeys the background opens a small extension window (`ui/passkey.html`, claimed over a port
-   with a random token; closing it cancels) and names the chosen entry). The site is the sender's
+   passkeys the background shows a card in the top frame (`ui/passkey.html` in the save card's
+   slot, claimed over a port with a random token, pointer clicks verified like the card's;
+   removing it cancels) and names the chosen entry). The site is the sender's
    URL; the core checks the rpId against it. The app asks Touch ID per assertion and returns
    authenticator data and signature; the private key never leaves the app. No match, locked or
    declined: the page gets the browser's own `get`; a user's "no" (Touch ID or picker) gives the

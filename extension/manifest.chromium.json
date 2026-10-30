@@ -64,7 +64,8 @@
     {
       "resources": [
         "ui/dropdown.html",
-        "ui/card.html"
+        "ui/card.html",
+        "ui/passkey.html"
       ],
       "matches": [
         "<all_urls>"

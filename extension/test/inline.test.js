@@ -55,6 +55,16 @@ test('a pending card shows again after a navigation and closes by token', async 
   assert.ok(p.card());
 });
 
+test('the card slot shows the passkey picker, and no other page', async () => {
+  const p = page('login-basic.html');
+  p.message({ type: 'card-show', token: 'pk1', page: 'ui/passkey.html' });
+  assert.equal(p.card().shadowRoot.querySelector('iframe').src, 'chrome-extension://test/ui/passkey.html#pk1');
+  p.message({ type: 'card-show', token: 'pk2', page: 'ui/dropdown.html' });
+  assert.equal(p.card().shadowRoot.querySelector('iframe').src, 'chrome-extension://test/ui/card.html#pk2');
+  p.message({ type: 'card-resize', token: 'pk2', height: 90 });
+  assert.equal(p.card().shadowRoot.querySelector('iframe').style.height, '90px');
+});
+
 test('icons for login and code fields, none for excluded inputs', () => {
   assert.equal(page('login-basic.html').icons().length, 2);
   assert.equal(page('otp-single.html').icons().length, 2);

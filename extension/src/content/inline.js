@@ -197,10 +197,11 @@
   }
 
   // Save card at the top right of the top frame. It takes the focus; the background closes it.
-  function showCard(token) {
+  // The same card slot also shows the passkey picker (`ui/passkey.html`).
+  function showCard(token, page = 'ui/card.html') {
     if (window !== top || card?.token === token) return;
     closeCard();
-    const { host, pop, frame } = frameHost('oxkey-card', `ui/card.html#${token}`, 320, 150);
+    const { host, pop, frame } = frameHost('oxkey-card', `${page}#${token}`, 320, 150);
     pop.style.top = '12px';
     pop.style.right = '12px';
     document.documentElement.append(host);
@@ -221,7 +222,10 @@
       return false;
     }
     if (m?.type === 'popup-fill') { sendResponse(popupFill(m)); return false; }
-    if (m?.type === 'card-show' && typeof m.token === 'string') { showCard(m.token); return false; }
+    if (m?.type === 'card-show' && typeof m.token === 'string') {
+      showCard(m.token, m.page === 'ui/passkey.html' ? m.page : undefined);
+      return false;
+    }
     if (card && m?.token === card.token) {
       if (m.type === 'card-verify') sendResponse(verify(card.host, card.frame, m.point));
       else if (m.type === 'card-resize') card.frame.style.height = `${Math.min(Math.max(m.height, 40), 400)}px`;

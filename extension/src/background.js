@@ -531,7 +531,7 @@ api.runtime.onConnect.addListener((port) => {
   if (sender.id !== api.runtime.id || !isExtensionUrl(sender.url)) port.disconnect();
   else if (port.name === 'dropdown') dropdownPort(port, sender);
   else if (port.name === 'card') cardPort(port, sender);
-  else if (port.name === 'passkey') passkeyPort(port);
+  else if (port.name === 'passkey') passkeyPort(port, sender);
   else if (port.name === 'popup' && isPopup(sender)) popupPort(port);
   else port.disconnect();
 });
@@ -572,7 +572,7 @@ async function passkeySignIn(msg, sender) {
   const { passkeys } = await client.request('passkey_list', { ...site, allow_ids });
   if (!passkeys.length) return null;
   const entry_id = passkeys.length === 1 ? passkeys[0].entry_id
-    : await pickPasskey(msg.rpId, passkeys.map((p) => ({
+    : await pickPasskey(sender.tab.id, msg.rpId, passkeys.map((p) => ({
       // the account is what tells them apart; the entry title only when it says more than the site
       id: p.entry_id, title: p.username || p.title, sub: p.username && p.title !== msg.rpId ? p.title : '',
     })));
@@ -580,47 +580,54 @@ async function passkeySignIn(msg, sender) {
   return client.request('passkey_assert', { ...site, allow_ids, entry_id, client_data_hash: msg.clientDataHash });
 }
 
-// --- Passkey picker window ---
-// An extension window, so no page can reach or restyle it. Its URL holds a random token; the
-// window claims it over a port, and closing the window cancels.
+// --- Passkey picker card ---
+// Shown like the save card: an extension page in an iframe at the top right of the page, which
+// the page can neither read nor restyle. Its URL holds a random token that the card claims over
+// a port; the content script verifies pointer clicks, and removing the card cancels.
 
 const PICK_MS = 120000;
-const pickers = new Map(); // token -> {site, options, done}
+const pickers = new Map(); // token -> {tab, site, options, done}
+const toCard = (tab, m) => api.tabs.sendMessage(tab, m, { frameId: 0 }).catch(() => false);
 
-function pickPasskey(site, options) {
+function pickPasskey(tab, site, options) {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
   return new Promise((resolve) => {
-    let win = null;
     let finished = false;
-    const closeWindow = () => { if (win) api.windows.remove(win.id).catch(() => {}); };
     const done = (id) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
       pickers.delete(token);
-      closeWindow();
+      toCard(tab, { type: 'card-close', token });
       resolve(id);
     };
     const timer = setTimeout(() => done(null), PICK_MS);
-    pickers.set(token, { site, options, done });
-    api.windows.create({
-      url: api.runtime.getURL(`ui/passkey.html#${token}`), type: 'popup', focused: true,
-      width: 380, height: Math.min(130 + 52 * options.length, 460),
-    }).then((w) => { win = w; if (finished) closeWindow(); }, () => done(null));
+    pickers.set(token, { token, tab, site, options, done });
+    toCard(tab, { type: 'card-show', token, page: 'ui/passkey.html' });
   });
 }
 
-function passkeyPort(port) {
+function passkeyPort(port, sender) {
   let picker = null;
-  port.onMessage.addListener((m) => {
-    if (m?.type === 'hello') {
-      picker = pickers.get(m.token);
-      if (picker) port.postMessage({ type: 'view', site: picker.site, options: picker.options });
-      else port.disconnect();
-    } else if (m?.type === 'choose' && picker?.options.some((o) => o.id === m.entry_id)) {
+  port.onMessage.addListener(async (m) => {
+    if (m?.type === 'hello' && !picker) {
+      const found = pickers.get(m.token);
+      if (found && found.tab === sender.tab?.id) {
+        picker = found;
+        port.postMessage({ type: 'view', site: picker.site, options: picker.options });
+      } else {
+        port.disconnect();
+      }
+    } else if (!picker) {
+      return; // the token was not claimed
+    } else if (m.type === 'resize' && Number.isFinite(m.height)) {
+      toCard(picker.tab, { type: 'card-resize', token: picker.token, height: m.height });
+    } else if (m.type === 'choose' && picker.options.some((o) => o.id === m.entry_id)) {
+      // Pointer input: the page must show the card unobstructed at that point.
+      if (m.point && await toCard(picker.tab, { type: 'card-verify', token: picker.token, point: m.point }) !== true) return;
       picker.done(m.entry_id);
-    } else if (m?.type === 'cancel') {
-      picker?.done(null);
+    } else if (m.type === 'cancel') {
+      picker.done(null);
     }
   });
   port.onDisconnect.addListener(() => picker?.done(null));
