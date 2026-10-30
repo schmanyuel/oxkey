@@ -73,6 +73,12 @@ make extension   # builds target/extension/chromium/ and the Firefox zip
 
 Turn on *Browser integration* in Oxkey's Settings, load `target/extension/chromium/` unpacked, and confirm the pairing in the app. The Firefox setup is in the [feature list](docs/FEATURES.md).
 
+### launchd automation
+
+If you want to make the reinstallation of the mac app automated, consider creating a launchd or cronjob. 
+
+! DOKU TODO !
+
 ## How it fits together
 
 ```
