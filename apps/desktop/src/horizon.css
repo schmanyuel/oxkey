@@ -1,0 +1,30 @@
+/* The Horizont glow as two fixed, CSS-only layers under everything.
+   Locked: strong source from the top (drifting slowly) + faint one from the bottom.
+   Vault: the top one sinks and fades, the bottom one grows to 0.28 and calms. */
+.horizon { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #0e0e10; }
+.horizon::before, .horizon::after { content: ""; position: absolute; }
+.horizon::before {
+  inset: 0;
+  background: radial-gradient(circle 60vw at 50% 110%, var(--glow), transparent);
+  opacity: 0.1;
+  transform-origin: 50% 100%;
+  transition: opacity 0.9s ease-in-out, transform 0.9s ease-in-out;
+}
+.horizon::after {
+  left: -10%; width: 120%; top: 0; height: 100%;
+  background: radial-gradient(circle 60vw at 50% 0, var(--glow), transparent);
+  opacity: 0.3;
+  transition: opacity 0.9s ease-in-out, transform 0.9s ease-in-out;
+  animation: horizon-drift 10s ease-in-out infinite alternate;
+}
+.horizon.vault::before { opacity: 0.28; transform: scale(1.25); }
+.horizon.vault::after { opacity: 0; transform: translateY(100%); animation: none; }
+@keyframes horizon-drift { from { translate: -3.3% 0; } to { translate: 3.3% 0; } }
+
+/* light vault: plain neutral ground, no glow */
+@media (prefers-color-scheme: light) { .horizon.vault { background: var(--ground); } .horizon.vault::before, .horizon.vault::after { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .horizon::before, .horizon::after { transition: none; }
+  .horizon::after { animation: none; translate: none; }
+}

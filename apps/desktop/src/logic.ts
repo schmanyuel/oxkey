@@ -84,3 +84,36 @@ export function draftChanged(initial: Draft, current: Draft, tagText: string): b
 export function formatSize(n: number): string {
   return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 }
+
+export type GroupSymbol =
+  | "briefcase" | "person" | "bank" | "cart" | "mail" | "chat" | "code" | "server"
+  | "gamepad" | "plane" | "house" | "wifi" | "download" | "folder";
+
+// Same keyword rules as the Mac app's GroupStyle.swift (English and German).
+const RULES: [GroupSymbol, string[]][] = [
+  ["briefcase", ["work", "arbeit", "job", "office", "büro"]],
+  ["person", ["personal", "privat", "private", "persönlich"]],
+  ["bank", ["bank", "finance", "finanzen", "money", "geld"]],
+  ["cart", ["shop", "einkauf"]],
+  ["mail", ["email", "mail"]],
+  ["chat", ["social", "chat", "messenger"]],
+  ["code", ["dev", "code", "github", "programming"]],
+  ["server", ["server", "hosting", "cloud"]],
+  ["gamepad", ["game", "gaming", "spiele"]],
+  ["plane", ["travel", "reisen", "urlaub"]],
+  ["house", ["home", "zuhause", "haus", "family", "familie"]],
+  ["wifi", ["wifi", "wlan", "network", "netzwerk", "router"]],
+  ["download", ["import"]],
+];
+
+export function groupSymbol(name: string): GroupSymbol {
+  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return RULES.find(([, kws]) => words.some((w) => kws.some((k) => w.startsWith(k))))?.[0] ?? "folder";
+}
+
+/** FNV-1a 32-bit of the lowercased name mod 8: the group's colour slot, as on the Mac. */
+export function groupColorIndex(name: string): number {
+  let h = 2166136261;
+  for (const b of new TextEncoder().encode(name.toLowerCase())) h = Math.imul(h ^ b, 16777619) >>> 0;
+  return h % 8;
+}

@@ -7,17 +7,17 @@ export type EmptyKind = "search" | "database" | "group" | "bin";
 
 function Empty({ kind, query, onNew }: { kind: EmptyKind; query: string; onNew: () => void }) {
   const text = {
-    search: [`No entries match “${query}”`, "Check the spelling or search for part of the title, user name or address. Press Esc to clear the search."],
-    database: ["This database has no entries yet", "Add the first login. Everything you change is saved to the file automatically."],
-    group: ["This group is empty", "Add an entry here, or pick another group on the left."],
-    bin: ["The Recycle Bin is empty", "Deleted entries and groups wait here until you restore them or empty the bin."],
+    search: [`No Results for “${query}”`, "Check the spelling or try a new search."],
+    database: ["This Group Is Empty", "This database has no entries yet. Everything you change is saved to the file automatically."],
+    group: ["This Group Is Empty", "Add an entry here, or pick another group on the left."],
+    bin: ["The Recycle Bin Is Empty", "Deleted entries and groups wait here until you restore them or empty the bin."],
   }[kind];
   return (
     <div class="empty">
       <h3>{text[0]}</h3>
       <p class="muted">{text[1]}</p>
       {(kind === "database" || kind === "group") && (
-        <button class="btn primary" onClick={onNew}>New entry <kbd>Ctrl+N</kbd></button>
+        <button class="btn primary" onClick={onNew}>New Entry <kbd>Ctrl+N</kbd></button>
       )}
     </div>
   );
@@ -51,7 +51,7 @@ export function EntryList(p: {
         <div class="search-box">
           <Icon name="search" />
           <input
-            ref={p.searchRef} class="input" type="search" aria-label="Search entries" placeholder="Search (Ctrl+F)"
+            ref={p.searchRef} class="input" type="search" aria-label="Search entries" placeholder="Search" title="Search (Ctrl+F)"
             value={p.query} autoComplete="off" spellcheck={false}
             onInput={(e) => p.onQuery(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -79,7 +79,7 @@ export function EntryList(p: {
               onClick={() => { p.onSelect(e.id); document.getElementById("entry-list")?.focus(); }}
               onDblClick={p.onOpen}
             >
-              <span class="avatar" aria-hidden="true">{(e.title.trim()[0] ?? "?").toUpperCase()}</span>
+              <span class="tile" aria-hidden="true">{(e.title.trim()[0] ?? "?").toUpperCase()}</span>
               <span class="entry-text">
                 <span class="entry-title">{e.title || "(untitled)"}</span>
                 <span class="entry-sub muted">{e.username || e.url || " "}</span>

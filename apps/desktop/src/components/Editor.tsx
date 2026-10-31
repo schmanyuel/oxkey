@@ -59,7 +59,7 @@ export function Editor(p: {
         <input id="ed-title" class="input" autoFocus value={f.title} onInput={(e) => set("title", e.currentTarget.value)} />
       </div>
       <div class="field">
-        <label for="ed-user">User name</label>
+        <label for="ed-user">Username</label>
         <input id="ed-user" class="input" autoComplete="off" spellcheck={false} value={f.username} onInput={(e) => set("username", e.currentTarget.value)} />
       </div>
       <div class="field">
@@ -67,7 +67,7 @@ export function Editor(p: {
         <PasswordInput id="ed-pass" value={f.password} onInput={(v) => set("password", v)} resetKey={f.id} />
       </div>
       <div class="field">
-        <label for="ed-url">Address</label>
+        <label for="ed-url">URL</label>
         <input id="ed-url" class="input" autoComplete="off" spellcheck={false} value={f.url} onInput={(e) => set("url", e.currentTarget.value)} />
       </div>
       <div class="field">

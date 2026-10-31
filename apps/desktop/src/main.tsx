@@ -2,6 +2,7 @@ import { render } from "preact";
 import { App } from "./components/App";
 import "./tokens.css";
 import "./base.css";
+import "./horizon.css";
 import "./unlock.css";
 import "./browser.css";
 

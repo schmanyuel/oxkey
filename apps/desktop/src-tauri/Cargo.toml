@@ -10,11 +10,11 @@ name = "oxkey_desktop_lib"
 crate-type = ["lib"]
 
 [build-dependencies]
-tauri-build = "2.7"
+tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
 oxkey-core = { path = "../../../core" }
-tauri = "2.12"
+tauri = { version = "2.12", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 arboard = { version = "3.7", default-features = false }

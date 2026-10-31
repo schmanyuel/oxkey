@@ -1,10 +1,40 @@
+/* Same screen as the Mac app: a bold database name, a file chip, one password field with the
+   arrow button inside, and quiet links at the bottom. Always dark, over the Horizont glow. */
 .unlock-screen {
-  min-height: 100%; display: grid; place-items: center; padding: 24px; background: var(--bg-2);
+  position: relative; z-index: 1; min-height: 100%; padding: 24px 24px 20px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  background: transparent; color: var(--text);
 }
-.unlock {
-  width: min(26rem, 100%); display: grid; gap: 14px; padding: 28px;
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-l); box-shadow: var(--shadow);
+.unlock-screen > .spacer { flex: 1; min-height: 24px; }
+.unlock { width: min(17.5rem, 100%); display: grid; justify-items: stretch; text-align: center; }
+.unlock h1 { font-size: var(--fs-xl); font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip {
+  justify-self: center; margin-top: 10px; max-width: 100%; display: inline-flex; align-items: center;
+  border-radius: 999px; background: rgb(255 255 255 / 0.08); padding: 0 4px;
 }
-.unlock h1 { font-size: var(--fs-xl); font-weight: 600; }
-.unlock .inline-error { min-height: 1.4em; }
-.unlock .btn.primary { min-height: 34px; }
+.chip input {
+  width: 15rem; max-width: 100%; border: 0; background: transparent; text-align: center; min-height: 26px;
+  font-size: var(--fs-s); padding: 0 8px; border-radius: 999px; text-overflow: ellipsis;
+}
+.chip input::placeholder { color: var(--text-2); opacity: 1; }
+.chip input:focus-visible { outline: 2px solid var(--accent); }
+.pw-field {
+  margin-top: 28px; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 5px 0 12px;
+  border-radius: var(--r-block); background: var(--block); border: 1px solid var(--block-line);
+  transition: border-color var(--t), box-shadow var(--t);
+}
+.pw-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pw-field input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; height: 100%; }
+.go {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: var(--r);
+  background: var(--accent); color: #fff; transition: opacity var(--t), background var(--t);
+}
+.go:hover { background: var(--accent-hover); }
+.go:disabled { opacity: 0.4; }
+.go .icon { stroke-width: 2; }
+.unlock .inline-error { margin-top: 12px; min-height: 1.4em; display: flex; gap: 6px; align-items: flex-start; text-align: left; }
+.unlock-links { display: flex; gap: 6px; align-items: center; font-size: var(--fs-s); color: var(--text-2); margin-top: 24px; }
+.unlock-links .link { border: 0; background: none; padding: 2px 4px; color: inherit; border-radius: 4px; }
+.unlock-links .link:hover { color: var(--text); }
+.keyfile-field { margin-top: 10px; }
+.keyfile-field .input { min-height: 30px; font-size: var(--fs-s); }

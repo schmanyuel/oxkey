@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitTags, validateFields, allEntries, findBin, buildDraft, draftChanged } from "./logic.ts";
+import { splitTags, validateFields, allEntries, findBin, buildDraft, draftChanged, groupSymbol, groupColorIndex } from "./logic.ts";
 
 test("splitTags trims, splits on , and ; and dedupes", () => {
   assert.deepEqual(splitTags(" a, B;b ;; c "), ["a", "B", "c"]);
@@ -36,4 +36,14 @@ test("draftChanged ignores tag formatting but sees edits", () => {
   assert.equal(draftChanged(d, d, "a;  b"), false);
   assert.equal(draftChanged(d, { ...d, notes: "x" }, "a, b"), true);
   assert.equal(draftChanged(d, d, "a, c"), true);
+});
+
+test("group style follows the Mac rules", () => {
+  assert.equal(groupSymbol("Arbeit"), "briefcase");
+  assert.equal(groupSymbol("My Bank Accounts"), "bank");
+  assert.equal(groupSymbol("Misc"), "folder");
+  assert.equal(groupColorIndex("Banking"), groupColorIndex("banking"));
+  assert.ok(groupColorIndex("x") >= 0 && groupColorIndex("x") < 8);
+  // FNV-1a("a") = 0xE40C292C
+  assert.equal(groupColorIndex("a"), 0xe40c292c % 8);
 });

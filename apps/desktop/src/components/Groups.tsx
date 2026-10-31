@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, Edited, GroupNode } from "../api";
-import { allEntries, findBin, findGroup, groupIds } from "../logic";
+import { allEntries, findBin, findGroup, groupColorIndex, groupIds, groupSymbol } from "../logic";
 import { IconButton } from "./Buttons";
 import { Icon } from "./Icon";
 
 type Mode = { kind: "new" | "rename" | "delete" } | null;
 export type Edit = <T>(p: Promise<Edited<T>>) => Promise<T | undefined>;
 
-interface Row { id: string; name: string; level: number; kind: "all" | "group" | "bin"; count?: number }
+interface Row { id: string; name: string; level: number; kind: "all" | "group" | "bin" | "header"; count?: number }
 
 function rows(root: GroupNode, bin: GroupNode | null): Row[] {
-  const out: Row[] = [{ id: "all", name: "All Entries", level: 1, kind: "all" }];
+  const out: Row[] = [
+    { id: "all", name: "All Entries", level: 1, kind: "all", count: allEntries(root, bin?.id).length },
+    // like the Mac sidebar, the root is not a row: its name heads its children
+    { id: root.id, name: root.name, level: 1, kind: "header" },
+  ];
   const walk = (g: GroupNode, level: number) => {
     out.push({ id: g.id, name: g.name, level, kind: "group" });
     g.children.filter((c) => c !== bin).forEach((c) => walk(c, level + 1));
   };
-  walk(root, 1);
+  root.children.filter((c) => c !== bin).forEach((c) => walk(c, 1));
   if (bin) {
     out.push({ id: bin.id, name: "Recycle Bin", level: 1, kind: "bin", count: allEntries(bin).length });
     bin.children.forEach((c) => walk(c, 2));
@@ -31,7 +35,8 @@ export function Groups(p: {
   const [text, setText] = useState("");
   const treeRef = useRef<HTMLUListElement>(null);
   const bin = findBin(p.tree, p.binId);
-  const list = rows(p.tree, bin);
+  const all = rows(p.tree, bin);
+  const list = all.filter((r) => r.kind !== "header");
   const binSet = bin ? groupIds(bin) : new Set<string>();
   const group = findGroup(p.tree, p.selected);
   const real = group && group.id !== p.tree.id && !binSet.has(group.id) ? group : null;
@@ -108,22 +113,23 @@ export function Groups(p: {
     <nav class={`groups${p.open ? " open" : ""}`} aria-label="Groups">
       <div class="pane-head">
         <h2 class="pane-title">Groups</h2>
-        <IconButton small icon="folderPlus" label="New group" title="New group" onClick={() => { setText(""); setMode({ kind: "new" }); }} />
-        <IconButton small icon="edit" label="Rename group (F2)" title="Rename group (F2)" disabled={!canRename} onClick={startRename} />
-        <IconButton small icon="trash" label="Delete group" title="Delete group" disabled={!canDelete} onClick={() => setMode({ kind: "delete" })} />
+        <IconButton small icon="folderPlus" label="New Group" title="New Group" onClick={() => { setText(""); setMode({ kind: "new" }); }} />
+        <IconButton small icon="edit" label="Rename Group (F2)" title="Rename Group (F2)" disabled={!canRename} onClick={startRename} />
+        <IconButton small icon="trash" label="Delete Group" title="Delete Group" disabled={!canDelete} onClick={() => setMode({ kind: "delete" })} />
       </div>
-      {mode?.kind === "new" && <div class="pane-note">{nameInput("New group name")}</div>}
+      {mode?.kind === "new" && <div class="pane-note">{nameInput("Name")}</div>}
       {mode?.kind === "delete" && group && (
         <div class="pane-note">
           <div class="confirm" role="group" aria-label="Confirm delete">
-            <span>{inBin ? `Delete “${group.name}” permanently?` : `Move “${group.name}” and its ${entryCount} ${entryCount === 1 ? "entry" : "entries"} to the Recycle Bin?`}</span>
-            <button class="btn small danger" onClick={remove} autoFocus>{inBin ? "Delete" : "Move to bin"}</button>
+            <span>{inBin ? `Delete group “${group.name}”? This also deletes ${entryCount} ${entryCount === 1 ? "entry" : "entries"} in it and its subgroups. This cannot be undone.` : `Move group “${group.name}” and its ${entryCount} ${entryCount === 1 ? "entry" : "entries"} to the Recycle Bin?`}</span>
+            <button class="btn small danger" onClick={remove} autoFocus>{inBin ? "Delete Permanently" : "Move to Recycle Bin"}</button>
             <button class="btn small" onClick={() => setMode(null)}>Cancel</button>
           </div>
         </div>
       )}
       <ul class="tree" role="tree" aria-label="Groups" ref={treeRef} onKeyDown={onKey}>
-        {list.map((r) => {
+        {all.map((r) => {
+          if (r.kind === "header") return <li key="hdr" role="presentation" class="section">{r.name}</li>;
           const sel = r.id === p.selected;
           return (
             <li
@@ -132,7 +138,9 @@ export function Groups(p: {
               class={`row lvl-${Math.min(r.level, 6)}${sel ? " selected" : ""}`}
               onClick={() => p.onSelect(r.id)}
             >
-              <Icon name={r.kind === "all" ? "list" : r.kind === "bin" ? "bin" : "folder"} />
+              {r.kind === "group"
+                ? <span class={`gicon g-${groupColorIndex(r.name)}`}><Icon name={groupSymbol(r.name)} /></span>
+                : <span class={`gicon${r.kind === "all" ? " accent" : ""}`}><Icon name={r.kind === "all" ? "stack" : "bin"} /></span>}
               {sel && mode?.kind === "rename" ? nameInput("Group name") : <span class="name">{r.name}</span>}
               {r.count !== undefined && <span class="count muted" aria-label={`${r.count} entries`}>{r.count}</span>}
             </li>

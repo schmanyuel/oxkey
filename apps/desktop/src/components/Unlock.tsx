@@ -1,20 +1,30 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, errorOf, GroupNode, unlockMessage } from "../api";
-import { PasswordInput } from "./PasswordInput";
+import { Icon } from "./Icon";
+import { IconButton } from "./Buttons";
+import { useReveal } from "../hooks";
+
+function stem(path: string): string {
+  const name = path.trim().split(/[\\/]/).pop() ?? "";
+  return name.replace(/\.kdbx$/i, "") || "Oxkey";
+}
 
 export function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
   const [path, setPath] = useState("");
   const [password, setPassword] = useState("");
   const [keyfile, setKeyfile] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [shown, toggle] = useReveal();
   const pathRef = useRef<HTMLInputElement>(null);
-  const passRef = useRef<HTMLDivElement>(null);
+  const passRef = useRef<HTMLInputElement>(null);
   useEffect(() => pathRef.current?.focus(), []);
+  const canSubmit = !busy && path.trim() !== "";
 
   async function submit(e: Event) {
     e.preventDefault();
-    if (busy) return;
+    if (!canSubmit) return;
     setBusy(true);
     setError("");
     try {
@@ -23,40 +33,51 @@ export function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
       onOpen(tree);
     } catch (err) {
       setError(unlockMessage(errorOf(err)));
-      passRef.current?.querySelector("input")?.focus();
+      passRef.current?.focus();
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <main class="unlock-screen">
+    <main class="unlock-screen force-dark">
+      <div class="spacer" />
       <form class="unlock" onSubmit={submit}>
-        <h1>Oxkey</h1>
-        <p class="muted">Unlock a KeePass database.</p>
-        <div class="field">
-          <label for="db-path">Database file</label>
-          <div class="with-action">
+        <h1>{stem(path)}</h1>
+        <div class="chip">
+          <input
+            ref={pathRef} value={path} aria-label="Database file" spellcheck={false}
+            placeholder="Path to a .kdbx file" onInput={(e) => setPath(e.currentTarget.value)}
+          />
+        </div>
+        <div class="pw-field">
+          <input
+            ref={passRef} type={(shown ? "text" : "password") as "text"} value={password} aria-label="Master password"
+            placeholder="Master password" autoComplete="current-password" spellcheck={false}
+            onInput={(e) => setPassword(e.currentTarget.value)}
+          />
+          <IconButton small icon={shown ? "eyeOff" : "eye"} label={shown ? "Hide" : "Reveal (hides after 10 seconds)"} pressed={shown} onClick={toggle} />
+          <button class="go" type="submit" disabled={!canSubmit} aria-label="Unlock" title="Unlock">
+            {busy ? <span class="sr-only">Unlocking…</span> : <Icon name="arrowRight" />}
+          </button>
+        </div>
+        {showKey && (
+          <div class="keyfile-field">
             <input
-              id="db-path" ref={pathRef} class="input" value={path} required
-              placeholder="C:\Users\you\Passwords.kdbx" spellcheck={false}
-              onInput={(e) => setPath(e.currentTarget.value)}
+              class="input" aria-label="Key file" placeholder="Path to a key file" value={keyfile} spellcheck={false} autoFocus
+              onInput={(e) => setKeyfile(e.currentTarget.value)}
             />
-            {/* TODO: open a native file dialog once the Tauri dialog plugin is installed. */}
-            <button type="button" class="btn" disabled title="File picker not available yet" aria-label="Browse for database file">Browse</button>
           </div>
-        </div>
-        <div class="field" ref={passRef}>
-          <label for="db-pass">Master password</label>
-          <PasswordInput id="db-pass" value={password} onInput={setPassword} autoComplete="current-password" />
-        </div>
-        <div class="field">
-          <label for="db-key">Key file (optional)</label>
-          <input id="db-key" class="input" value={keyfile} spellcheck={false} onInput={(e) => setKeyfile(e.currentTarget.value)} />
-        </div>
-        <p class="inline-error" role="alert">{error}</p>
-        <button class="btn primary" type="submit" disabled={busy}>{busy ? "Unlocking…" : "Unlock"}</button>
+        )}
+        <p class="inline-error" role="alert">{error && <><Icon name="alert" />{error}</>}</p>
       </form>
+      <div class="spacer" />
+      <div class="unlock-links">
+        <button type="button" class="link" onClick={() => setShowKey((s) => !s)} aria-expanded={showKey}>Key File…</button>
+        <span aria-hidden="true">·</span>
+        {/* TODO: open a native file dialog once the Tauri dialog plugin is installed. */}
+        <button type="button" class="link" disabled title="File picker not available yet">Choose Database…</button>
+      </div>
     </main>
   );
 }

@@ -225,7 +225,7 @@ export function Browser({ initial, onLocked }: { initial: GroupNode; onLocked: (
       <header class="toolbar">
         <span class="brand">Oxkey</span>
         <div class="toolbar-actions">
-          <button class="btn primary" onClick={newEntry}><Icon name="plus" />New entry</button>
+          <button class="btn primary" onClick={newEntry}><Icon name="plus" />New Entry</button>
           <IconButton icon="save" label="Save now (Ctrl+S)" onClick={() => void saveNow()} />
           <IconButton icon="lock" label="Lock database (Ctrl+L)" onClick={() => void lock()} />
         </div>
@@ -255,7 +255,7 @@ export function Browser({ initial, onLocked }: { initial: GroupNode; onLocked: (
                 key={detail.id} d={detail} hasTotp={!!selectedSummary?.has_totp} inBin={inBin} copy={copy}
                 onEdit={openEditor} onDelete={() => void removeEntry()} onRestore={() => void restore()}
               />
-            : <DetailEmpty hasEntries={items.length > 0} />}
+            : <DetailEmpty />}
         </section>
       </div>
       {helpOpen && <Shortcuts />}
