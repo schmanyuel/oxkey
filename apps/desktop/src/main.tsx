@@ -1,76 +1,15 @@
 import { render } from "preact";
-import { useState } from "preact/hooks";
-import { api, ApiError, GroupNode } from "./api";
-import "./style.css";
+import { App } from "./components/App";
+import "./tokens.css";
+import "./base.css";
+import "./unlock.css";
+import "./browser.css";
 
-function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
-  const [path, setPath] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: Event) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      onOpen(await api.unlock(path, password, null));
-      setPassword("");
-    } catch (err) {
-      setError((err as ApiError).message);
-    } finally {
-      setBusy(false);
-    }
+async function start() {
+  // Dev-only preview without the Rust backend: http://localhost:1420/?mock
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("mock")) {
+    await (await import("./dev-mock")).install();
   }
-
-  return (
-    <form class="unlock" onSubmit={submit}>
-      <h1>Oxkey</h1>
-      <label>
-        Database
-        <input value={path} onInput={(e) => setPath(e.currentTarget.value)} required />
-      </label>
-      <label>
-        Master password
-        <input
-          type="password"
-          value={password}
-          onInput={(e) => setPassword(e.currentTarget.value)}
-        />
-      </label>
-      {error && <p class="error" role="alert">{error}</p>}
-      <button disabled={busy}>{busy ? "Unlocking…" : "Unlock"}</button>
-    </form>
-  );
+  render(<App />, document.getElementById("app")!);
 }
-
-function Group({ node }: { node: GroupNode }) {
-  return (
-    <li>
-      {node.name}
-      <ul>
-        {node.children.map((c) => <Group key={c.id} node={c} />)}
-        {node.entries.map((e) => <li key={e.id}>{e.title}</li>)}
-      </ul>
-    </li>
-  );
-}
-
-function App() {
-  const [tree, setTree] = useState<GroupNode | null>(null);
-
-  async function lock() {
-    await api.lock();
-    setTree(null);
-  }
-
-  if (!tree) return <Unlock onOpen={setTree} />;
-  return (
-    <main>
-      <button onClick={lock}>Lock</button>
-      <ul><Group node={tree} /></ul>
-    </main>
-  );
-}
-
-render(<App />, document.getElementById("app")!);
+void start();

@@ -1,0 +1,123 @@
+import { useRef, useState } from "preact/hooks";
+import { EntryDetail } from "../api";
+import { buildDraft, Draft, draftChanged, validateFields } from "../logic";
+import { Icon } from "./Icon";
+import { IconButton } from "./Buttons";
+import { PasswordInput } from "./PasswordInput";
+
+function initial(d: EntryDetail | null): Draft {
+  return {
+    id: d?.id ?? null,
+    title: d?.title ?? "",
+    username: d?.username ?? "",
+    password: d?.password ?? "",
+    url: d?.url ?? "",
+    notes: d?.notes ?? "",
+    custom_fields: d?.custom_fields.map((f) => ({ ...f })) ?? [],
+    tags: d?.tags ?? [],
+  };
+}
+
+export function Editor(p: {
+  detail: EntryDetail | null; onSave: (draft: Draft) => Promise<boolean>; onCancel: () => void;
+  /** Browser calls this on Esc: closes at once when nothing changed, otherwise asks first. */
+  escRef: { current: () => void };
+}) {
+  const [f, setF] = useState(() => initial(p.detail));
+  const [tags, setTags] = useState(() => (p.detail?.tags ?? []).join(", "));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const start = useRef(initial(p.detail));
+  p.escRef.current = () => (draftChanged(start.current, f, tags) ? setDiscarding(true) : p.onCancel());
+  const lastRow = useRef<HTMLInputElement>(null);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setF((x) => ({ ...x, [k]: v }));
+  const setField = (i: number, patch: Partial<Draft["custom_fields"][number]>) =>
+    set("custom_fields", f.custom_fields.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+  async function submit(e?: Event) {
+    e?.preventDefault();
+    if (busy) return;
+    const problem = validateFields(f.custom_fields);
+    if (problem) return setError(problem);
+    setError("");
+    setBusy(true);
+    const ok = await p.onSave(buildDraft(f, tags));
+    if (!ok) setBusy(false);
+  }
+
+  return (
+    <form
+      class="editor" aria-label={p.detail ? "Edit entry" : "New entry"} onSubmit={submit}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void submit(); }
+      }}
+    >
+      <h2 class="detail-title">{p.detail ? "Edit entry" : "New entry"}</h2>
+      <div class="field">
+        <label for="ed-title">Title</label>
+        <input id="ed-title" class="input" autoFocus value={f.title} onInput={(e) => set("title", e.currentTarget.value)} />
+      </div>
+      <div class="field">
+        <label for="ed-user">User name</label>
+        <input id="ed-user" class="input" autoComplete="off" spellcheck={false} value={f.username} onInput={(e) => set("username", e.currentTarget.value)} />
+      </div>
+      <div class="field">
+        <label for="ed-pass">Password</label>
+        <PasswordInput id="ed-pass" value={f.password} onInput={(v) => set("password", v)} resetKey={f.id} />
+      </div>
+      <div class="field">
+        <label for="ed-url">Address</label>
+        <input id="ed-url" class="input" autoComplete="off" spellcheck={false} value={f.url} onInput={(e) => set("url", e.currentTarget.value)} />
+      </div>
+      <div class="field">
+        <label for="ed-notes">Notes</label>
+        <textarea id="ed-notes" class="textarea" value={f.notes} onInput={(e) => set("notes", e.currentTarget.value)} />
+      </div>
+      <fieldset class="custom">
+        <legend>Custom fields</legend>
+        {f.custom_fields.map((c, i) => (
+          <div class="custom-row" key={i}>
+            <input
+              class="input" aria-label={`Field ${i + 1} name`} placeholder="Name" value={c.key} spellcheck={false}
+              ref={i === f.custom_fields.length - 1 ? lastRow : undefined}
+              onInput={(e) => setField(i, { key: e.currentTarget.value })}
+            />
+            <input
+              class="input" aria-label={`Field ${i + 1} value`} placeholder="Value" autoComplete="off" spellcheck={false}
+              type={(c.protected ? "password" : "text") as "text"} value={c.value}
+              onInput={(e) => setField(i, { value: e.currentTarget.value })}
+            />
+            <label class="check">
+              <input type="checkbox" checked={c.protected} onChange={(e) => setField(i, { protected: e.currentTarget.checked })} />
+              Protect
+            </label>
+            <IconButton icon="close" label={`Remove field ${c.key || i + 1}`} onClick={() => set("custom_fields", f.custom_fields.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+        <button
+          type="button" class="btn small"
+          onClick={() => { set("custom_fields", [...f.custom_fields, { key: "", value: "", protected: false }]); setTimeout(() => lastRow.current?.focus(), 0); }}
+        >
+          <Icon name="plus" />Add field
+        </button>
+      </fieldset>
+      <div class="field">
+        <label for="ed-tags">Tags</label>
+        <input id="ed-tags" class="input" placeholder="Separate with commas" value={tags} spellcheck={false} onInput={(e) => setTags(e.currentTarget.value)} />
+      </div>
+      <p class="inline-error" role="alert">{error}</p>
+      {discarding && (
+        <div class="confirm" role="group" aria-label="Discard changes">
+          <span>Discard changes?</span>
+          <button type="button" class="btn small danger" onClick={p.onCancel}>Discard</button>
+          <button type="button" class="btn small" autoFocus onClick={() => setDiscarding(false)}>Keep editing</button>
+        </div>
+      )}
+      <div class="editor-actions">
+        <button class="btn primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save"} <kbd>Ctrl+S</kbd></button>
+        <button class="btn" type="button" onClick={p.onCancel}>Cancel <kbd>Esc</kbd></button>
+      </div>
+    </form>
+  );
+}

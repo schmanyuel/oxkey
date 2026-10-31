@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { splitTags, validateFields, allEntries, findBin, buildDraft, draftChanged } from "./logic.ts";
+
+test("splitTags trims, splits on , and ; and dedupes", () => {
+  assert.deepEqual(splitTags(" a, B;b ;; c "), ["a", "B", "c"]);
+});
+
+test("validateFields rejects empty, standard and duplicate names", () => {
+  assert.match(validateFields([{ key: " ", value: "", protected: false }]), /needs a name/);
+  assert.match(validateFields([{ key: "Password", value: "", protected: false }]), /standard/);
+  const f = { key: "x", value: "", protected: false };
+  assert.match(validateFields([f, f]), /two custom fields/);
+  assert.equal(validateFields([f]), null);
+});
+
+test("tree helpers skip the bin", () => {
+  const bin = { id: "b", name: "Recycle Bin", children: [], entries: [3] };
+  const root = { id: "r", name: "db", children: [{ id: "g", name: "g", children: [], entries: [2] }, bin], entries: [1] };
+  assert.deepEqual(allEntries(root, "b"), [1, 2]);
+  assert.equal(findBin(root, "b"), bin);
+  assert.equal(findBin(root, null), null);
+  const decoy = { id: "d", name: "Recycle Bin", children: [], entries: [] };
+  assert.equal(findBin({ ...root, children: [decoy, bin] }, "b"), bin);
+});
+
+test("buildDraft normalises names and tags", () => {
+  const d = buildDraft({ id: null, title: " t ", username: "", password: "", url: "", notes: "", custom_fields: [{ key: " k ", value: "v", protected: true }], tags: [] }, "x;y");
+  assert.equal(d.title, "t");
+  assert.equal(d.custom_fields[0].key, "k");
+  assert.deepEqual(d.tags, ["x", "y"]);
+});
+
+test("draftChanged ignores tag formatting but sees edits", () => {
+  const d = { id: "1", title: "t", username: "", password: "", url: "", notes: "", custom_fields: [], tags: ["a", "b"] };
+  assert.equal(draftChanged(d, d, "a;  b"), false);
+  assert.equal(draftChanged(d, { ...d, notes: "x" }, "a, b"), true);
+  assert.equal(draftChanged(d, d, "a, c"), true);
+});

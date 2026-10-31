@@ -85,6 +85,12 @@ fn tree(session: SessionState) -> Result<GroupNode, ApiError> {
     Ok(lock(&session).vault()?.0.root())
 }
 
+/// The recycle bin's group id, if the database has one. The UI must not guess it from a name.
+#[tauri::command]
+fn recycle_bin_id(session: SessionState) -> Result<Option<String>, ApiError> {
+    Ok(lock(&session).vault()?.0.recycle_bin_id())
+}
+
 #[tauri::command]
 fn search(session: SessionState, query: String) -> Result<Vec<EntrySummary>, ApiError> {
     Ok(lock(&session).vault()?.0.search(query))
@@ -237,6 +243,7 @@ pub fn run() {
             lock_database,
             copy_field,
             tree,
+            recycle_bin_id,
             search,
             entry,
             save,

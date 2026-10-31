@@ -20,17 +20,93 @@ export interface GroupNode {
   entries: EntrySummary[];
 }
 
-export interface ApiError {
-  kind: string;
-  message: string;
+export interface CustomField { key: string; value: string; protected: boolean }
+export interface AttachmentInfo { name: string; size: number }
+
+/** The private key never reaches the webview (the backend clears it). */
+export interface Passkey {
+  relying_party: string;
+  username: string;
+  credential_id: string;
+  user_handle: string;
+  public_key: string | null;
+  private_key: string;
 }
 
+export interface EntryDetail {
+  id: string;
+  group_id: string;
+  title: string;
+  username: string;
+  password: string;
+  url: string;
+  notes: string;
+  custom_fields: CustomField[];
+  tags: string[];
+  icon: EntryIcon;
+  attachments: AttachmentInfo[];
+  passkey: Passkey | null;
+  // TODO(lead): the detail does not say whether the entry has a TOTP secret; `has_totp` lives on EntrySummary.
+}
+
+export interface EntryDraft {
+  id: string | null;
+  title: string;
+  username: string;
+  password: string;
+  url: string;
+  notes: string;
+  /** Some = replaces the complete list, null = unchanged. */
+  custom_fields: CustomField[] | null;
+  tags: string[] | null;
+}
+
+export interface ApiError { kind: string; message: string }
+export type SessionState = "locked" | "unlocking" | "unlocked";
+/** What every edit command returns. */
+export interface Edited<T> { value: T; tree: GroupNode; dirty: boolean }
+export interface Saved { tree: GroupNode | null }
+export type CopyTarget = "username" | "password" | "url" | { custom: string };
+
 export const api = {
+  state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
     invoke<GroupNode>("unlock", { path, password, keyfile }),
   lock: () => invoke<void>("lock_database"),
   tree: () => invoke<GroupNode>("tree"),
   search: (query: string) => invoke<EntrySummary[]>("search", { query }),
-  save: () => invoke<{ tree: GroupNode | null }>("save"),
+  entry: (id: string) => invoke<EntryDetail>("entry", { id }),
+  save: () => invoke<Saved>("save"),
+  recycleBinId: () => invoke<string | null>("recycle_bin_id"),
   isDirty: () => invoke<boolean>("is_dirty"),
+  saveEntry: (groupId: string, draft: EntryDraft) =>
+    invoke<Edited<string>>("save_entry", { groupId, draft }),
+  deleteEntry: (id: string) => invoke<Edited<null>>("delete_entry", { id }),
+  restore: (id: string) => invoke<Edited<string>>("restore", { id }),
+  emptyRecycleBin: () => invoke<Edited<null>>("empty_recycle_bin"),
+  createGroup: (parentId: string, name: string) =>
+    invoke<Edited<string>>("create_group", { parentId, name }),
+  renameGroup: (id: string, name: string) => invoke<Edited<null>>("rename_group", { id, name }),
+  deleteGroup: (id: string) => invoke<Edited<null>>("delete_group", { id }),
+  /** Rust copies the value to the clipboard (and clears it later); the secret never passes through JS. */
+  // TODO(lead): `copy_field` does not exist in src-tauri yet; the argument shape is {id, field}.
+  copyField: (id: string, field: CopyTarget) => invoke<void>("copy_field", { id, field }),
 };
+
+/** Tauri rejects with the serialized ApiError; anything else is wrapped. */
+export function errorOf(e: unknown): ApiError {
+  if (e && typeof e === "object" && "message" in e) {
+    const x = e as { kind?: string; message: unknown };
+    return { kind: x.kind ?? "internal", message: String(x.message) };
+  }
+  return { kind: "internal", message: String(e) };
+}
+
+export function unlockMessage(e: ApiError): string {
+  switch (e.kind) {
+    case "wrong_credentials": return "Wrong password or key file.";
+    case "invalid_file": return "This is not a valid KDBX file.";
+    case "changed_on_disk": return "The file changed on disk since it was opened.";
+    default: return e.message;
+  }
+}

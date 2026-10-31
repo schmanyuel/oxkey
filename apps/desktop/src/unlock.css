@@ -1,0 +1,10 @@
+.unlock-screen {
+  min-height: 100%; display: grid; place-items: center; padding: 24px; background: var(--bg-2);
+}
+.unlock {
+  width: min(26rem, 100%); display: grid; gap: 14px; padding: 28px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-l); box-shadow: var(--shadow);
+}
+.unlock h1 { font-size: var(--fs-xl); font-weight: 600; }
+.unlock .inline-error { min-height: 1.4em; }
+.unlock .btn.primary { min-height: 34px; }

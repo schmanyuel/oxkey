@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fs-s: 12px;
+  --fs: 13px;
+  --fs-l: 15px;
+  --fs-xl: 20px;
+  --r: 4px;
+  --r-l: 8px;
+  --t: 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* content / second neutral layer (sidebar, toolbar, status) */
+  --bg: #ffffff;
+  --bg-2: #f3f3f3;
+  --hover: #ececec;
+  --pressed: #e2e2e2;
+  --border: #e0e0e0;
+  --border-strong: #8a8a8a;
+  --text: #1a1a1a;
+  --text-2: #5c5c5c;
+  /* the one accent: primary action, selection, focus */
+  --accent: #005fb8;
+  --on-accent: #ffffff;
+  --accent-hover: #0a52a0;
+  --select: #dbe9f8;
+  --danger: #b3261e;
+  --danger-bg: #fde7e5;
+  --shadow: 0 6px 16px rgb(0 0 0 / 0.14), 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #272727;
+    --bg-2: #1f1f1f;
+    --hover: #333333;
+    --pressed: #3b3b3b;
+    --border: #3a3a3a;
+    --border-strong: #8d8d8d;
+    --text: #f5f5f5;
+    --text-2: #adadad;
+    --accent: #60cdff;
+    --on-accent: #00263d;
+    --accent-hover: #7ed6ff;
+    --select: #1d3a52;
+    --danger: #ff9a93;
+    --danger-bg: #442726;
+    --shadow: 0 6px 16px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t: 0ms; }
+}
