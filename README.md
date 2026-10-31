@@ -111,10 +111,10 @@ Load it:
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist
 ```
 
-Stop it:
+Stop it (by label, so it also works after you edited the plist):
 
 ```sh
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist
+launchctl bootout gui/$(id -u)/local.reinstall-oxkey
 ```
 
 The job runs at every load and then every 5 days, inside the 7-day limit. launchd does not expand `$HOME` or `~` in the plist, so write out full paths. The job does not pull; run `git pull` in the checkout yourself.
