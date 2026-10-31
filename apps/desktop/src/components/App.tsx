@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api, GroupNode } from "../api";
 import { Browser } from "./Browser";
@@ -14,6 +15,12 @@ export function App() {
   // The backend locks on idle.
   useEffect(() => {
     const un = listen("locked", () => setTree(null));
+    return () => void un.then((f) => f());
+  }, []);
+  useEffect(() => {
+    const un = listen<string>("close-failed", async (e) => {
+      if (await ask(`${e.payload}\n\nQuit without saving?`, { kind: "warning" })) void api.forceQuit();
+    });
     return () => void un.then((f) => f());
   }, []);
   // Unmounting Browser drops every decrypted value held in component state.

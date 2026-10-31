@@ -47,10 +47,33 @@ async fn unlock(
     }
 }
 
+/// Saves an unsaved edit so locking or quitting never throws it away.
+fn save_if_dirty(session: &Mutex<Session>) -> Result<(), ApiError> {
+    let s = session.lock().unwrap_or_else(|e| e.into_inner());
+    let Ok((vault, _)) = s.vault() else { return Ok(()) };
+    drop(s);
+    if vault.is_dirty() {
+        vault.save()?;
+    }
+    Ok(())
+}
+
+/// Locks. Saves first unless `discard`; if that fails the database stays open so the UI can ask.
 #[tauri::command]
-fn lock_database(session: SessionState) {
-    lock(&session).lock();
+async fn lock_database(app: AppHandle, discard: bool) -> Result<(), ApiError> {
+    if !discard {
+        let handle = app.clone();
+        blocking(move || save_if_dirty(&handle.state::<Mutex<Session>>())).await??;
+    }
+    lock(&app.state::<Mutex<Session>>()).lock();
     platform::clear_if_ours(None);
+    Ok(())
+}
+
+/// Quit after the user chose to drop unsaved changes.
+#[tauri::command]
+fn force_quit(app: AppHandle) {
+    app.exit(0);
 }
 
 #[derive(Deserialize)]
@@ -266,10 +289,31 @@ pub fn run() {
             spawn_idle_lock(app.handle().clone());
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // Closing with an unsaved edit saves first; if that fails the window stays open
+            // and the webview asks whether to quit anyway.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle().clone();
+                if app.state::<Mutex<Session>>().lock().is_ok_and(|s| {
+                    s.vault().is_ok_and(|(v, _)| v.is_dirty())
+                }) {
+                    api.prevent_close();
+                    std::thread::spawn(move || {
+                        match save_if_dirty(&app.state::<Mutex<Session>>()) {
+                            Ok(()) => app.exit(0),
+                            Err(e) => {
+                                let _ = app.emit("close-failed", e.message);
+                            }
+                        }
+                    });
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             state,
             unlock,
             lock_database,
+            force_quit,
             copy_field,
             tree,
             recycle_bin_id,
@@ -345,5 +389,29 @@ mod tests {
             .children
             .iter()
             .any(|g| g.name == "From desktop"));
+    }
+
+    #[test]
+    fn locking_saves_an_unsaved_edit_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.kdbx").to_str().unwrap().to_string();
+        fs::copy(
+            format!("{}/../../../core/tests/fixtures/kdbx4-password.kdbx", env!("CARGO_MANIFEST_DIR")),
+            &path,
+        )
+        .unwrap();
+        let session = Mutex::new(Session::default());
+        let vault = {
+            let mut s = session.lock().unwrap();
+            let attempt = s.begin_unlock().unwrap();
+            let opened = Vault::open(path.clone(), Some(PASSWORD.into()), None);
+            s.finish_unlock(attempt, opened).unwrap().ok().unwrap()
+        };
+        vault.create_group(vault.root().id, "Unsaved".into()).unwrap();
+        assert!(vault.is_dirty());
+        save_if_dirty(&session).ok().unwrap();
+        assert!(!vault.is_dirty());
+        let reopened = Vault::open(path, Some(PASSWORD.into()), None).unwrap();
+        assert!(reopened.root().children.iter().any(|g| g.name == "Unsaved"));
     }
 }

@@ -72,7 +72,8 @@ export const api = {
   state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
     invoke<GroupNode>("unlock", { path, password, keyfile }),
-  lock: () => invoke<void>("lock_database"),
+  lock: (discard = false) => invoke<void>("lock_database", { discard }),
+  forceQuit: () => invoke<void>("force_quit"),
   tree: () => invoke<GroupNode>("tree"),
   search: (query: string) => invoke<EntrySummary[]>("search", { query }),
   entry: (id: string) => invoke<EntryDetail>("entry", { id }),

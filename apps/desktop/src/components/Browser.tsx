@@ -1,3 +1,4 @@
+import { ask } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, CopyTarget, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
@@ -113,7 +114,16 @@ export function Browser({ initial, onLocked }: { initial: GroupNode; onLocked: (
   }
 
   async function lock() {
-    try { await api.lock(); } catch { /* already locked */ }
+    try {
+      await api.lock();
+    } catch (e) {
+      const err = errorOf(e);
+      if (err.kind !== "locked") {
+        // The save failed: keep the database open unless the user gives the changes up.
+        if (!(await ask(`${err.message}\n\nLock without saving?`, { kind: "warning" }))) return;
+        try { await api.lock(true); } catch { /* already locked */ }
+      }
+    }
     onLocked();
   }
 
