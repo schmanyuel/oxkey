@@ -257,23 +257,32 @@ fn is_dirty(session: SessionState) -> Result<bool, ApiError> {
 /// Idle time after which the database locks. ponytail: fixed; make it a preference when Settings exist.
 const IDLE_LOCK_SECS: u64 = 300;
 
-/// Locks after `IDLE_LOCK_SECS` without input. Skips while an edit is unsaved (auto-save is
-/// running or failed), so a lock never throws edits away; it retries on the next tick.
+/// Locks after `IDLE_LOCK_SECS` without input, when the Windows session locks, and after the
+/// machine slept (a tick that arrives much later than scheduled). Skips while an edit is
+/// unsaved (auto-save is running or failed), so a lock never throws edits away; it retries on
+/// the next tick.
 fn spawn_idle_lock(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(5));
-        if !platform::idle_seconds().is_some_and(|s| s >= IDLE_LOCK_SECS) {
-            continue;
+    const TICK: std::time::Duration = std::time::Duration::from_secs(5);
+    std::thread::spawn(move || {
+        let mut last = std::time::Instant::now();
+        loop {
+            std::thread::sleep(TICK);
+            let slept = last.elapsed() > TICK * 3;
+            last = std::time::Instant::now();
+            let idle = platform::idle_seconds().is_some_and(|s| s >= IDLE_LOCK_SECS);
+            if !(idle || slept || platform::session_locked()) {
+                continue;
+            }
+            let session = app.state::<Mutex<Session>>();
+            let mut s = lock(&session);
+            if s.state() != State::Unlocked || s.vault().is_ok_and(|(v, _)| v.is_dirty()) {
+                continue;
+            }
+            s.lock();
+            drop(s);
+            platform::clear_if_ours(None);
+            let _ = app.emit("locked", ());
         }
-        let session = app.state::<Mutex<Session>>();
-        let mut s = lock(&session);
-        if s.state() != State::Unlocked || s.vault().is_ok_and(|(v, _)| v.is_dirty()) {
-            continue;
-        }
-        s.lock();
-        drop(s);
-        platform::clear_if_ours(None);
-        let _ = app.emit("locked", ());
     });
 }
 

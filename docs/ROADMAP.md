@@ -62,7 +62,7 @@ directly; no biometrics in the first version.
 - [x] Atomic save survives a briefly locked file on Windows (retry + test)
 - [x] `apps/desktop` workspace member, session state machine, commands (unlock, browse, search, edit, auto-save)
 - [x] Windows UI: unlock, tree, entry detail, editor, unsaved prompt
-- [ ] Platform seam: sensitive clipboard (done), idle lock + capture exclusion (done), session/suspend lock
+- [x] Platform seam: sensitive clipboard, idle lock, session lock and sleep lock, capture exclusion
 - [ ] Quick search shortcut, browser extension bridge (named pipe), import, audit, installer
 - [ ] Linux build (same code; Wayland gaps documented)
 

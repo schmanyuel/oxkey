@@ -89,3 +89,26 @@ pub fn idle_seconds() -> Option<u64> {
 pub fn idle_seconds() -> Option<u64> {
     None
 }
+
+/// True while the Windows workstation is locked (the input desktop is not reachable then).
+/// ponytail: polled; switch to WTS session notifications if the 5 s delay matters.
+#[cfg(windows)]
+pub fn session_locked() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::{
+        CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP,
+    };
+    // SAFETY: plain handle open/close, the handle is not used otherwise.
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+        if desktop.is_null() {
+            return true;
+        }
+        CloseDesktop(desktop);
+    }
+    false
+}
+
+#[cfg(not(windows))]
+pub fn session_locked() -> bool {
+    false
+}
