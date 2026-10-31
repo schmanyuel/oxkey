@@ -7,7 +7,7 @@
   const { findFields, watch } = globalThis.OxkeyDetect;
   const KINDS = new Set(['username', 'password', 'new-password', 'otp']);
   const ICON = 20;
-  const KEYHOLE = '<svg viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>';
+  const KEYHOLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>';
   // #e0661a keeps 3:1 against white and against near-black inputs.
   const ICON_CSS = `
     button { all: initial; position: fixed; width: ${ICON}px; height: ${ICON}px; display: grid; place-items: center;
