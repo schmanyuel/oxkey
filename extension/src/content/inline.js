@@ -82,7 +82,7 @@
       button.type = 'button';
       button.tabIndex = -1;
       button.setAttribute('aria-label', 'Fill with Oxkey');
-      button.innerHTML = KEYHOLE;
+      button.append(document.importNode(new DOMParser().parseFromString(KEYHOLE, 'image/svg+xml').documentElement, true));
       const icon = { button, field };
       // Keep the focus in the field; open only for clicks the browser made.
       button.addEventListener('mousedown', (e) => e.preventDefault());
