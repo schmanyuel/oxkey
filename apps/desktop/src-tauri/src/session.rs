@@ -56,6 +56,8 @@ pub struct Session {
     /// An auto-save loop is running, and an edit came in while it was.
     autosaving: bool,
     autosave_again: bool,
+    /// File name of the open database, for the browser extension's status line.
+    database: Option<String>,
 }
 
 impl Default for Session {
@@ -66,6 +68,7 @@ impl Default for Session {
             attempt: 0,
             autosaving: false,
             autosave_again: false,
+            database: None,
         }
     }
 }
@@ -106,6 +109,14 @@ impl Session {
                 Err(e.into())
             }
         })
+    }
+
+    pub fn database(&self) -> Option<&str> {
+        self.database.as_deref().filter(|_| self.state == State::Unlocked)
+    }
+
+    pub fn set_database(&mut self, name: Option<String>) {
+        self.database = name;
     }
 
     /// Drops the vault (its keys with it) and invalidates every running attempt.

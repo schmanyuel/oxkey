@@ -1,3 +1,4 @@
+mod bridge;
 mod platform;
 mod session;
 
@@ -10,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 type SessionState<'a> = tauri::State<'a, Mutex<Session>>;
 
-fn lock<'a>(s: &SessionState<'a>) -> MutexGuard<'a, Session> {
+pub(crate) fn lock<'a>(s: &SessionState<'a>) -> MutexGuard<'a, Session> {
     s.inner().lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -36,9 +37,13 @@ async fn unlock(
     keyfile: Option<String>,
 ) -> Result<GroupNode, ApiError> {
     let attempt = lock(&session).begin_unlock()?;
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned());
     let result = blocking(move || Vault::open(path, password, keyfile)).await?;
     match lock(&session).finish_unlock(attempt, result) {
-        Some(Ok(vault)) => Ok(vault.root()),
+        Some(Ok(vault)) => {
+            lock(&session).set_database(name);
+            Ok(vault.root())
+        }
         Some(Err(e)) => Err(e),
         None => Err(ApiError::new(
             "cancelled",
@@ -158,7 +163,7 @@ struct Edited<T> {
 }
 
 /// Every edit goes through here: run it, report the new state, then save in the background.
-fn mutate<R: Runtime, T>(
+pub(crate) fn mutate<R: Runtime, T>(
     app: &AppHandle<R>,
     session: &SessionState,
     edit: impl FnOnce(&Vault) -> Result<T, VaultError>,

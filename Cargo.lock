@@ -2784,14 +2784,19 @@ name = "oxkey-desktop"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "hmac",
  "oxkey-core",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tempfile",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 
