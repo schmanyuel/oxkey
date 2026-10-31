@@ -254,6 +254,57 @@ fn is_dirty(session: SessionState) -> Result<bool, ApiError> {
     Ok(lock(&session).vault()?.0.is_dirty())
 }
 
+const QUICK: &str = "quick";
+/// ponytail: fixed; make it a preference (Mac has one) when Settings exist.
+const QUICK_SHORTCUT: &str = "Ctrl+Shift+Space";
+
+/// Hides the quick-search window; the webview forgets its results when it hears `quick-closed`.
+#[tauri::command]
+fn hide_quick(app: AppHandle) {
+    if let Some(w) = app.get_webview_window(QUICK) {
+        let _ = w.hide();
+        let _ = app.emit("quick-closed", ());
+    }
+}
+
+/// The global shortcut toggles a small floating search window (same webview app, `#quick`).
+/// While locked it brings up the main window for the password instead.
+fn setup_quick_search(app: &AppHandle) -> tauri::Result<()> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    tauri::WebviewWindowBuilder::new(app, QUICK, tauri::WebviewUrl::App("index.html#quick".into()))
+        .title("Oxkey Quick Search")
+        .inner_size(560.0, 380.0)
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .content_protected(true)
+        .visible(false)
+        .center()
+        .build()?;
+    let handle = app.clone();
+    // A shortcut another app already holds must not stop the app from starting.
+    let _ = app.global_shortcut().on_shortcut(QUICK_SHORTCUT, move |_, _, event| {
+        if event.state != ShortcutState::Pressed {
+            return;
+        }
+        let Some(quick) = handle.get_webview_window(QUICK) else { return };
+        if quick.is_visible().unwrap_or(false) {
+            hide_quick(handle.clone());
+        } else if lock(&handle.state::<Mutex<Session>>()).state() == State::Unlocked {
+            let _ = quick.center();
+            let _ = quick.show();
+            let _ = quick.set_focus();
+            let _ = handle.emit("quick-opened", ());
+        } else if let Some(main) = handle.get_webview_window("main") {
+            let _ = main.show();
+            let _ = main.unminimize();
+            let _ = main.set_focus();
+        }
+    });
+    Ok(())
+}
+
 /// Idle time after which the database locks. ponytail: fixed; make it a preference when Settings exist.
 const IDLE_LOCK_SECS: u64 = 300;
 
@@ -289,6 +340,7 @@ fn spawn_idle_lock(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             app.manage(Mutex::new(Session::default()));
             // A password manager's window should not show up in screenshots or screen shares.
@@ -296,9 +348,20 @@ pub fn run() {
                 let _ = w.set_content_protected(true);
             }
             spawn_idle_lock(app.handle().clone());
+            setup_quick_search(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == QUICK {
+                if let tauri::WindowEvent::Focused(false) = event {
+                    hide_quick(window.app_handle().clone());
+                }
+                return;
+            }
+            // The hidden quick-search window must not keep the app alive.
+            if let tauri::WindowEvent::Destroyed = event {
+                window.app_handle().exit(0);
+            }
             // Closing with an unsaved edit saves first; if that fails the window stays open
             // and the webview asks whether to quit anyway.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -323,6 +386,7 @@ pub fn run() {
             unlock,
             lock_database,
             force_quit,
+            hide_quick,
             copy_field,
             tree,
             recycle_bin_id,

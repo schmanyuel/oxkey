@@ -1,5 +1,6 @@
 import { render } from "preact";
 import { App } from "./components/App";
+import { Quick } from "./components/Quick";
 import "./tokens.css";
 import "./base.css";
 import "./horizon.css";
@@ -11,6 +12,6 @@ async function start() {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has("mock")) {
     await (await import("./dev-mock")).install();
   }
-  render(<App />, document.getElementById("app")!);
+  render(location.hash === "#quick" ? <Quick /> : <App />, document.getElementById("app")!);
 }
 void start();

@@ -134,3 +134,9 @@
   .hints-line { display: none; }
   .custom-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* Quick-search window (#quick) */
+.quick { display: flex; flex-direction: column; height: 100vh; background: var(--ground); border: 1px solid var(--line); }
+.quick .search-box { margin: 12px; }
+.quick .entries { flex: 1; overflow-y: auto; margin: 0; padding: 0 6px; }
+.quick footer { padding: 8px 14px; border-top: 1px solid var(--line); font-size: var(--fs-s); }
