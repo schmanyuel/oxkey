@@ -53,6 +53,19 @@ All items below are committed follow-ups, roughly in order.
 - [x] CI: `cargo test` on Linux, `make test` on macOS (extension, core, Swift package, app; ad-hoc
   signed, so the keychain-bound browser pairing and bridge tests are skipped) on GitHub Actions
 
+## Desktop (Windows, then Linux)
+
+Spec: `docs/specs/2026-10-31-desktop-port.md`. Tauri 2 app in `apps/desktop/` linking the core
+directly; no biometrics in the first version.
+
+- [x] Core tests run on Windows in CI
+- [ ] Atomic save survives a briefly locked file on Windows (retry + test)
+- [ ] `apps/desktop` workspace member, session state machine, commands (unlock, browse, search, edit, save)
+- [ ] Windows UI: unlock, tree, entry detail, editor, unsaved prompt
+- [ ] Platform seam: sensitive clipboard, idle and session lock, capture exclusion
+- [ ] Quick search shortcut, browser extension bridge (named pipe), import, audit, installer
+- [ ] Linux build (same code; Wayland gaps documented)
+
 ## Browser
 
 Decision (2026-10-23): Oxkey's own browser extension. The first version gets its data from the
