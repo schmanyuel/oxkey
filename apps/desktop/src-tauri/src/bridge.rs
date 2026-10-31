@@ -11,7 +11,7 @@
 
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -37,9 +37,11 @@ pub trait SecretStore: Send + Sync {
     fn remove(&self, id: &str);
 }
 
+#[cfg(test)]
 #[derive(Default)]
 pub struct MemoryStore(Mutex<HashMap<String, Vec<u8>>>);
 
+#[cfg(test)]
 impl SecretStore for MemoryStore {
     fn put(&self, id: &str, _browser: &str, secret: &[u8]) -> Result<(), String> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(id.into(), secret.to_vec());
@@ -86,7 +88,7 @@ struct Memory {
 
 pub struct Bridge<R: Runtime> {
     app: AppHandle<R>,
-    store: Box<dyn SecretStore>,
+    store: Arc<dyn SecretStore>,
     /// Asks the user to approve a pairing (browser name, 6-digit code); blocks.
     confirm_pairing: Box<dyn Fn(&str, &str) -> bool + Send + Sync>,
     /// Brings up the main window so the user can unlock.
@@ -105,7 +107,7 @@ fn guard<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl<R: Runtime> Bridge<R> {
     pub fn new(
         app: AppHandle<R>,
-        store: Box<dyn SecretStore>,
+        store: Arc<dyn SecretStore>,
         confirm_pairing: Box<dyn Fn(&str, &str) -> bool + Send + Sync>,
         open_main_window: Box<dyn Fn() + Send + Sync>,
     ) -> Self {
@@ -452,7 +454,7 @@ mod tests {
         app.manage(Mutex::new(Session::default()));
         let bridge = Bridge::new(
             app.handle().clone(),
-            Box::new(MemoryStore::default()),
+            Arc::new(MemoryStore::default()),
             Box::new(move |_, _| approve),
             Box::new(|| {}),
         );

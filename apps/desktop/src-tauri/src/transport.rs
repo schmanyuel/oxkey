@@ -166,7 +166,7 @@ mod tests {
         app.manage(Mutex::new(Session::default()));
         let bridge = Arc::new(Bridge::new(
             app.handle().clone(),
-            Box::new(MemoryStore::default()),
+            Arc::new(MemoryStore::default()),
             Box::new(|_, _| true),
             Box::new(|| {}),
         ));

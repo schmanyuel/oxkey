@@ -1,4 +1,5 @@
 mod bridge;
+mod integration;
 mod platform;
 mod secrets;
 mod session;
@@ -312,10 +313,17 @@ fn setup_quick_search(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The browser integration while it is on: the pairing store and the task serving the endpoint.
+struct BrowserState {
+    data_dir: std::path::PathBuf,
+    store: std::sync::Arc<secrets::CredentialStore>,
+    task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+}
+
 /// Starts answering the browser extension (pipe/socket, pairing prompt, secret store).
 fn start_browser_bridge(app: &AppHandle) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
-    let Ok(dir) = app.path().app_data_dir() else { return };
+    let state = app.state::<BrowserState>();
     let confirm = {
         let app = app.clone();
         move |browser: &str, code: &str| {
@@ -340,14 +348,53 @@ fn start_browser_bridge(app: &AppHandle) {
     };
     let bridge = std::sync::Arc::new(bridge::Bridge::new(
         app.clone(),
-        Box::new(secrets::CredentialStore::new(dir)),
+        state.store.clone(),
         Box::new(confirm),
         Box::new(open_main),
     ));
     // Fails when another Oxkey already serves the endpoint; then that one answers the browser.
-    tauri::async_runtime::spawn(async move {
+    let task = tauri::async_runtime::spawn(async move {
         let _ = transport::listen(bridge).await;
     });
+    let old = state.task.lock().unwrap_or_else(|e| e.into_inner()).replace(task);
+    if let Some(old) = old {
+        old.abort();
+    }
+}
+
+#[derive(Serialize)]
+struct BrowserSettings {
+    enabled: bool,
+    pairings: Vec<secrets::Pairing>,
+}
+
+#[tauri::command]
+fn browser_integration(state: tauri::State<BrowserState>) -> BrowserSettings {
+    BrowserSettings { enabled: integration::enabled(&state.data_dir), pairings: state.store.list() }
+}
+
+#[tauri::command]
+fn set_browser_integration(app: AppHandle, enabled: bool) -> Result<(), ApiError> {
+    let state = app.state::<BrowserState>();
+    let fail = |m: String| ApiError::new("io", &m);
+    if enabled {
+        integration::register(&state.data_dir, true).map_err(fail)?;
+        integration::save_enabled(&state.data_dir, true).map_err(fail)?;
+        start_browser_bridge(&app);
+    } else {
+        integration::save_enabled(&state.data_dir, false).map_err(fail)?;
+        if let Some(task) = state.task.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            task.abort();
+        }
+        integration::register(&state.data_dir, false).map_err(fail)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_pairing(state: tauri::State<BrowserState>, id: String) {
+    use bridge::SecretStore;
+    state.store.remove(&id);
 }
 
 /// Idle time after which the database locks. ponytail: fixed; make it a preference when Settings exist.
@@ -394,7 +441,16 @@ pub fn run() {
             }
             spawn_idle_lock(app.handle().clone());
             setup_quick_search(app.handle())?;
-            start_browser_bridge(app.handle());
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(BrowserState {
+                store: std::sync::Arc::new(secrets::CredentialStore::new(data_dir.clone())),
+                task: Mutex::new(None),
+                data_dir: data_dir.clone(),
+            });
+            if integration::enabled(&data_dir) {
+                let _ = integration::register(&data_dir, true); // the app may have moved
+                start_browser_bridge(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -433,6 +489,9 @@ pub fn run() {
             lock_database,
             force_quit,
             hide_quick,
+            browser_integration,
+            set_browser_integration,
+            remove_pairing,
             copy_field,
             tree,
             recycle_bin_id,

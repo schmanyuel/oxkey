@@ -38,3 +38,6 @@ windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", 
 # Pairing secrets live in the OS credential store. Linux (Secret Service) comes with the Linux port.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 keyring = { version = "3", features = ["windows-native", "apple-native"] }
+
+[target.'cfg(windows)'.dependencies.winreg]
+version = "0.55"
