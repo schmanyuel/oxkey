@@ -59,7 +59,7 @@ Spec: `docs/specs/2026-10-31-desktop-port.md`. Tauri 2 app in `apps/desktop/` li
 directly; no biometrics in the first version.
 
 - [x] Core tests run on Windows in CI
-- [ ] Atomic save survives a briefly locked file on Windows (retry + test)
+- [x] Atomic save survives a briefly locked file on Windows (retry + test)
 - [ ] `apps/desktop` workspace member, session state machine, commands (unlock, browse, search, edit, save)
 - [ ] Windows UI: unlock, tree, entry detail, editor, unsaved prompt
 - [ ] Platform seam: sensitive clipboard, idle and session lock, capture exclusion

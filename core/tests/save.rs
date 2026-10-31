@@ -690,3 +690,26 @@ fn merge_keeps_history_order_of_untouched_entries() {
 
     assert_eq!(passwords(&parse(&fs::read(&path).unwrap())), before);
 }
+
+#[cfg(windows)]
+#[test]
+fn save_waits_for_a_briefly_locked_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let (_d, path) = temp_copy();
+    let v = open(&path);
+    edit_password(&v, "Bank Login", "Bank Login", "changed");
+    // share read and write but not delete: renaming over the file fails while the handle is open
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0x1 | 0x2)
+        .open(&path)
+        .unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(lock);
+    });
+    v.save().unwrap();
+    release.join().unwrap();
+    assert!(find_title(&open(&path).root(), "Bank Login").is_some());
+}

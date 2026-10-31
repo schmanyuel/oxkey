@@ -34,7 +34,24 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), VaultErr
         tmp.as_file().set_permissions(perms)?;
     }
     tmp.as_file().sync_all()?;
-    tmp.persist(&path).map_err(|e| e.error)?;
+    // Windows refuses to replace a file another process holds open (virus scanner, sync client);
+    // those locks are short, so retry for about a second before giving up.
+    let mut tries = 0;
+    loop {
+        match tmp.persist(&path) {
+            Ok(_) => break,
+            Err(e)
+                if cfg!(windows)
+                    && tries < 10
+                    && e.error.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                tmp = e.file;
+            }
+            Err(e) => return Err(e.error.into()),
+        }
+    }
     // best effort: make the rename itself durable
     if let Ok(d) = fs::File::open(dir) {
         let _ = d.sync_all();
