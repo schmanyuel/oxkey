@@ -1,4 +1,4 @@
-use std::{fs, os::unix::fs::PermissionsExt, time::Instant};
+use std::{fs, time::Instant};
 
 use keepass::{config::KdfConfig, Database, DatabaseKey};
 use oxkey_core::{EntryDraft, Vault, VaultError};
@@ -24,11 +24,16 @@ fn create_writes_empty_kdbx4_that_reopens() {
     assert_eq!(root.name, "Family");
     assert!(root.children.is_empty() && root.entries.is_empty());
 
-    // owner-only, and the KDF is Argon2id, not the crate's weak default
-    assert_eq!(
-        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
+    // owner-only (Unix mode bits; Windows ACLs inherit from the folder), and the KDF is
+    // Argon2id, not the crate's weak default
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
     let db = Database::open(
         &mut fs::File::open(&path).unwrap(),
         DatabaseKey::new().with_password(PASSWORD),

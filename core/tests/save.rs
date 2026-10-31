@@ -1,4 +1,6 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command, sync::Arc};
+#[cfg(unix)]
+use std::{os::unix::fs::PermissionsExt, path::Path};
+use std::{fs, process::Command, sync::Arc};
 
 use keepass::{
     config::DatabaseConfig,
@@ -70,8 +72,10 @@ fn group_count(g: GroupRef<'_>) -> usize {
     1 + g.groups().map(group_count).sum::<usize>()
 }
 
+#[cfg(unix)]
 /// Restores permissions on drop so a failing assert cannot leave an undeletable temp dir.
 struct RestorePerms<'a>(&'a Path);
+#[cfg(unix)]
 impl Drop for RestorePerms<'_> {
     fn drop(&mut self) {
         let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o755));
@@ -339,6 +343,7 @@ fn save_refuses_when_attachments_do_not_line_up() {
     assert!(b.is_dirty());
 }
 
+#[cfg(unix)]
 #[test]
 fn failed_save_leaves_original_intact() {
     let (d, path) = temp_copy();
@@ -372,6 +377,7 @@ fn save_clears_dirty_and_allows_second_save() {
     assert!(find_title(&again.root(), "Two").is_some());
 }
 
+#[cfg(unix)]
 #[test]
 fn save_keeps_file_permissions() {
     let (_d, path) = temp_copy();

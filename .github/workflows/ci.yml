@@ -20,6 +20,13 @@ jobs:
     # THIRD_PARTY_NOTICES.md must match Cargo.lock; also fails on a license that is not allowed.
     - run: scripts/third-party-notices.sh && git diff --exit-code THIRD_PARTY_NOTICES.md
 
+  # Windows: same core tests (atomic save, file locking, path handling differ from Unix).
+  core-windows:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - run: cargo test -p oxkey-core --verbose
+
   # macOS: extension tests, core, Swift package and app tests (`make test`). Signed ad hoc and
   # without entitlements, because there is no team here, so the data protection keychain is not
   # available: the two suites that need it (browser pairing and bridge) are skipped.
