@@ -2,10 +2,10 @@ mod session;
 
 use std::sync::{Mutex, MutexGuard};
 
-use oxkey_core::{EntryDetail, EntrySummary, GroupNode, Vault};
+use oxkey_core::{EntryDetail, EntryDraft, EntrySummary, GroupNode, Vault, VaultError};
 use serde::Serialize;
 use session::{ApiError, Session, State};
-use tauri::Manager;
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 type SessionState<'a> = tauri::State<'a, Mutex<Session>>;
 
@@ -14,7 +14,9 @@ fn lock<'a>(s: &SessionState<'a>) -> MutexGuard<'a, Session> {
 }
 
 /// Runs a slow core call off the async runtime's threads.
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ApiError> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| ApiError::new("internal", &e.to_string()))
@@ -37,7 +39,10 @@ async fn unlock(
     match lock(&session).finish_unlock(attempt, result) {
         Some(Ok(vault)) => Ok(vault.root()),
         Some(Err(e)) => Err(e),
-        None => Err(ApiError::new("cancelled", "the database was locked meanwhile")),
+        None => Err(ApiError::new(
+            "cancelled",
+            "the database was locked meanwhile",
+        )),
     }
 }
 
@@ -66,7 +71,7 @@ fn entry(session: SessionState, id: String) -> Result<EntryDetail, ApiError> {
     Ok(detail)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct Saved {
     /// Another app had changed the file and its changes were merged: reload the tree.
     tree: Option<GroupNode>,
@@ -75,11 +80,115 @@ struct Saved {
 #[tauri::command]
 async fn save(session: SessionState<'_>) -> Result<Saved, ApiError> {
     let (vault, token) = lock(&session).vault()?;
-    let merged = blocking(move || vault.save().map(|merged| merged.then(|| vault.root()))).await??;
+    let merged =
+        blocking(move || vault.save().map(|merged| merged.then(|| vault.root()))).await??;
     if !lock(&session).is_current(token) {
-        return Err(ApiError::new("cancelled", "the database was locked meanwhile"));
+        return Err(ApiError::new(
+            "cancelled",
+            "the database was locked meanwhile",
+        ));
     }
     Ok(Saved { tree: merged })
+}
+
+/// What the webview needs after an edit: the new tree and whether anything is unsaved.
+#[derive(Serialize)]
+struct Edited<T> {
+    value: T,
+    tree: GroupNode,
+    dirty: bool,
+}
+
+/// Every edit goes through here: run it, report the new state, then save in the background.
+fn mutate<R: Runtime, T>(
+    app: &AppHandle<R>,
+    session: &SessionState,
+    edit: impl FnOnce(&Vault) -> Result<T, VaultError>,
+) -> Result<Edited<T>, ApiError> {
+    let vault = lock(session).vault()?.0;
+    let value = edit(&vault)?;
+    let edited = Edited {
+        value,
+        tree: vault.root(),
+        dirty: vault.is_dirty(),
+    };
+    if lock(session).request_autosave() {
+        spawn_autosave(app.clone());
+    }
+    Ok(edited)
+}
+
+fn spawn_autosave<R: Runtime>(app: AppHandle<R>) {
+    tauri::async_runtime::spawn(async move {
+        let session = app.state::<Mutex<Session>>();
+        loop {
+            let current = lock(&session).vault();
+            if let Ok((vault, token)) = current {
+                let saved =
+                    blocking(move || vault.save().map(|merged| merged.then(|| vault.root()))).await;
+                if lock(&session).is_current(token) {
+                    let _ = match saved {
+                        Ok(Ok(tree)) => app.emit("saved", Saved { tree }),
+                        Ok(Err(e)) => app.emit("save-failed", ApiError::from(e)),
+                        Err(e) => app.emit("save-failed", e),
+                    };
+                }
+            }
+            if !lock(&session).autosave_done() {
+                break;
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn save_entry(
+    app: AppHandle,
+    session: SessionState,
+    group_id: String,
+    draft: EntryDraft,
+) -> Result<Edited<String>, ApiError> {
+    mutate(&app, &session, |v| v.save_entry(group_id, draft))
+}
+
+#[tauri::command]
+fn delete_entry(app: AppHandle, session: SessionState, id: String) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.delete_entry(id))
+}
+
+#[tauri::command]
+fn restore(app: AppHandle, session: SessionState, id: String) -> Result<Edited<String>, ApiError> {
+    mutate(&app, &session, |v| v.restore(id))
+}
+
+#[tauri::command]
+fn empty_recycle_bin(app: AppHandle, session: SessionState) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.empty_recycle_bin())
+}
+
+#[tauri::command]
+fn create_group(
+    app: AppHandle,
+    session: SessionState,
+    parent_id: String,
+    name: String,
+) -> Result<Edited<String>, ApiError> {
+    mutate(&app, &session, |v| v.create_group(parent_id, name))
+}
+
+#[tauri::command]
+fn rename_group(
+    app: AppHandle,
+    session: SessionState,
+    id: String,
+    name: String,
+) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.rename_group(id, name))
+}
+
+#[tauri::command]
+fn delete_group(app: AppHandle, session: SessionState, id: String) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.delete_group(id))
 }
 
 #[tauri::command]
@@ -101,8 +210,74 @@ pub fn run() {
             search,
             entry,
             save,
+            save_entry,
+            delete_entry,
+            restore,
+            empty_recycle_bin,
+            create_group,
+            rename_group,
+            delete_group,
             is_dirty
         ])
         .run(tauri::generate_context!())
         .expect("error while running Oxkey");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, sync::mpsc, time::Duration};
+
+    use tauri::Listener;
+
+    use super::*;
+
+    const PASSWORD: &str = "weakbox-test";
+
+    #[test]
+    fn an_edit_is_saved_in_the_background() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.kdbx").to_str().unwrap().to_string();
+        fs::copy(
+            format!(
+                "{}/../../../core/tests/fixtures/kdbx4-password.kdbx",
+                env!("CARGO_MANIFEST_DIR")
+            ),
+            &path,
+        )
+        .unwrap();
+
+        let app = tauri::test::mock_app();
+        app.manage(Mutex::new(Session::default()));
+        let handle = app.handle().clone();
+        let session = handle.state::<Mutex<Session>>();
+        {
+            let mut s = lock(&session);
+            let attempt = s.begin_unlock().unwrap();
+            let opened = Vault::open(path.clone(), Some(PASSWORD.into()), None);
+            s.finish_unlock(attempt, opened).unwrap().ok().unwrap();
+        }
+        let (saved_tx, saved_rx) = mpsc::channel();
+        handle.listen("saved", move |_| saved_tx.send(()).unwrap());
+
+        let root = lock(&session).vault().ok().unwrap().0.root().id;
+        let edited = mutate(&handle, &session, |v| {
+            v.create_group(root, "From desktop".into())
+        })
+        .ok()
+        .unwrap();
+        assert!(edited.dirty);
+        assert!(edited
+            .tree
+            .children
+            .iter()
+            .any(|g| g.name == "From desktop"));
+
+        saved_rx.recv_timeout(Duration::from_secs(60)).unwrap();
+        let reopened = Vault::open(path, Some(PASSWORD.into()), None).unwrap();
+        assert!(reopened
+            .root()
+            .children
+            .iter()
+            .any(|g| g.name == "From desktop"));
+    }
 }

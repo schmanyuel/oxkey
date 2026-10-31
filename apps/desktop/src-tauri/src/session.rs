@@ -53,6 +53,9 @@ pub struct Session {
     state: State,
     vault: Option<Arc<Vault>>,
     attempt: u64,
+    /// An auto-save loop is running, and an edit came in while it was.
+    autosaving: bool,
+    autosave_again: bool,
 }
 
 impl Default for Session {
@@ -61,6 +64,8 @@ impl Default for Session {
             state: State::Locked,
             vault: None,
             attempt: 0,
+            autosaving: false,
+            autosave_again: false,
         }
     }
 }
@@ -116,6 +121,28 @@ impl Session {
             (Some(v), State::Unlocked) => Ok((v.clone(), self.attempt)),
             _ => Err(ApiError::new("locked", "no database is open")),
         }
+    }
+
+    /// An edit wants a save. Returns `true` if the caller must start the save loop; otherwise a
+    /// running loop saves again when its current save is done, so a burst of edits costs one
+    /// extra save, not one per edit.
+    pub fn request_autosave(&mut self) -> bool {
+        if self.autosaving {
+            self.autosave_again = true;
+            return false;
+        }
+        self.autosaving = true;
+        true
+    }
+
+    /// The save loop finished one save. Returns `true` if it must save again.
+    pub fn autosave_done(&mut self) -> bool {
+        if self.autosave_again {
+            self.autosave_again = false;
+            return true;
+        }
+        self.autosaving = false;
+        false
     }
 
     /// Whether results computed for `attempt` still belong to the open session.
@@ -194,5 +221,16 @@ mod tests {
         assert!(s.is_current(token));
         s.lock();
         assert!(!s.is_current(token));
+    }
+
+    #[test]
+    fn edits_during_a_save_cost_one_more_save() {
+        let mut s = Session::default();
+        assert!(s.request_autosave());
+        assert!(!s.request_autosave());
+        assert!(!s.request_autosave());
+        assert!(s.autosave_done());
+        assert!(!s.autosave_done());
+        assert!(s.request_autosave());
     }
 }
