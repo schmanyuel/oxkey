@@ -233,6 +233,7 @@ fn is_dirty(session: SessionState) -> Result<bool, ApiError> {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(Mutex::new(Session::default()));
             Ok(())

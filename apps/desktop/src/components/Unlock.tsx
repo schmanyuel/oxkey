@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, errorOf, GroupNode, unlockMessage } from "../api";
 import { Icon } from "./Icon";
 import { IconButton } from "./Buttons";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useReveal } from "../hooks";
 
 function stem(path: string): string {
@@ -36,6 +37,14 @@ export function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
       passRef.current?.focus();
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function choose() {
+    const file = await open({ filters: [{ name: "KeePass database", extensions: ["kdbx"] }] });
+    if (file) {
+      setPath(file);
+      passRef.current?.focus();
     }
   }
 
@@ -75,8 +84,7 @@ export function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
       <div class="unlock-links">
         <button type="button" class="link" onClick={() => setShowKey((s) => !s)} aria-expanded={showKey}>Key File…</button>
         <span aria-hidden="true">·</span>
-        {/* TODO: open a native file dialog once the Tauri dialog plugin is installed. */}
-        <button type="button" class="link" disabled title="File picker not available yet">Choose Database…</button>
+        <button type="button" class="link" onClick={choose}>Choose Database…</button>
       </div>
     </main>
   );

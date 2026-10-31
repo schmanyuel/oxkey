@@ -61,7 +61,7 @@ directly; no biometrics in the first version.
 - [x] Core tests run on Windows in CI
 - [x] Atomic save survives a briefly locked file on Windows (retry + test)
 - [x] `apps/desktop` workspace member, session state machine, commands (unlock, browse, search, edit, auto-save)
-- [ ] Windows UI: unlock, tree, entry detail, editor, unsaved prompt
+- [x] Windows UI: unlock, tree, entry detail, editor, unsaved prompt
 - [ ] Platform seam: sensitive clipboard, idle and session lock, capture exclusion
 - [ ] Quick search shortcut, browser extension bridge (named pipe), import, audit, installer
 - [ ] Linux build (same code; Wayland gaps documented)
