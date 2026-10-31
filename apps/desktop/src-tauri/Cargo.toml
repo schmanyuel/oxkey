@@ -25,10 +25,16 @@ sha2 = "0.11"
 base64 = "0.22"
 getrandom = "0.4"
 uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt", "macros"] }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tauri = { version = "2.12", features = ["test"] }
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", "Win32_System_StationsAndDesktops", "Win32_UI_Input_KeyboardAndMouse"] }
+
+# Pairing secrets live in the OS credential store. Linux (Secret Service) comes with the Linux port.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+keyring = { version = "3", features = ["windows-native", "apple-native"] }

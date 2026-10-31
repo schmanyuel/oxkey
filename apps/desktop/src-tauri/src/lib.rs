@@ -1,6 +1,8 @@
 mod bridge;
 mod platform;
+mod secrets;
 mod session;
+mod transport;
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -310,6 +312,44 @@ fn setup_quick_search(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Starts answering the browser extension (pipe/socket, pairing prompt, secret store).
+fn start_browser_bridge(app: &AppHandle) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let confirm = {
+        let app = app.clone();
+        move |browser: &str, code: &str| {
+            app.dialog()
+                .message(format!(
+                    "{browser} wants to connect to Oxkey.\n\nThe extension shows the code {code}. Only pair if it matches."
+                ))
+                .title("Pair browser")
+                .buttons(MessageDialogButtons::OkCancelCustom("Pair".into(), "Cancel".into()))
+                .blocking_show()
+        }
+    };
+    let open_main = {
+        let app = app.clone();
+        move || {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }
+    };
+    let bridge = std::sync::Arc::new(bridge::Bridge::new(
+        app.clone(),
+        Box::new(secrets::CredentialStore::new(dir)),
+        Box::new(confirm),
+        Box::new(open_main),
+    ));
+    // Fails when another Oxkey already serves the endpoint; then that one answers the browser.
+    tauri::async_runtime::spawn(async move {
+        let _ = transport::listen(bridge).await;
+    });
+}
+
 /// Idle time after which the database locks. ponytail: fixed; make it a preference when Settings exist.
 const IDLE_LOCK_SECS: u64 = 300;
 
@@ -354,6 +394,7 @@ pub fn run() {
             }
             spawn_idle_lock(app.handle().clone());
             setup_quick_search(app.handle())?;
+            start_browser_bridge(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

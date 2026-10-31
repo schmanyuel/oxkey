@@ -1,0 +1,14 @@
+[package]
+name = "oxkey-native-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "oxkey-native-host"
+path = "src/main.rs"
+
+[dependencies]
+# One handle cannot read and write at once on a synchronous Windows pipe, hence async I/O.
+tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros"] }
