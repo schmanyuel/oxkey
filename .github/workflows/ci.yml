@@ -24,7 +24,7 @@ jobs:
   # without entitlements, because there is no team here, so the data protection keychain is not
   # available: the two suites that need it (browser pairing and bridge) are skipped.
   mac:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
