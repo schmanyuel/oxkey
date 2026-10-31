@@ -75,9 +75,37 @@ Turn on *Browser integration* in Oxkey's Settings, load `target/extension/chromi
 
 ### launchd automation
 
-If you want to make the reinstallation of the mac app automated, consider creating a launchd or cronjob. 
+A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quits a running instance, replaces `/Applications/Oxkey.app` and leaves it closed, so a LaunchAgent can run it unattended. Create the log folder with `mkdir -p ~/Library/Logs/oxkey`, then save this as `~/Library/LaunchAgents/local.reinstall-oxkey.plist`. Replace `/Users/you` with your home directory and `/Users/you/path/to/oxkey` with your checkout:
 
-! DOKU TODO !
+```xml
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+
+<plist version="1.0">
+    <dict>
+        <key>Label</key>
+        <string>local.reinstall-oxkey</string>
+        <key>ProgramArguments</key>
+        <array>
+            <string>/bin/zsh</string>
+            <string>-c</string>
+            <string>export PATH="/opt/homebrew/bin:/usr/local/bin:/Users/you/.cargo/bin:$PATH"; cd /Users/you/path/to/oxkey &amp;&amp; make cron</string>
+        </array>
+        <!-- Every 6 days -->
+        <key>StartInterval</key>
+        <integer>518400</integer>
+        <key>RunAtLoad</key>
+        <true></true>
+        <!-- Keep logs -->
+        <key>StandardOutPath</key>
+        <string>/Users/you/Library/Logs/oxkey/reinstall-oxkey-cron.out.log</string>
+        <key>StandardErrorPath</key>
+        <string>/Users/you/Library/Logs/oxkey/reinstall-oxkey-cron.err.log</string>
+    </dict>
+</plist>
+```
+
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist`. Stop it with `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist`. The job runs at every load and then every 6 days, inside the 7-day limit. launchd does not expand `$HOME` or `~` in the plist, so write out full paths. The job does not pull; run `git pull` in the checkout yourself.
 
 ## How it fits together
 
