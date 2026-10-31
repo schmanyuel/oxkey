@@ -444,29 +444,8 @@ struct BrowserView: View {
         .background(FlatSidebar())
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
         .navigationSubtitle(subtitle)
-        .overlay(alignment: .bottom) {
-            if showSaved {
-                Label("Saved", systemImage: "checkmark.circle.fill")
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .shadow(radius: 4, y: 2)
-                    .padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityAddTraits(.updatesFrequently)
-            }
-        }
-        .onChange(of: session.lastSaved) {
-            guard session.lastSaved != nil else { return }
-            withAnimation(.snappy) { showSaved = true }
-            let shown = session.lastSaved
-            Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                // a newer save keeps the confirmation up a little longer
-                if session.lastSaved == shown { withAnimation(.snappy) { showSaved = false } }
-            }
-        }
+        .overlay(alignment: .bottom) { savedToast }
+        .onChange(of: session.lastSaved) { flashSaved() }
         .navigationTitle(title)
         // the design has no sidebar button; the glass square it gets on macOS 26 does not fit the vault look
         .toolbar(removing: .sidebarToggle)
@@ -571,6 +550,33 @@ struct BrowserView: View {
     }
 
     /// Window subtitle: the database, and what happened to the edits.
+    // The toast and its timer live outside `body`: the long modifier chain there is already near
+    // the type-checker's limit (Xcode 26 gives up with "unable to type-check in reasonable time").
+    @ViewBuilder private var savedToast: some View {
+        if showSaved {
+            Label("Saved", systemImage: "checkmark.circle.fill")
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(radius: 4, y: 2)
+                .padding(.bottom, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    private func flashSaved() {
+        guard session.lastSaved != nil else { return }
+        withAnimation(.snappy) { showSaved = true }
+        let shown = session.lastSaved
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            // a newer save keeps the confirmation up a little longer
+            if session.lastSaved == shown { withAnimation(.snappy) { showSaved = false } }
+        }
+    }
+
     private var subtitle: String {
         if session.isSearching {
             let n = session.visibleEntries.count
