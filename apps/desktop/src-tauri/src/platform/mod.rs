@@ -1,0 +1,69 @@
+//! The parts that differ per OS. Today: the clipboard. Idle and session lock detection, the
+//! capture exclusion and the native messaging host land here too (see the desktop spec).
+
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    sync::Mutex,
+    thread,
+    time::Duration,
+};
+
+use arboard::Clipboard;
+
+/// How long a copied secret stays on the clipboard.
+const CLEAR_AFTER: Duration = Duration::from_secs(30);
+
+/// Hash of the text we put on the clipboard, so we only clear what is still ours and never keep
+/// a second copy of the secret around.
+static LAST_COPY: Mutex<Option<u64>> = Mutex::new(None);
+
+fn hash(text: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
+}
+
+/// Puts `text` on the clipboard, keeps it out of clipboard history and cloud sync where the OS
+/// has those (Windows), and clears it after 30 s unless something else was copied meanwhile.
+pub fn copy_sensitive(text: &str) -> Result<(), String> {
+    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        use arboard::SetExtWindows;
+        clipboard
+            .set()
+            .exclude_from_history()
+            .exclude_from_cloud()
+            .text(text.to_owned())
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    clipboard
+        .set_text(text.to_owned())
+        .map_err(|e| e.to_string())?;
+
+    let mine = hash(text);
+    *LAST_COPY.lock().unwrap_or_else(|e| e.into_inner()) = Some(mine);
+    thread::spawn(move || {
+        thread::sleep(CLEAR_AFTER);
+        clear_if_ours(Some(mine));
+    });
+    Ok(())
+}
+
+/// Clears the clipboard if it still holds what `copy_sensitive` put there (`expected` limits that
+/// to one specific copy; `None` means the latest one, used when the database locks).
+pub fn clear_if_ours(expected: Option<u64>) {
+    let mut last = LAST_COPY.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(mine) = *last else { return };
+    if expected.is_some_and(|e| e != mine) {
+        return;
+    }
+    if let Ok(mut clipboard) = Clipboard::new() {
+        if clipboard.get_text().is_ok_and(|t| hash(&t) == mine) {
+            let _ = clipboard.clear();
+        }
+    }
+    *last = None;
+}

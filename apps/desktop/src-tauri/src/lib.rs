@@ -1,9 +1,10 @@
+mod platform;
 mod session;
 
 use std::sync::{Mutex, MutexGuard};
 
 use oxkey_core::{EntryDetail, EntryDraft, EntrySummary, GroupNode, Vault, VaultError};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use session::{ApiError, Session, State};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
@@ -49,6 +50,34 @@ async fn unlock(
 #[tauri::command]
 fn lock_database(session: SessionState) {
     lock(&session).lock();
+    platform::clear_if_ours(None);
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Field {
+    Username,
+    Password,
+    Url,
+    Custom(String),
+}
+
+/// Copies a field without it ever reaching the webview.
+#[tauri::command]
+fn copy_field(session: SessionState, id: String, field: Field) -> Result<(), ApiError> {
+    let detail = lock(&session).vault()?.0.entry(id)?;
+    let text = match field {
+        Field::Username => detail.username,
+        Field::Password => detail.password,
+        Field::Url => detail.url,
+        Field::Custom(key) => detail
+            .custom_fields
+            .into_iter()
+            .find(|f| f.key == key)
+            .map(|f| f.value)
+            .ok_or_else(|| ApiError::new("not_found", "no such field"))?,
+    };
+    platform::copy_sensitive(&text).map_err(|m| ApiError::new("clipboard", &m))
 }
 
 #[tauri::command]
@@ -206,6 +235,7 @@ pub fn run() {
             state,
             unlock,
             lock_database,
+            copy_field,
             tree,
             search,
             entry,
