@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { listen } from "@tauri-apps/api/event";
 import { api, GroupNode } from "../api";
 import { Browser } from "./Browser";
 import { Horizon } from "./Horizon";
@@ -9,6 +10,11 @@ export function App() {
   // After a webview reload the backend may still hold an open database.
   useEffect(() => {
     api.state().then((s) => (s === "unlocked" ? api.tree().then(setTree) : undefined)).catch(() => {});
+  }, []);
+  // The backend locks on idle.
+  useEffect(() => {
+    const un = listen("locked", () => setTree(null));
+    return () => void un.then((f) => f());
   }, []);
   // Unmounting Browser drops every decrypted value held in component state.
   return (

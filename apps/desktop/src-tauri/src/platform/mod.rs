@@ -67,3 +67,25 @@ pub fn clear_if_ours(expected: Option<u64>) {
     }
     *last = None;
 }
+
+/// Seconds since the last keyboard or mouse input system-wide, `None` where the OS offers no
+/// source (Linux/Wayland: idle lock stays off there).
+#[cfg(windows)]
+pub fn idle_seconds() -> Option<u64> {
+    use windows_sys::Win32::{
+        System::SystemInformation::GetTickCount,
+        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+    };
+    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: `info` is a valid, correctly sized LASTINPUTINFO.
+    if unsafe { GetLastInputInfo(&mut info) } == 0 {
+        return None;
+    }
+    // Both are 32-bit tick counts; wrapping_sub survives the 49-day rollover.
+    Some(unsafe { GetTickCount() }.wrapping_sub(info.dwTime) as u64 / 1000)
+}
+
+#[cfg(not(windows))]
+pub fn idle_seconds() -> Option<u64> {
+    None
+}

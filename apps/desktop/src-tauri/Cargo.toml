@@ -23,3 +23,6 @@ tauri-plugin-dialog = "2"
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }
 tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse"] }
