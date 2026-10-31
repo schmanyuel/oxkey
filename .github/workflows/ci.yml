@@ -26,6 +26,13 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - run: cargo test -p oxkey-core --verbose
+    # Desktop app: frontend build first, because the Tauri context embeds apps/desktop/dist.
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - run: npm ci && npm run build
+      working-directory: apps/desktop
+    - run: cargo test -p oxkey-desktop --verbose
 
   # macOS: extension tests, core, Swift package and app tests (`make test`). Signed ad hoc and
   # without entitlements, because there is no team here, so the data protection keychain is not

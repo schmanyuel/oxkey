@@ -158,3 +158,8 @@ graphify-out/
 
 # Browser extension
 extension/node_modules/
+
+# Desktop app (Tauri + Vite)
+apps/desktop/node_modules/
+apps/desktop/dist/
+apps/desktop/src-tauri/gen/

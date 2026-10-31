@@ -7,7 +7,7 @@ use sha1::{Digest, Sha1};
 
 use crate::model::EntrySummary;
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct AuditReport {
     /// Passwords an attacker guesses quickly (zxcvbn score below 3), in tree order.
     pub weak: Vec<EntrySummary>,
@@ -15,14 +15,14 @@ pub struct AuditReport {
     pub reused: Vec<ReusedGroup>,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct ReusedGroup {
     pub entries: Vec<EntrySummary>,
 }
 
 /// One entry's password for the range check: only `prefix` is sent to the service, `suffix` stays
 /// here and is looked for in the answer (k-anonymity). Both are uppercase hex of the SHA-1.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct BreachProbe {
     pub entry_id: String,
     pub prefix: String,

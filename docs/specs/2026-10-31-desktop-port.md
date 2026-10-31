@@ -14,7 +14,7 @@ browser extension bridge, global quick search, import UI, auto-update, installer
 - **Tauri 2** with `oxkey-core` linked as a normal Rust crate (no UniFFI). Tauri and its plugins
   are MIT/Apache-2.0; the MPL-2.0 transitive crates are allowed only unmodified and only under
   `apps/desktop/` (CLAUDE.md). `make notices` has to scope them there.
-- **Frontend:** `apps/desktop/ui/`, TypeScript + Vite + Preact (all MIT). No router, no state library.
+- **Frontend:** `apps/desktop/` (sources in `src/`), TypeScript + Vite + Preact (all MIT). No router, no state library.
 - **DTOs:** `serde` is already a dependency of the core, so the FFI records get
   `#[derive(serde::Serialize)]` next to `uniffi::Record`. No hand-written mirror structs.
 - **Session layer** (`apps/desktop/src-tauri/src/session.rs`) ports the orchestration of

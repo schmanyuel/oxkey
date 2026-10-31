@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// What a CSV column becomes in the entry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum, serde::Serialize, serde::Deserialize)]
 pub enum ImportField {
     Ignore,
     Title,
@@ -42,7 +42,7 @@ pub enum ImportField {
     ProtectedCustom,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct CsvTable {
     pub headers: Vec<String>,
     /// Every row has exactly one cell per header.
@@ -53,7 +53,7 @@ pub struct CsvTable {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct ImportResult {
     pub group_id: String,
     pub entries: u32,

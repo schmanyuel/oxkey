@@ -8,7 +8,7 @@ use sha2::{Sha256, Sha512};
 
 use crate::{error::VaultError, model::CustomField};
 
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct TotpCode {
     pub code: String,
     pub period: u32,

@@ -2,7 +2,7 @@
 
 /// An entry's or group's icon: one of KeePass' 69 built-in icons or an image stored in the
 /// database (fetch the bytes with `Vault::custom_icon`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum, serde::Serialize, serde::Deserialize)]
 pub enum EntryIcon {
     Builtin {
         index: u32,
@@ -13,7 +13,7 @@ pub enum EntryIcon {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct EntrySummary {
     pub id: String,
     pub title: String,
@@ -25,7 +25,7 @@ pub struct EntrySummary {
 }
 
 /// An entry as a suggestion for the system's AutoFill: where and as whom it logs in. No password.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct CredentialIdentity {
     pub entry_id: String,
     /// Host of the entry's URL, lowercase, without `www.`, with `:port` when not the default.
@@ -34,7 +34,7 @@ pub struct CredentialIdentity {
 }
 
 /// What to ask after a login form on a website was submitted (`Vault::check_login`).
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, uniffi::Enum, serde::Serialize, serde::Deserialize)]
 pub enum LoginCheck {
     /// No entry for the site has this username: offer "Save login".
     New,
@@ -55,7 +55,7 @@ pub enum LoginCheck {
 
 /// A login submitted on a website, to save as a new entry (`entry_id: None`) or into an existing
 /// one (`Vault::save_login`).
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct LoginDraft {
     /// The page the form was submitted on.
     pub url: String,
@@ -69,7 +69,7 @@ pub struct LoginDraft {
 }
 
 /// The outcome of `Vault::save_login`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum, serde::Serialize, serde::Deserialize)]
 pub enum LoginSaved {
     Created {
         entry_id: String,
@@ -83,7 +83,7 @@ pub enum LoginSaved {
     },
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct GroupNode {
     pub id: String,
     pub name: String,
@@ -92,7 +92,7 @@ pub struct GroupNode {
     pub entries: Vec<EntrySummary>,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct CustomField {
     pub key: String,
     pub value: String,
@@ -100,13 +100,13 @@ pub struct CustomField {
 }
 
 /// A file attached to an entry. The data is fetched separately with `Vault::attachment`.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct AttachmentInfo {
     pub name: String,
     pub size: u64,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct EntryDetail {
     pub id: String,
     pub group_id: String,
@@ -125,7 +125,7 @@ pub struct EntryDetail {
 }
 
 /// A passkey in KeePassXC's format. Credential ID and user handle are base64url, as stored.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct Passkey {
     /// The website's domain (WebAuthn relying party ID).
     pub relying_party: String,
@@ -174,7 +174,7 @@ pub struct PasskeyCreated {
 }
 
 /// An older version of an entry, from its history.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct HistoryVersion {
     /// Position in the history, 0 = oldest. Pass it to `Vault::restore_version`.
     pub index: u32,
@@ -185,7 +185,7 @@ pub struct HistoryVersion {
 
 /// Input for creating (`id: None`) or editing an entry. Attachments of an existing entry are
 /// left untouched.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct EntryDraft {
     pub id: Option<String>,
     pub title: String,
