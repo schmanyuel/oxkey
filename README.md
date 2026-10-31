@@ -91,9 +91,9 @@ A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quit
             <string>-c</string>
             <string>export PATH="/opt/homebrew/bin:/usr/local/bin:/Users/you/.cargo/bin:$PATH"; cd /Users/you/path/to/oxkey &amp;&amp; make cron</string>
         </array>
-        <!-- Every 6 days -->
+        <!-- Every 5 days -->
         <key>StartInterval</key>
-        <integer>518400</integer>
+        <integer>432000</integer>
         <key>RunAtLoad</key>
         <true></true>
         <!-- Keep logs -->
@@ -105,7 +105,7 @@ A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quit
 </plist>
 ```
 
-Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist`. Stop it with `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist`. The job runs at every load and then every 6 days, inside the 7-day limit. launchd does not expand `$HOME` or `~` in the plist, so write out full paths. The job does not pull; run `git pull` in the checkout yourself.
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist`. Stop it with `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist`. The job runs at every load and then every 5 days, inside the 7-day limit. launchd does not expand `$HOME` or `~` in the plist, so write out full paths. The job does not pull; run `git pull` in the checkout yourself.
 
 ## How it fits together
 
