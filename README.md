@@ -135,10 +135,6 @@ The core owns the KDBX format, crypto, the edit model and the atomic save. It wr
 
 The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and an Android app on the same core through Kotlin bindings. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
 
-## Clean-room development
-
-Strongbox, MacPass, KeePassium and KeePassXC are references for features and UX only. No code from them is read or copied, and Oxkey does not use Strongbox's name, icons or artwork.
-
 ## License
 
 [MIT](LICENSE), Copyright (c) 2026 schmanyuel. Dependencies are MIT, Apache-2.0 or BSD licensed, plus MPL-2.0 for the unmodified UniFFI. Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which the app also ships (app menu > Third-Party Notices). The passphrase generator uses the [EFF large wordlist](https://www.eff.org/dice) (CC BY 3.0, Electronic Frontier Foundation), embedded unmodified as `core/src/eff_large_wordlist.txt`.
