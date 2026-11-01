@@ -246,7 +246,8 @@ private struct WindowGuard: NSViewRepresentable {
             window.titlebarAppearsTransparent = true
             // no hairline under the toolbar: the vault look is one continuous surface
             window.titlebarSeparatorStyle = .none
-            window.titleVisibility = locked ? .hidden : .visible
+            // a visible title is drawn over the scrolled entry list, under the see-through bar
+            window.titleVisibility = .hidden
             if locked { window.styleMask.insert(.fullSizeContentView) }
             guard styled !== window else { return }
             styled = window

@@ -21,7 +21,7 @@ enum Favicon {
         return url
     }
 
-    /// The site's icon as a 64×64 PNG: the best `<link rel="icon">` of its start page, else
+    /// The site's icon as a 128×128 PNG: the best `<link rel="icon">` of its start page, else
     /// `/favicon.ico`. https only; an http URL is upgraded.
     static func fetch(for url: URL) async throws -> Data {
         try Task.checkCancellation()
@@ -53,7 +53,7 @@ enum Favicon {
             guard let secure = httpsURL(candidate),
                   let data = try await loadOrNil(secure, with: session),
                   let image = NSImage(data: data),
-                  let png = IconImage.png64(from: image)
+                  let png = IconImage.png128(from: image)
             else { continue }
             return png
         }

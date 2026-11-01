@@ -975,7 +975,7 @@ final class VaultSessionTests: XCTestCase {
             rect.fill()
             return true
         }
-        return try XCTUnwrap(IconImage.png64(from: image))
+        return try XCTUnwrap(IconImage.png128(from: image))
     }
 
     func testIconSymbolsCoverAll69BuiltInIcons() {
@@ -985,10 +985,10 @@ final class VaultSessionTests: XCTestCase {
         }
     }
 
-    func testPng64IsSquareWithTransparentPadding() throws {
+    func testPng128IsSquareWithTransparentPadding() throws {
         let rep = try XCTUnwrap(NSBitmapImageRep(data: try samplePNG()))
-        XCTAssertEqual(rep.pixelsWide, 64)
-        XCTAssertEqual(rep.pixelsHigh, 64)
+        XCTAssertEqual(rep.pixelsWide, 128)
+        XCTAssertEqual(rep.pixelsHigh, 128)
         // 2:1 image: opaque in the middle, transparent bands above and below
         XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: 32, y: 32)).alphaComponent, 1, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: 32, y: 2)).alphaComponent, 0, accuracy: 0.01)

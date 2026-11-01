@@ -158,7 +158,7 @@ struct IconPickerView: View {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if let image = NSImage(contentsOf: url), let png = IconImage.png64(from: image) {
+        if let image = NSImage(contentsOf: url), let png = IconImage.png128(from: image) {
             error = nil
             choose(.image(png: png))
         } else {
@@ -168,10 +168,10 @@ struct IconPickerView: View {
 }
 
 enum IconImage {
-    /// A 64×64 PNG of the image: scaled to fit with its aspect ratio kept, centered on a
+    /// A 128×128 PNG of the image: scaled to fit with its aspect ratio kept, centered on a
     /// transparent background.
-    static func png64(from image: NSImage) -> Data? {
-        let side = 64
+    static func png128(from image: NSImage) -> Data? {
+        let side = 128
         let size = image.size
         guard size.width > 0, size.height > 0,
               let rep = NSBitmapImageRep(
