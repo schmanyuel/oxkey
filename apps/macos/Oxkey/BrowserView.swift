@@ -333,6 +333,15 @@ struct BrowserView: View {
         return true
     }
 
+    // Kept out of `body` with explicit types: inline, the two filters plus `+` made the type-checker
+    // of Xcode 26.6 give up on the CI runner while Xcode 27 on a faster Mac still managed.
+    private func groupsBinLast(_ root: GroupNode) -> [GroupNode] {
+        let binId: String? = session.recycleBinId
+        let others: [GroupNode] = root.children.filter { $0.id != binId }
+        let bin: [GroupNode] = root.children.filter { $0.id == binId }
+        return others + bin
+    }
+
     var body: some View {
         @Bindable var session = session
         NavigationSplitView {
@@ -357,7 +366,7 @@ struct BrowserView: View {
                     // the root is not a row: its name heads its children
                     Section {
                         // the recycle bin closes the list
-                        ForEach(root.children.filter { $0.id != session.recycleBinId } + root.children.filter { $0.id == session.recycleBinId }, id: \.id) { group in
+                        ForEach(groupsBinLast(root), id: \.id) { group in
                             GroupTree(group: group, recycleBinId: session.recycleBinId, selectedId: selectedId,
                                       expanded: $expanded, menu: { groupMenu($0, isRoot: false) }, onDrop: drop)
                         }
