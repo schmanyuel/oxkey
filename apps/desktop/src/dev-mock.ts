@@ -14,6 +14,7 @@ const e = (id: string, group_id: string, title: string, username: string, passwo
 
 export async function install() {
   let locked = true;
+  let mockBrowser = false;
   let dirty = false;
   let n = 100;
   let failSave = new URLSearchParams(location.search).has("failsave");
@@ -72,6 +73,9 @@ export async function install() {
       locked = false;
       return new Promise((r) => setTimeout(() => r(tree()), 400));
     }
+    if (cmd === "browser_integration") return { enabled: mockBrowser, pairings: mockBrowser ? [{ id: "1", browser: "Brave", paired: 1767225600 }] : [] };
+    if (cmd === "set_browser_integration") { mockBrowser = (a as { enabled: boolean }).enabled; return null; }
+    if (cmd === "remove_pairing") return null;
     if (cmd === "lock_database") { locked = true; return null; }
     if (locked) return err("locked", "no database is open");
     switch (cmd) {

@@ -10,7 +10,7 @@ function stem(path: string): string {
   return name.replace(/\.kdbx$/i, "") || "Oxkey";
 }
 
-export function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
+export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => void; onSettings: () => void }) {
   const [path, setPath] = useState("");
   const [password, setPassword] = useState("");
   const [keyfile, setKeyfile] = useState("");
@@ -85,6 +85,8 @@ export function Unlock({ onOpen }: { onOpen: (tree: GroupNode) => void }) {
         <button type="button" class="link" onClick={() => setShowKey((s) => !s)} aria-expanded={showKey}>Key File…</button>
         <span aria-hidden="true">·</span>
         <button type="button" class="link" onClick={choose}>Choose Database…</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" class="link" onClick={onSettings}>Settings…</button>
       </div>
     </main>
   );

@@ -68,11 +68,19 @@ export interface Edited<T> { value: T; tree: GroupNode; dirty: boolean }
 export interface Saved { tree: GroupNode | null }
 export type CopyTarget = "username" | "password" | "url" | { custom: string };
 
+export interface BrowserSettings {
+  enabled: boolean;
+  pairings: { id: string; browser: string; paired: number }[];
+}
+
 export const api = {
   state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
     invoke<GroupNode>("unlock", { path, password, keyfile }),
   lock: (discard = false) => invoke<void>("lock_database", { discard }),
+  browserIntegration: () => invoke<BrowserSettings>("browser_integration"),
+  setBrowserIntegration: (enabled: boolean) => invoke<void>("set_browser_integration", { enabled }),
+  removePairing: (id: string) => invoke<void>("remove_pairing", { id }),
   forceQuit: () => invoke<void>("force_quit"),
   tree: () => invoke<GroupNode>("tree"),
   search: (query: string) => invoke<EntrySummary[]>("search", { query }),

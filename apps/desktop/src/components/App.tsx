@@ -4,10 +4,12 @@ import { listen } from "@tauri-apps/api/event";
 import { api, GroupNode } from "../api";
 import { Browser } from "./Browser";
 import { Horizon } from "./Horizon";
+import { Settings } from "./Settings";
 import { Unlock } from "./Unlock";
 
 export function App() {
   const [tree, setTree] = useState<GroupNode | null>(null);
+  const [settings, setSettings] = useState(false);
   // After a webview reload the backend may still hold an open database.
   useEffect(() => {
     api.state().then((s) => (s === "unlocked" ? api.tree().then(setTree) : undefined)).catch(() => {});
@@ -27,7 +29,8 @@ export function App() {
   return (
     <>
       <Horizon vault={!!tree} />
-      {tree ? <Browser initial={tree} onLocked={() => setTree(null)} /> : <Unlock onOpen={setTree} />}
+      {tree ? <Browser initial={tree} onLocked={() => setTree(null)} onSettings={() => setSettings(true)} /> : <Unlock onOpen={setTree} onSettings={() => setSettings(true)} />}
+      <Settings open={settings} onClose={() => setSettings(false)} />
     </>
   );
 }

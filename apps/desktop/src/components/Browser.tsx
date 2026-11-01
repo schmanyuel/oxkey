@@ -13,7 +13,7 @@ import { Notice, SaveBanner, SaveState, Shortcuts, StatusBar } from "./StatusBar
 
 interface Editing { detail: EntryDetail | null; groupId: string }
 
-export function Browser({ initial, onLocked }: { initial: GroupNode; onLocked: () => void }) {
+export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode; onLocked: () => void; onSettings: () => void }) {
   const [tree, setTree] = useState(initial);
   const [binId, setBinId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -171,6 +171,8 @@ export function Browser({ initial, onLocked }: { initial: GroupNode; onLocked: (
         setDirty(d);
         setSaving(d);
       }),
+      // an edit made by the browser extension
+      listen<GroupNode>("tree-changed", (e) => setTree(e.payload)),
       listen<{ message: string }>("save-failed", (e) => {
         setSaveError(e.payload.message);
         setSaving(false);
@@ -237,6 +239,7 @@ export function Browser({ initial, onLocked }: { initial: GroupNode; onLocked: (
         <div class="toolbar-actions">
           <button class="btn primary" onClick={newEntry}><Icon name="plus" />New Entry</button>
           <IconButton icon="save" label="Save now (Ctrl+S)" onClick={() => void saveNow()} />
+          <button class="btn quiet" onClick={onSettings}>Settings</button>
           <IconButton icon="lock" label="Lock database (Ctrl+L)" onClick={() => void lock()} />
         </div>
       </header>
