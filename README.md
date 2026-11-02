@@ -65,7 +65,7 @@ Open a `.kdbx` file, or create a new one with File > New. To try it without risk
 
 ## Browser extension
 
-Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. The extension never holds a copy of your database: it talks to the running Mac app over native messaging.
+Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. The dropdown and the save card fade in and out, a fill is confirmed on the field icon and with a brief ring, and the save card shows "Saved to Oxkey" before it closes; Reduce motion turns all of it off. The extension never holds a copy of your database: it talks to the running Mac app over native messaging.
 
 ```sh
 make extension   # builds target/extension/chromium/ and the Firefox zip
