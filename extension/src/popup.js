@@ -293,6 +293,9 @@ $('setkeys').addEventListener('click', () => {
 });
 
 applyAccent();
+// Rows stagger in only for the first list; later renders (typing) must not replay it.
+document.body.classList.add('intro');
+setTimeout(() => document.body.classList.remove('intro'), 700);
 $('q').focus();
 render();
 load();
