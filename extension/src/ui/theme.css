@@ -135,6 +135,14 @@ select {
   border-radius: var(--radius-row); padding: 4px 6px; min-width: 0;
 }
 
+/* Save card: the error line fades in; "Saved to Oxkey" fades in and its check draws itself. */
+#error:not([hidden]) { animation: ox-fade 140ms var(--ease-out); }
+.saved { display: flex; align-items: center; gap: 8px; padding: 14px 12px; font-weight: 600; animation: ox-fade 120ms var(--ease-out); }
+.saved svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.saved path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; animation: ox-draw 160ms var(--ease-out) 60ms backwards; }
+@keyframes ox-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-fast: 1ms; --dur-enter: 1ms; --dur-exit: 1ms; --dur-state: 1ms; }
   * { transition: none !important; animation: none !important; }

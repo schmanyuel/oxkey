@@ -1,0 +1,44 @@
+// card.js in jsdom: the saved view holds 1400ms, hover pauses it, Escape dismisses at once.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const html = readFileSync(new URL('../src/ui/card.html', import.meta.url), 'utf8');
+const { window } = new JSDOM(html, { url: 'chrome-extension://ext/ui/card.html#tok', pretendToBeVisual: true });
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.location = window.location;
+const sent = [];
+let deliver;
+globalThis.chrome = { runtime: { connect: () => ({ postMessage: (m) => sent.push(m), onMessage: { addListener: (l) => { deliver = l; } } }) } };
+await import('../src/ui/card.js');
+
+const timers = [];
+const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+globalThis.setTimeout = (f, ms) => { timers.push({ f, ms, live: true }); return timers.length - 1; };
+globalThis.clearTimeout = (i) => { if (timers[i]) timers[i].live = false; };
+
+test('saved view: status text, 1400ms hold, hover pauses, escape dismisses', () => {
+  deliver({ type: 'view', site: 'example.com', username: 'me', check: { kind: 'new', groups: { id: 'root', name: 'Root', children: [] } }, error: null });
+  assert.equal(document.getElementById('saved').hidden, true);
+  deliver({ type: 'view', done: 'saved' });
+  const box = document.getElementById('saved');
+  assert.equal(box.hidden, false);
+  assert.equal(box.getAttribute('role'), 'status');
+  assert.equal(document.querySelector('.body').hidden, true);
+  assert.deepEqual(timers.filter((t) => t.live).map((t) => t.ms), [1400]);
+
+  document.dispatchEvent(new window.Event('mouseenter'));
+  assert.equal(timers.filter((t) => t.live).length, 0);
+  document.dispatchEvent(new window.Event('mouseleave'));
+  const t = timers.filter((x) => x.live);
+  assert.deepEqual(t.map((x) => x.ms), [1400]);
+  t[0].f();
+  assert.equal(sent.filter((m) => m.type === 'dismiss').length, 1);
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal(sent.filter((m) => m.type === 'dismiss').length, 2);
+  assert.ok(!sent.some((m) => m.type === 'act'));
+  Object.assign(globalThis, real);
+});

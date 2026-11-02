@@ -6,6 +6,31 @@ const $ = (id) => document.getElementById(id);
 const port = api.runtime.connect({ name: 'card' });
 let view = null;
 
+const HOLD = 1400; // ms the "Saved" state stays; hover pauses it
+let holdTimer = null;
+let done = false;
+
+function dismiss() {
+  clearTimeout(holdTimer);
+  port.postMessage({ type: 'dismiss' });
+}
+
+function startHold() {
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(dismiss, HOLD);
+}
+
+function showSaved() {
+  done = true;
+  document.querySelector('.body').hidden = true;
+  $('saved').hidden = false;
+  port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
+  // Nothing in the saved view takes focus, so only the pointer can hold it open.
+  document.addEventListener('mouseenter', () => clearTimeout(holdTimer));
+  document.addEventListener('mouseleave', startHold);
+  if (!document.documentElement.matches(':hover')) startHold();
+}
+
 function render(first) {
   $('site').textContent = view.site;
   renderChoices(view);
@@ -24,13 +49,15 @@ for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['never', 'ne
 }
 
 document.addEventListener('keydown', (e) => {
+  if (done) { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } return; }
   if (e.key === 'Escape') { e.preventDefault(); act('later'); }
   // On a button Enter clicks that button; everywhere else it saves.
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); act('save'); }
 });
 
 port.onMessage.addListener((m) => {
-  if (m.type !== 'view') return;
+  if (m.type !== 'view' || done) return;
+  if (m.done) { showSaved(); return; }
   const first = !view;
   view = m;
   render(first);

@@ -308,8 +308,8 @@ const cardView = (login, error = null) => (
   { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error });
 
 // Applies a choice of the save card or the popup; `report(error)` shows a failed save there.
-// True when the choice was applied.
-async function decide(login, m, report) {
+// True when the choice was applied. With `onSaved`, a saved login calls it instead of closing the card.
+async function decide(login, m, report, onSaved) {
   const { kind, candidates = [], generated_id: generatedId } = login.check;
   if (m.action === 'save') {
     const target = kind === 'new' ? {}
@@ -342,13 +342,17 @@ async function decide(login, m, report) {
     if (m.action === 'later') list[i].card = false; // stays reachable in the popup
     else list.splice(i, 1);
   });
-  api.tabs.sendMessage(login.tab, { type: 'card-close', token: login.id }, { frameId: 0 }).catch(() => {});
+  if (m.action === 'save' && onSaved) onSaved();
+  else closeCard(login);
   return true;
 }
+
+const closeCard = (login) => api.tabs.sendMessage(login.tab, { type: 'card-close', token: login.id }, { frameId: 0 }).catch(() => {});
 
 function cardPort(port, sender) {
   let login = null;
   let busy = false;
+  let saved = false; // the "Saved" view shows; the card closes on `dismiss`
   port.onMessage.addListener(async (m) => {
     if (m?.type === 'hello' && !login) {
       // The card shows again after each navigation, so a token is claimed once per card page.
@@ -360,6 +364,8 @@ function cardPort(port, sender) {
     if (!login) return;
     if (m.type === 'resize' && Number.isFinite(m.height)) {
       api.tabs.sendMessage(login.tab, { type: 'card-resize', token: login.id, height: m.height }, { frameId: 0 }).catch(() => {});
+    } else if (m.type === 'dismiss') {
+      if (saved) { saved = false; closeCard(login); }
     } else if (m.type === 'act' && !busy) {
       busy = true; // one save per Enter, even when keys repeat
       try {
@@ -368,9 +374,12 @@ function cardPort(port, sender) {
         if (m.point && await api.tabs.sendMessage(login.tab, verify, { frameId: 0 }).catch(() => false) !== true) return;
         await decide(login, m, (error) => {
           try { port.postMessage(cardView(login, error)); } catch { /* card closed */ }
+        }, () => {
+          saved = true; // `busy` stays set: no second save
+          try { port.postMessage({ type: 'view', done: 'saved' }); } catch { closeCard(login); }
         });
       } finally {
-        busy = false;
+        busy = saved;
       }
     }
   });

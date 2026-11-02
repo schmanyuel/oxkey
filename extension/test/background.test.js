@@ -306,3 +306,59 @@ test('a disconnect during the re-check does not open a new connection', async ()
   assert.deepEqual(asked, ['x']);
   assert.deepEqual(session.data.pending.map((p) => [p.id, p.check]), [['x', undefined], ['y', undefined]]);
 });
+
+// A save card on tab 9 for a parked login.
+async function cardFor(id) {
+  session.data.pending = [{ id, tab: 9, url: 'https://example.com/login', username: 'me', password: 'pw',
+    created: Date.now(), card: true, check: { kind: 'new', groups: [] } }];
+  tabMessages.length = 0;
+  const card = connect('card', 'chrome-extension://ext/card.html', { id: 9 });
+  card.send({ type: 'hello', token: id });
+  await tick();
+  return card;
+}
+const closes = () => tabMessages.filter(([, m]) => m.type === 'card-close');
+
+test('save card: a saved login shows "saved", closes on dismiss, ignores a second save', async () => {
+  const card = await cardFor('s1');
+  requests.length = 0;
+  card.send({ type: 'act', action: 'save', choice: 'root' });
+  await tick();
+  card.send({ type: 'act', action: 'save', choice: 'root' }); // key repeat while the view shows
+  await tick();
+  assert.deepEqual(card.out.at(-1), { type: 'view', done: 'saved' });
+  assert.equal(requests.filter((r) => r.type === 'save_login').length, 1);
+  assert.equal(closes().length, 0);
+  assert.deepEqual(session.data.pending, []);
+
+  card.send({ type: 'dismiss' });
+  card.send({ type: 'dismiss' });
+  await tick();
+  assert.deepEqual(closes().map(([, m]) => m.token), ['s1']);
+});
+
+test('save card: dismiss without a save does nothing; never and later close at once', async () => {
+  let card = await cardFor('s2');
+  card.send({ type: 'dismiss' });
+  await tick();
+  assert.equal(closes().length, 0);
+  for (const action of ['never', 'later']) {
+    card = await cardFor(`s-${action}`);
+    card.send({ type: 'act', action });
+    await tick();
+    assert.equal(closes().length, 1, action);
+    assert.ok(!card.out.some((m) => m.done), action);
+  }
+});
+
+test('popup save still answers decided and sends card-close at once', async () => {
+  session.data.pending = [{ id: 'p1', tab: 9, url: 'https://example.com/login', username: 'me', password: 'pw',
+    created: Date.now(), card: false, check: { kind: 'new', groups: [] } }];
+  tabMessages.length = 0;
+  const popup = connect('popup', POPUP);
+  popup.send({ type: 'act', id: 'p1', action: 'save' });
+  await tick();
+  assert.ok(popup.out.some((m) => m.type === 'decided' && m.action === 'save'));
+  assert.equal(closes().length, 1);
+  assert.ok(!popup.out.some((m) => m.done));
+});
