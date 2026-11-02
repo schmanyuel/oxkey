@@ -214,3 +214,42 @@ test('closed card fades out, a new card replaces it at once', async () => {
   assert.equal(first.isConnected, false);
   assert.equal(p.doc.querySelectorAll('oxkey-card').length, 1);
 });
+
+const overlays = (p) => Array.from(p.doc.querySelector('oxkey-icons').shadowRoot.querySelectorAll('.ring'));
+async function fillVia(p, msg) {
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  p.message({ type: 'fill', token: p.sent[0].token, ...msg });
+}
+
+test('fill confirms: check on the icon, a ring per filled login field, scroll removes the rings', async () => {
+  const p = animated('login-basic.html');
+  p.doc.getElementById('pw').focus();
+  await fillVia(p, { kind: 'username', username: 'me@example.com', password: 'hunter2' });
+  assert.equal(p.doc.getElementById('pw').value, 'hunter2');
+  const rings = overlays(p);
+  assert.equal(rings.length, 2);
+  assert.equal(rings[0].style.pointerEvents, 'none');
+  assert.ok(p.icons().some((b) => b.dataset.filled === ''));
+  assert.equal(p.doc.documentElement.hasAttribute('style'), false);
+  p.window.dispatchEvent(new p.window.Event('scroll'));
+  assert.equal(overlays(p).length, 0);
+});
+
+test('data-open rings the icon while the dropdown is open', async () => {
+  const p = animated('login-basic.html');
+  p.doc.getElementById('pw').focus();
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  assert.equal(p.icons().filter((b) => b.dataset.open === '').length, 1);
+  p.message({ type: 'dropdown-close', token: p.sent[0].token });
+  assert.equal(p.icons().filter((b) => 'open' in b.dataset).length, 0);
+});
+
+test('without matchMedia the fill only toggles data-filled', async () => {
+  const p = page('login-basic.html');
+  p.doc.getElementById('pw').focus();
+  await fillVia(p, { kind: 'username', username: 'me', password: 'pw' });
+  assert.equal(overlays(p).length, 0);
+  assert.ok(p.icons().some((b) => 'filled' in b.dataset));
+});

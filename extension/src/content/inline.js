@@ -8,6 +8,8 @@
   const KINDS = new Set(['username', 'password', 'new-password', 'otp']);
   const ICON = 20;
   const KEYHOLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>';
+  const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const svg = (src) => document.importNode(new DOMParser().parseFromString(src, 'image/svg+xml').documentElement, true);
   // #e0661a keeps 3:1 against white and against near-black inputs.
   const ICON_CSS = `
     button { all: initial; position: fixed; width: ${ICON}px; height: ${ICON}px; display: grid; place-items: center;
@@ -15,9 +17,16 @@
     button:hover { color: #c4510e; }
     button:active { transform: scale(0.92); }
     button[hidden] { display: none; }
-    svg { width: 16px; height: 16px; display: block; }
+    button[data-open] { outline: 1.5px solid #e0661a; outline-offset: 1px; }
+    svg { width: 16px; height: 16px; display: block; transition: opacity 120ms var(--ease-in, ease-in); }
+    svg + svg { position: absolute; opacity: 0; }
+    button[data-filled] svg { opacity: 0; transition-duration: 90ms; }
+    button[data-filled] svg + svg { opacity: 1; }
+    .ring { position: fixed; box-sizing: border-box; border: 2px solid #e0661a; border-radius: 4px; pointer-events: none;
+      opacity: 0; animation: ring 440ms linear forwards; }
+    @keyframes ring { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
     @media (prefers-color-scheme: dark) { button:hover { color: #ff9a4d; } }
-    @media (prefers-reduced-motion: reduce) { button { transition: none; } }`;
+    @media (prefers-reduced-motion: reduce) { button, svg { transition: none; } .ring { animation: none; } }`;
   // Motion only on the popover inside the shadow root; the host must stay at opacity 1 (intact()).
   // Dropdown 180ms in, 120ms out; card 220ms in, 140ms out. Placed above the field, it slides up.
   const FRAME_CSS = (width, height) => `
@@ -114,7 +123,7 @@
       button.type = 'button';
       button.tabIndex = -1;
       button.setAttribute('aria-label', 'Fill with Oxkey');
-      button.append(document.importNode(new DOMParser().parseFromString(KEYHOLE, 'image/svg+xml').documentElement, true));
+      button.append(svg(KEYHOLE), svg(CHECK));
       const icon = { button, field };
       // Keep the focus in the field; open only for clicks the browser made.
       button.addEventListener('mousedown', (e) => e.preventDefault());
@@ -165,6 +174,7 @@
     const reply = await api.runtime.sendMessage({ type: 'dropdown-open', token, kind: field.kind }).catch(() => null);
     if (!reply?.ok) return;
 
+    icons.get(field.el)?.button.setAttribute('data-open', '');
     const { host, pop, frame: iframe } = frameHost('oxkey-dropdown', `ui/dropdown.html#${token}`, 300, 120);
 
     const anchor = (field.group ? field.group[0] : field.el).getBoundingClientRect();
@@ -197,6 +207,7 @@
     if (!open) return;
     const { field, host, pop, observer, onOutside, onMove } = open;
     open = null;
+    icons.get(field.el)?.button.removeAttribute('data-open');
     observer.disconnect();
     document.removeEventListener('pointerdown', onOutside, true);
     document.removeEventListener('focusin', onOutside, true);
@@ -211,6 +222,43 @@
     if (m.kind === 'otp') globalThis.OxkeyFill.fillCode(field, m.code);
     else if (m.kind === 'new-password') globalThis.OxkeyFill.fillNewPassword(findFields(document), field.form, m.password);
     else globalThis.OxkeyFill.fillLogin(findFields(document), field.el, m);
+    flashFilled(icons.get(field.el), filledEls(field, m.kind));
+  }
+
+  // Elements the fill touched: the code boxes, the form's new passwords, or its login fields.
+  function filledEls(field, kind) {
+    if (kind === 'otp') return field.group ?? [field.el];
+    const want = kind === 'new-password' ? ['new-password'] : ['username', 'password'];
+    return findFields(document)
+      .filter((f) => want.includes(f.kind) && globalThis.OxkeyFill.sameForm(f, field) && f.el.value)
+      .map((f) => f.el);
+  }
+
+  let rings = [];
+  const clearRings = () => { rings.forEach((r) => r.remove()); rings = []; };
+  addEventListener('scroll', clearRings, true);
+  addEventListener('resize', clearRings);
+
+  // Check on the icon for 900ms and a brief ring on the filled fields. No overlay when motion
+  // is reduced or unknown; the glyph swap then is instant (CSS).
+  function flashFilled(icon, els) {
+    if (!icon) return;
+    clearTimeout(icon.timer);
+    icon.button.setAttribute('data-filled', '');
+    icon.timer = setTimeout(() => icon.button.removeAttribute('data-filled'), 900);
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== false) return;
+    clearRings();
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      const ring = document.createElement('div');
+      ring.className = 'ring';
+      ring.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;pointer-events:none`;
+      const gone = () => { ring.remove(); rings = rings.filter((x) => x !== ring); };
+      ring.addEventListener('animationend', gone);
+      setTimeout(gone, 600);
+      iconRoot.append(ring);
+      rings.push(ring);
+    }
   }
 
   // What the user typed as username in the field's form; the generated entry gets it.
