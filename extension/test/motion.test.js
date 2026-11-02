@@ -27,3 +27,9 @@ for (const f of files) {
     assert.match(s, /prefers-reduced-motion: reduce[\s\S]*animation/);
   });
 }
+
+test('dropdown loading spinner is delayed and the state box has a min height', () => {
+  const css = read('ui/theme.css');
+  assert.match(css, /\.spin[\s\S]*linear 150ms forwards/);
+  assert.match(css, /\.state \{ min-height: 56px/);
+});

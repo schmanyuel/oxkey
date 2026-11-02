@@ -101,9 +101,18 @@ kbd {
 .hints span { display: inline-flex; align-items: center; gap: 4px; }
 .warnline { display: flex; gap: 6px; align-items: flex-start; padding: 5px 8px; font-size: 12px; color: var(--warn); }
 .warnline svg { width: 13px; height: 13px; flex: none; margin-top: 1px; }
-.state { padding: 14px 10px 12px; display: grid; justify-items: center; gap: 6px; text-align: center; }
+.state { min-height: 56px; padding: 14px 10px 12px; display: grid; justify-items: center; gap: 6px; text-align: center; }
 .state svg { width: 26px; height: 26px; color: var(--accent-line); }
 .state b { font-weight: 600; }
+.state:not([hidden]), .ox-list:not([hidden]) { animation: ox-fade 140ms var(--ease-out); }
+.spin {
+  width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; opacity: 0;
+  border: 2px solid transparent; border-top-color: var(--accent-line);
+  animation: ox-show 1ms linear 150ms forwards, ox-rot 700ms linear infinite;
+}
+@keyframes ox-fade { from { opacity: 0; } }
+@keyframes ox-show { to { opacity: 1; } }
+@keyframes ox-rot { to { transform: rotate(360deg); } }
 .state span { color: var(--ink-2); font-size: 12px; }
 
 .head {

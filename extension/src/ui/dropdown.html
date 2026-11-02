@@ -10,6 +10,7 @@
     .head { margin: 0 -5px 5px; }
     #list { max-height: 216px; overflow-y: auto; }
     .state:not([data-state="locked"]) svg { display: none; }
+    .state:not([data-state="loading"]) .spin { display: none; }
   </style>
 </head>
 <body>
@@ -25,7 +26,7 @@
     <ul id="list" class="ox-list" role="listbox" tabindex="0" aria-label="Logins"></ul>
     <div id="state" class="state" role="status" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-      <b></b><span></span>
+      <b></b><span></span><i class="spin" aria-hidden="true"></i>
     </div>
     <div class="sep"></div>
     <div class="hints"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>↵</kbd> <span id="fill-hint">fill</span></span><span id="reroll-hint" hidden><kbd>R</kbd> new</span><span><kbd>esc</kbd> close</span></div>
