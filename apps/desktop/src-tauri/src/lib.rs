@@ -45,7 +45,9 @@ async fn unlock(
     let attempt = lock(&session).begin_unlock()?;
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned());
     let result = blocking(move || Vault::open(path, password, keyfile)).await?;
-    match lock(&session).finish_unlock(attempt, result) {
+    // Bound first: a guard in the `match` head would live through the arms and deadlock on the next lock.
+    let finished = lock(&session).finish_unlock(attempt, result);
+    match finished {
         Some(Ok(vault)) => {
             lock(&session).set_database(name);
             Ok(vault.root())
