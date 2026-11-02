@@ -1,7 +1,9 @@
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, open as pickFile } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, CopyTarget, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
+import { api, CopyTarget, CsvTable, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
+import { Audit } from "./Audit";
+import { Import } from "./Import";
 import { allEntries, Draft, findBin, findGroup, groupIds } from "../logic";
 import { IconButton } from "./Buttons";
 import { Detail, DetailEmpty } from "./Detail";
@@ -27,6 +29,8 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [importing, setImporting] = useState<{ name: string; table: CsvTable } | null>(null);
+  const [auditing, setAuditing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const escEditor = useRef<() => void>(() => {});
   const searchRef = useRef<HTMLInputElement>(null);
@@ -125,6 +129,23 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
       }
     }
     onLocked();
+  }
+
+  async function startImport() {
+    try {
+      const path = await pickFile({ multiple: false, filters: [{ name: "Exports", extensions: ["csv", "json", "xml", "1pux", "txt"] }] });
+      if (!path) return;
+      setImporting({ name: path.split(/[\\/]/).pop() ?? path, table: await api.readImport(path) });
+    } catch (e) { fail(e); }
+  }
+
+  async function runImport(table: CsvTable, name: string): Promise<boolean> {
+    const r = await edit(api.importCsv(tree.id, name, table));
+    if (!r) return false;
+    setImporting(null);
+    setGroupId(r.group_id);
+    notify(`Imported ${r.entries} ${r.entries === 1 ? "entry" : "entries"}`);
+    return true;
   }
 
   function newEntry() {
@@ -239,6 +260,8 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
         <div class="toolbar-actions">
           <button class="btn primary" onClick={newEntry}><Icon name="plus" />New Entry</button>
           <IconButton icon="save" label="Save now (Ctrl+S)" onClick={() => void saveNow()} />
+          <button class="btn quiet" onClick={() => void startImport()}>Import…</button>
+          <button class="btn quiet" onClick={() => setAuditing(true)}>Audit</button>
           <button class="btn quiet" onClick={onSettings}>Settings</button>
           <IconButton icon="lock" label="Lock database (Ctrl+L)" onClick={() => void lock()} />
         </div>
@@ -271,6 +294,13 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
             : <DetailEmpty />}
         </section>
       </div>
+      {importing && <Import fileName={importing.name} initial={importing.table} onImport={runImport} onClose={() => setImporting(null)} />}
+      {auditing && (
+        <Audit
+          entries={allEntries(tree, bin?.id)} onClose={() => setAuditing(false)}
+          onShow={(id) => { setGroupId("all"); setQuery(""); void select(id); }}
+        />
+      )}
       {helpOpen && <Shortcuts />}
       <StatusBar state={state} notice={notice} helpOpen={helpOpen} onHelp={() => setHelpOpen((o) => !o)} />
     </div>

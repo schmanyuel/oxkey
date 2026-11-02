@@ -65,7 +65,7 @@ directly; no biometrics in the first version.
 - [x] Platform seam: sensitive clipboard, idle lock, session lock and sleep lock, capture exclusion
 - [x] Quick search shortcut (Ctrl+Shift+Space)
 - [x] Browser extension bridge (named pipe, host registration, pairing; untested on real Windows)
-- [ ] Import, audit, installer (bundle `oxkey-native-host.exe` next to the app)
+- [x] Import, audit, installer (NSIS, per user, bundles `oxkey-native-host.exe`; unsigned, untested on real Windows)
 - [ ] Linux build (same code; Wayland gaps documented)
 
 ## Browser

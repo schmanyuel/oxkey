@@ -7,7 +7,10 @@ mod transport;
 
 use std::sync::{Mutex, MutexGuard};
 
-use oxkey_core::{EntryDetail, EntryDraft, EntrySummary, GroupNode, Vault, VaultError};
+use oxkey_core::{
+    AuditReport, BreachProbe, CsvTable, EntryDetail, EntryDraft, EntrySummary, GroupNode, ImportResult,
+    Vault, VaultError,
+};
 use serde::{Deserialize, Serialize};
 use session::{ApiError, Session, State};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -267,6 +270,74 @@ const QUICK: &str = "quick";
 const QUICK_SHORTCUT: &str = "Ctrl+Shift+Space";
 
 /// Hides the quick-search window; the webview forgets its results when it hears `quick-closed`.
+/// Reads an export (CSV, Bitwarden JSON, KeePass XML, 1Password .1pux) for the review dialog.
+/// Nothing is written until `import_csv`.
+#[tauri::command]
+async fn read_import(path: String) -> Result<CsvTable, ApiError> {
+    Ok(blocking(move || oxkey_core::read_import_file(path)).await??)
+}
+
+#[tauri::command]
+fn import_csv(
+    app: AppHandle,
+    session: SessionState,
+    parent_id: String,
+    group_name: String,
+    table: CsvTable,
+) -> Result<Edited<ImportResult>, ApiError> {
+    mutate(&app, &session, |v| v.import_csv(parent_id, group_name, table))
+}
+
+/// Weak and reused passwords. Slow for big databases, so off the async runtime.
+#[tauri::command]
+async fn audit(session: SessionState<'_>) -> Result<AuditReport, ApiError> {
+    let vault = lock(&session).vault()?.0;
+    blocking(move || vault.audit()).await
+}
+
+/// The distinct five-character SHA-1 prefixes the breach check asks the service about. The webview
+/// makes the request (the app's one network access besides icons, only when asked); the matching
+/// below stays here, so no password hash ever reaches the webview.
+#[tauri::command]
+async fn breach_prefixes(session: SessionState<'_>) -> Result<Vec<String>, ApiError> {
+    let vault = lock(&session).vault()?.0;
+    blocking(move || {
+        let mut prefixes: Vec<String> = vault.breach_probes().into_iter().map(|p| p.prefix).collect();
+        prefixes.sort();
+        prefixes.dedup();
+        prefixes
+    })
+    .await
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+struct BreachHit {
+    entry_id: String,
+    count: u64,
+}
+
+/// Entries whose password is listed in the service's answer for `prefix`.
+fn breach_hits(probes: Vec<BreachProbe>, prefix: &str, response: &str) -> Vec<BreachHit> {
+    probes
+        .into_iter()
+        .filter(|p| p.prefix == prefix)
+        .filter_map(|p| {
+            let count = oxkey_core::breach_count(response.to_string(), p.suffix);
+            (count > 0).then_some(BreachHit { entry_id: p.entry_id, count })
+        })
+        .collect()
+}
+
+#[tauri::command]
+async fn breach_matches(
+    session: SessionState<'_>,
+    prefix: String,
+    response: String,
+) -> Result<Vec<BreachHit>, ApiError> {
+    let vault = lock(&session).vault()?.0;
+    blocking(move || breach_hits(vault.breach_probes(), &prefix, &response)).await
+}
+
 #[tauri::command]
 fn hide_quick(app: AppHandle) {
     if let Some(w) = app.get_webview_window(QUICK) {
@@ -505,6 +576,11 @@ pub fn run() {
             create_group,
             rename_group,
             delete_group,
+            read_import,
+            import_csv,
+            audit,
+            breach_prefixes,
+            breach_matches,
             is_dirty
         ])
         .run(tauri::generate_context!())
@@ -591,5 +667,45 @@ mod tests {
         assert!(!vault.is_dirty());
         let reopened = Vault::open(path, Some(PASSWORD.into()), None).unwrap();
         assert!(reopened.root().children.iter().any(|g| g.name == "Unsaved"));
+    }
+
+    #[test]
+    fn breach_hits_match_the_suffix_within_the_prefix_only() {
+        let probe = |id: &str, prefix: &str, suffix: &str| BreachProbe {
+            entry_id: id.into(),
+            prefix: prefix.into(),
+            suffix: suffix.into(),
+        };
+        let probes = vec![probe("a", "ABCDE", "111"), probe("b", "ABCDE", "222"), probe("c", "FFFFF", "111")];
+        let hits = breach_hits(probes, "ABCDE", "111:42\r\n333:0\r\n222:0");
+        assert_eq!(hits, vec![BreachHit { entry_id: "a".into(), count: 42 }]);
+    }
+
+    #[test]
+    fn import_adds_the_rows_as_one_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.kdbx").to_str().unwrap().to_string();
+        fs::copy(
+            format!("{}/../../../core/tests/fixtures/kdbx4-password.kdbx", env!("CARGO_MANIFEST_DIR")),
+            &path,
+        )
+        .unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(Mutex::new(Session::default()));
+        let handle = app.handle().clone();
+        let session = handle.state::<Mutex<Session>>();
+        {
+            let mut s = lock(&session);
+            let attempt = s.begin_unlock().unwrap();
+            let opened = Vault::open(path, Some(PASSWORD.into()), None);
+            s.finish_unlock(attempt, opened).unwrap().ok().unwrap();
+        }
+        let table = oxkey_core::read_import("Title,Username,Password\nSite,me,hunter2\n".into()).unwrap();
+        let root = lock(&session).vault().ok().unwrap().0.root().id;
+        let edited = mutate(&handle, &session, |v| v.import_csv(root, "Imported".into(), table))
+            .ok()
+            .unwrap();
+        assert_eq!(edited.value.entries, 1);
+        assert!(edited.dirty);
     }
 }

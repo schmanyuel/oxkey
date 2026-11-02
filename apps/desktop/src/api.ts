@@ -68,6 +68,14 @@ export interface Edited<T> { value: T; tree: GroupNode; dirty: boolean }
 export interface Saved { tree: GroupNode | null }
 export type CopyTarget = "username" | "password" | "url" | { custom: string };
 
+export type ImportField =
+  | "Ignore" | "Title" | "Username" | "Password" | "Url" | "Notes" | "Otp" | "Group" | "Tags" | "Custom"
+  | "ProtectedCustom";
+export interface CsvTable { headers: string[]; rows: string[][]; mapping: ImportField[]; warnings: string[] }
+export interface ImportResult { group_id: string; entries: number }
+export interface AuditReport { weak: EntrySummary[]; reused: { entries: EntrySummary[] }[] }
+export interface BreachHit { entry_id: string; count: number }
+
 export interface BrowserSettings {
   enabled: boolean;
   pairings: { id: string; browser: string; paired: number }[];
@@ -87,6 +95,12 @@ export const api = {
   entry: (id: string) => invoke<EntryDetail>("entry", { id }),
   save: () => invoke<Saved>("save"),
   recycleBinId: () => invoke<string | null>("recycle_bin_id"),
+  readImport: (path: string) => invoke<CsvTable>("read_import", { path }),
+  importCsv: (parentId: string, groupName: string, table: CsvTable) =>
+    invoke<Edited<ImportResult>>("import_csv", { parentId, groupName, table }),
+  audit: () => invoke<AuditReport>("audit"),
+  breachPrefixes: () => invoke<string[]>("breach_prefixes"),
+  breachMatches: (prefix: string, response: string) => invoke<BreachHit[]>("breach_matches", { prefix, response }),
   isDirty: () => invoke<boolean>("is_dirty"),
   saveEntry: (groupId: string, draft: EntryDraft) =>
     invoke<Edited<string>>("save_entry", { groupId, draft }),

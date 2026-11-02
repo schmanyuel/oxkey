@@ -149,3 +149,25 @@ dialog.settings .check { display: flex; gap: 8px; align-items: center; font-weig
 dialog.settings .pairings { list-style: none; margin: 8px 0 0; padding: 0; }
 dialog.settings .pairings li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
 dialog.settings .dialog-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* Import and Audit dialogs */
+dialog.settings.wide { width: min(640px, 94vw); }
+dialog.settings .field { margin-top: 12px; }
+dialog.settings p { margin: 0 0 8px; }
+.map-scroll { max-height: 40vh; overflow: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: var(--r-block); }
+.map { width: 100%; border-collapse: collapse; }
+.map th, .map td { padding: 6px 10px; text-align: left; font-weight: 400; border-top: 1px solid var(--line); max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map thead th { position: sticky; top: 0; background: var(--ground); border-top: 0; color: var(--text-2); font-size: var(--fs-s); font-weight: 600; }
+.map tbody th { font-weight: 600; }
+.map select.input { min-height: 28px; padding: 2px 8px; }
+.warn { color: var(--text-2); margin-top: 12px; }
+.audit-bar { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.audit-bar .btn { flex: none; }
+.audit-body { max-height: 46vh; min-height: 6rem; overflow: auto; }
+.audit-body h3 { margin: 14px 0 4px; font-size: var(--fs); color: var(--text-2); }
+.audit-body ul { list-style: none; margin: 0; padding: 0; }
+.audit-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 8px; border: 0; border-radius: var(--r-block); background: transparent; text-align: left; cursor: default; }
+.audit-row:hover { background: var(--hover); }
+.audit-row .entry-text { flex: 1; }
+.tile.small { width: 26px; height: 26px; border-radius: 6px; font-size: var(--fs-s); }
+.bad { color: var(--danger); font-size: var(--fs-s); }

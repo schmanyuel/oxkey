@@ -1,0 +1,10 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run build && cargo build --release -p oxkey-native-host"
+  },
+  "bundle": {
+    "resources": {
+      "../../../target/release/oxkey-native-host.exe": "oxkey-native-host.exe"
+    }
+  }
+}
