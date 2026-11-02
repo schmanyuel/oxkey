@@ -33,3 +33,8 @@ test('dropdown loading spinner is delayed and the state box has a min height', (
   assert.match(css, /\.spin[\s\S]*linear 150ms forwards/);
   assert.match(css, /\.state \{ min-height: 56px/);
 });
+
+test('dropdown restarts the fade only when the state value changes', () => {
+  const js = read('ui/dropdown.js');
+  assert.match(js, /dataset\.state !== view\.state[\s\S]*getAnimations/);
+});

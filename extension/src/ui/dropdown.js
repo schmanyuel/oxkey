@@ -36,7 +36,11 @@ function render() {
   $('state').hidden = !message;
   list.hidden = !!message;
   if (message) {
-    $('state').dataset.state = view.state;
+    const box = $('state');
+    if (box.dataset.state !== view.state) { // swap, not the per-second re-render
+      box.dataset.state = view.state;
+      box.getAnimations?.().forEach((a) => { a.cancel(); a.play(); });
+    }
     $('state').querySelector('b').textContent = message[0];
     $('state').querySelector('span').textContent = message[1];
   }
