@@ -41,6 +41,20 @@
       margin-right: 6px; background: var(--ink-2);
     }
     #status[data-state="unlocked"]::before { background: #2fa36b; }
+    /* Motion: the popup rises in on open, panes slide in on switch, notices fade in. */
+    body { animation: pop-in var(--dur-enter) var(--ease-out); }
+    #main:not([hidden]), #form:not([hidden]), #choices:not([hidden]) { animation: pane-in var(--dur-enter) var(--ease-out); }
+    #confirm:not([hidden]) { animation: ox-fade var(--dur-enter) var(--ease-out); }
+    #note { opacity: 0; transition: opacity var(--ease); }
+    #note:not(:empty) { opacity: 1; }
+    #status::before { transition: background-color var(--dur-state) var(--ease-out); }
+    #status:not([data-state])::before { animation: pulse 1.2s ease-in-out infinite; }
+    #status[data-state="unlocked"]::before { animation: dot-pop var(--dur-state) var(--ease-out); }
+    @keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+    @keyframes pane-in { from { opacity: 0; transform: translateY(4px); } }
+    @keyframes pulse { 50% { opacity: 0.3; } }
+    @keyframes dot-pop { from { transform: scale(0.4); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
     #keys { margin: 0; padding: 0 12px 8px; font-size: 11px; color: var(--ink-2); }
   </style>
 </head>

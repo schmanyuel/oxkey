@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const files = ['ui/theme.css', 'content/inline.js', 'ui/card.html', 'ui/dropdown.html', 'ui/passkey.html'];
+const files = ['ui/theme.css', 'content/inline.js', 'ui/card.html', 'ui/dropdown.html', 'ui/passkey.html', 'popup.html'];
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
 test('motion tokens are declared', () => {
