@@ -27,9 +27,10 @@ function showSaved() {
   $('live').textContent = 'Saved to Oxkey'; // the region exists empty from the start, so this is announced
   port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
   // Nothing in the saved view takes focus, so only the pointer can hold it open.
-  document.addEventListener('mouseenter', () => clearTimeout(holdTimer));
-  document.addEventListener('mouseleave', startHold);
-  if (!document.documentElement.matches(':hover')) startHold();
+  // The pointer is usually still over the card after the click on Save, so the hold always starts.
+  document.documentElement.addEventListener('mouseenter', () => clearTimeout(holdTimer));
+  document.documentElement.addEventListener('mouseleave', startHold);
+  startHold();
 }
 
 function render(first) {

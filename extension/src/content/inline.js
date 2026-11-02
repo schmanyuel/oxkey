@@ -12,6 +12,7 @@
   const svg = (src) => document.importNode(new DOMParser().parseFromString(src, 'image/svg+xml').documentElement, true);
   // #e0661a keeps 3:1 against white and against near-black inputs.
   const ICON_CSS = `
+    /* Durations mirror the --dur-* tokens in ui/theme.css (not visible from this shadow root). */
     button { all: initial; position: fixed; width: ${ICON}px; height: ${ICON}px; display: grid; place-items: center;
       color: #e0661a; cursor: pointer; border-radius: 5px; pointer-events: auto; transition: transform 120ms ease-out; }
     button:hover { color: #c4510e; }
@@ -28,6 +29,7 @@
     @media (prefers-color-scheme: dark) { button:hover { color: #ff9a4d; } }
     @media (prefers-reduced-motion: reduce) { button, svg { transition: none; } .ring { animation: none; } }`;
   // Motion only on the popover inside the shadow root; the host must stay at opacity 1 (intact()).
+  // The durations here mirror the --dur-* tokens in ui/theme.css; the shadow root cannot see them.
   // Dropdown 180ms in, 120ms out; card 220ms in, 140ms out. Placed above the field, it slides up.
   const FRAME_CSS = (width, height) => `
     [popover] { all: initial; position: fixed; margin: 0; padding: 0; border: 0; background: none; overflow: visible;

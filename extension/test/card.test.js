@@ -20,7 +20,9 @@ const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clear
 globalThis.setTimeout = (f, ms) => { timers.push({ f, ms, live: true }); return timers.length - 1; };
 globalThis.clearTimeout = (i) => { if (timers[i]) timers[i].live = false; };
 
-test('saved view: status text, 1400ms hold, hover pauses, escape dismisses', () => {
+test('saved view: status text, 1400ms hold, hover pauses, escape dismisses', (ctx) => {
+  ctx.after(() => Object.assign(globalThis, real));
+  document.documentElement.matches = () => true; // the pointer is still over the card after the click
   deliver({ type: 'view', site: 'example.com', username: 'me', check: { kind: 'new', groups: { id: 'root', name: 'Root', children: [] } }, error: null });
   assert.equal(document.getElementById('saved').hidden, true);
   const live = document.getElementById('live');
@@ -36,9 +38,9 @@ test('saved view: status text, 1400ms hold, hover pauses, escape dismisses', () 
   assert.equal(document.querySelector('.body').hidden, true);
   assert.deepEqual(timers.filter((t) => t.live).map((t) => t.ms), [1400]);
 
-  document.dispatchEvent(new window.Event('mouseenter'));
+  document.documentElement.dispatchEvent(new window.Event('mouseenter'));
   assert.equal(timers.filter((t) => t.live).length, 0);
-  document.dispatchEvent(new window.Event('mouseleave'));
+  document.documentElement.dispatchEvent(new window.Event('mouseleave'));
   const t = timers.filter((x) => x.live);
   assert.deepEqual(t.map((x) => x.ms), [1400]);
   t[0].f();
@@ -47,5 +49,4 @@ test('saved view: status text, 1400ms hold, hover pauses, escape dismisses', () 
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
   assert.equal(sent.filter((m) => m.type === 'dismiss').length, 2);
   assert.ok(!sent.some((m) => m.type === 'act'));
-  Object.assign(globalThis, real);
 });
