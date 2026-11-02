@@ -179,6 +179,19 @@ private extension View {
         }
     }
 
+    /// Rows scrolled under the see-through toolbar fade out instead of running into the window title.
+    /// Kept out of `BrowserView.body`: the modifier chain there is at the type-checker's limit.
+    func fadeUnderToolbar() -> some View {
+        let fade: LinearGradient = LinearGradient(colors: [.clear, .clear, .black], startPoint: .top, endPoint: .bottom)
+        return mask {
+            VStack(spacing: 0) {
+                fade.frame(height: 56)
+                Color.black
+            }
+            .ignoresSafeArea()
+        }
+    }
+
     /// Sidebar row look: a soft ember pill, focused or not, instead of the system highlight; the
     /// label keeps its colours when selected; an optional right-aligned count.
     func sidebarRow(selected: Bool, count: Int?, guide: TreeGuide? = nil) -> some View {
@@ -342,122 +355,127 @@ struct BrowserView: View {
         return others + bin
     }
 
-    var body: some View {
-        @Bindable var session = session
-        NavigationSplitView {
-            if let root = session.root {
-                // no group is highlighted while the list shows search results
-                let selectedId = session.isSearching ? nil : session.selectedGroupId
-                List(selection: Binding(
-                    get: { selectedId },
-                    set: { id in
-                        // the same group again still leaves the search
-                        session.searchText = ""
-                        session.selectedGroupId = id
-                    }
-                )) {
-                    Label {
-                        Text("All Entries")
-                    } icon: {
-                        Image(systemName: "square.stack").foregroundStyle(Color.accentColor)
-                    }
-                    .sidebarRow(selected: selectedId == VaultSession.allEntriesId, count: session.allEntries.count)
-                    .tag(VaultSession.allEntriesId)
-                    // the root is not a row: its name heads its children
-                    Section {
-                        // the recycle bin closes the list
-                        ForEach(groupsBinLast(root), id: \.id) { group in
-                            GroupTree(group: group, recycleBinId: session.recycleBinId, selectedId: selectedId,
-                                      expanded: $expanded, menu: { groupMenu($0, isRoot: false) }, onDrop: drop)
-                        }
-                    } header: {
-                        Text(root.name)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .textCase(nil)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .contextMenu { groupMenu(root, isRoot: true) }
-                            .padding(.vertical, 4)
-                            .dropDestination(for: String.self) { ids, _ in drop(ids, onto: root) } isTargeted: { rootDropTargeted = $0 }
-                            .overlay { if rootDropTargeted { RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: 2) } }
-                    }
+    @ViewBuilder private var sidebar: some View {
+        if let root = session.root {
+            // no group is highlighted while the list shows search results
+            let selectedId = session.isSearching ? nil : session.selectedGroupId
+            List(selection: Binding(
+                get: { selectedId },
+                set: { id in
+                    // the same group again still leaves the search
+                    session.searchText = ""
+                    session.selectedGroupId = id
                 }
-                .background(NoNativeSelectionHighlight())
-                .scrollContentBackground(.hidden)
-                .flatToolbar()
-                .toolbar(removing: .sidebarToggle)
-                .navigationSplitViewColumnWidth(min: 160, ideal: 200)
-                .onChange(of: session.selectedGroupId, initial: true) {
-                    // open the path to the selected group
-                    let path = session.selectedGroupId.flatMap { root.path(to: $0)?.dropLast() } ?? []
-                    expanded.formUnion(path)
+            )) {
+                Label {
+                    Text("All Entries")
+                } icon: {
+                    Image(systemName: "square.stack").foregroundStyle(Color.accentColor)
                 }
-            }
-        } content: {
-            let entries = session.visibleEntries
-            let groups = session.isSearching || session.showsAllEntries ? groupNames() : [:]
-            List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
-                EntryRow(entry: entry, groupName: groups[entry.id])
-                .draggable(entry.id)
-                .environment(\.backgroundProminence, .standard)
-                .listRowBackground(session.selectedEntryId == entry.id ? EmberPill() : nil)
-                .contextMenu {
-                    Button("Edit…") { session.selectedEntryId = entry.id; session.beginEditSelected() }
-                    if showsBinContents {
-                        Button("Restore") { attempt { try session.restore(id: entry.id) } }
+                .sidebarRow(selected: selectedId == VaultSession.allEntriesId, count: session.allEntries.count)
+                .tag(VaultSession.allEntriesId)
+                // the root is not a row: its name heads its children
+                Section {
+                    // the recycle bin closes the list
+                    ForEach(groupsBinLast(root), id: \.id) { group in
+                        GroupTree(group: group, recycleBinId: session.recycleBinId, selectedId: selectedId,
+                                  expanded: $expanded, menu: { groupMenu($0, isRoot: false) }, onDrop: drop)
                     }
-                    Divider()
-                    Button("Download Website Icons…") { session.iconOffer = .database }
-                        .disabled(session.iconProgress != nil)
-                    Divider()
-                    Button(session.deletesPermanently(id: entry.id) ? "Delete Permanently…" : "Move to Recycle Bin",
-                           role: .destructive) { delete(entry) }
+                } header: {
+                    Text(root.name)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .contextMenu { groupMenu(root, isRoot: true) }
+                        .padding(.vertical, 4)
+                        .dropDestination(for: String.self) { ids, _ in drop(ids, onto: root) } isTargeted: { rootDropTargeted = $0 }
+                        .overlay { if rootDropTargeted { RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: 2) } }
                 }
             }
             .background(NoNativeSelectionHighlight())
             .scrollContentBackground(.hidden)
             .flatToolbar()
-            // rows scrolled under the see-through toolbar fade out instead of running into the window title
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .clear, .black], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 56)
-                    Color.black
-                }
-                .ignoresSafeArea()
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 160, ideal: 200)
+            .onChange(of: session.selectedGroupId, initial: true) {
+                // open the path to the selected group
+                let path = session.selectedGroupId.flatMap { root.path(to: $0)?.dropLast() } ?? []
+                expanded.formUnion(path)
             }
-            .overlay {
-                if entries.isEmpty {
-                    if session.isSearching {
-                        ContentUnavailableView.search(text: session.searchText)
-                    } else {
-                        ContentUnavailableView {
-                            Label("This Group Is Empty", systemImage: "tray")
-                        } actions: {
-                            Button("New Entry") { session.beginNewEntry() }
-                        }
+        }
+    }
+
+    @ViewBuilder private var entryList: some View {
+        @Bindable var session = session
+        let entries = session.visibleEntries
+        let groups = session.isSearching || session.showsAllEntries ? groupNames() : [:]
+        List(entries, id: \.id, selection: $session.selectedEntryId) { entry in
+            EntryRow(entry: entry, groupName: groups[entry.id])
+            .draggable(entry.id)
+            .environment(\.backgroundProminence, .standard)
+            .listRowBackground(session.selectedEntryId == entry.id ? EmberPill() : nil)
+            .contextMenu {
+                Button("Edit…") { session.selectedEntryId = entry.id; session.beginEditSelected() }
+                if showsBinContents {
+                    Button("Restore") { attempt { try session.restore(id: entry.id) } }
+                }
+                Divider()
+                Button("Download Website Icons…") { session.iconOffer = .database }
+                    .disabled(session.iconProgress != nil)
+                Divider()
+                Button(session.deletesPermanently(id: entry.id) ? "Delete Permanently…" : "Move to Recycle Bin",
+                       role: .destructive) { delete(entry) }
+            }
+        }
+        .background(NoNativeSelectionHighlight())
+        .scrollContentBackground(.hidden)
+        .flatToolbar()
+        .fadeUnderToolbar()
+        .overlay {
+            if entries.isEmpty {
+                if session.isSearching {
+                    ContentUnavailableView.search(text: session.searchText)
+                } else {
+                    ContentUnavailableView {
+                        Label("This Group Is Empty", systemImage: "tray")
+                    } actions: {
+                        Button("New Entry") { session.beginNewEntry() }
                     }
                 }
             }
-            .overlay(alignment: .trailing) {
-                // a hairline between list and detail that fades out at both ends
-                LinearGradient(colors: [.clear, .white.opacity(0.10), .white.opacity(0.10), .clear],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(width: 1)
-                    .allowsHitTesting(false)
-            }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 280)
+        }
+        .overlay(alignment: .trailing) {
+            // a hairline between list and detail that fades out at both ends
+            LinearGradient(colors: [.clear, .white.opacity(0.10), .white.opacity(0.10), .clear],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(width: 1)
+                .allowsHitTesting(false)
+        }
+        .navigationSplitViewColumnWidth(min: 220, ideal: 280)
+    }
+
+    @ViewBuilder private var detailPane: some View {
+        // Only show an entry that is in the visible list.
+        if let id = session.selectedEntryId,
+           session.visibleEntries.contains(where: { $0.id == id }),
+           let entry = session.entry(id: id) {
+            EntryDetailView(entry: entry).id(entry.id).flatToolbar()
+        } else {
+            ContentUnavailableView("No Entry Selected", systemImage: "key",
+                                   description: Text("Select an entry to see its fields."))
+        }
+    }
+
+    var body: some View {
+        @Bindable var session = session
+        NavigationSplitView {
+            sidebar
+        } content: {
+            entryList
         } detail: {
-            // Only show an entry that is in the visible list.
-            if let id = session.selectedEntryId,
-               session.visibleEntries.contains(where: { $0.id == id }),
-               let entry = session.entry(id: id) {
-                EntryDetailView(entry: entry).id(entry.id).flatToolbar()
-            } else {
-                ContentUnavailableView("No Entry Selected", systemImage: "key",
-                                       description: Text("Select an entry to see its fields."))
-            }
+            detailPane
         }
         .background(FlatSidebar())
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
