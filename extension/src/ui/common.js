@@ -79,6 +79,10 @@ export function renderRows(list, rows) {
 
 const rowsOf = (list) => [...list.querySelectorAll(':scope > .ox-row')];
 
+// Height of what the page shows. documentElement.scrollHeight can never be smaller than the
+// iframe itself, so a card or dropdown that got shorter would stay at its old size.
+export const contentHeight = () => Math.ceil(document.body.getBoundingClientRect().height);
+
 export const selected = (list) => list.querySelector('[aria-selected="true"]');
 
 export function select(list, li) {

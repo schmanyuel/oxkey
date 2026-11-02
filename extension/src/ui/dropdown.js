@@ -1,7 +1,7 @@
 // The dropdown under a page field. Runs as an extension page in an iframe, so the page can
 // neither read nor restyle it. Talks to the background over one port; the background knows
 // which tab, frame and URL the token belongs to.
-import { api, applyAccent, navigate, renderRows, selected, select } from './common.js';
+import { api, applyAccent, contentHeight, navigate, renderRows, selected, select } from './common.js';
 
 const $ = (id) => document.getElementById(id);
 const list = $('list');
@@ -46,7 +46,7 @@ function render() {
     $('state').querySelector('b').textContent = message[0];
     $('state').querySelector('span').textContent = message[1];
   }
-  port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
+  port.postMessage({ type: 'resize', height: contentHeight() });
 }
 
 function fill(li, point) {

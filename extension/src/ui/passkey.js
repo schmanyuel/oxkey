@@ -1,7 +1,7 @@
 // Which account signs in, when a site has several passkeys. Runs as an extension page in an
 // iframe in the page (the save card's slot); the token in the URL ties it to the page's request.
 // Removing the card cancels.
-import { api, applyAccent, navigate, renderRows, selected, select } from './common.js';
+import { api, applyAccent, contentHeight, navigate, renderRows, selected, select } from './common.js';
 
 const $ = (id) => document.getElementById(id);
 const list = $('list');
@@ -17,7 +17,7 @@ port.onMessage.addListener((m) => {
   $('site').textContent = m.site;
   renderRows(list, m.options);
   list.focus();
-  port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
+  port.postMessage({ type: 'resize', height: contentHeight() });
 });
 
 document.addEventListener('keydown', (e) => {

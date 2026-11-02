@@ -1,6 +1,6 @@
 // Save card at the top right of the page after a submit. Runs as an extension page in an iframe;
 // the background knows which pending login the token belongs to and does every request.
-import { api, applyAccent, renderChoices } from './common.js';
+import { api, applyAccent, contentHeight, renderChoices } from './common.js';
 
 const $ = (id) => document.getElementById(id);
 const port = api.runtime.connect({ name: 'card' });
@@ -25,7 +25,7 @@ function showSaved() {
   document.querySelector('.body').hidden = true;
   $('saved').hidden = false;
   $('live').textContent = 'Saved to Oxkey'; // the region exists empty from the start, so this is announced
-  port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
+  port.postMessage({ type: 'resize', height: contentHeight() });
   // Nothing in the saved view takes focus, so only the pointer can hold it open.
   // The pointer is usually still over the card after the click on Save, so the hold always starts.
   document.documentElement.addEventListener('mouseenter', () => clearTimeout(holdTimer));
@@ -37,7 +37,7 @@ function render(first) {
   $('site').textContent = view.site;
   renderChoices(view);
   if (first) $('primary').focus();
-  port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
+  port.postMessage({ type: 'resize', height: contentHeight() });
 }
 
 // Keyboard activation (detail 0) acts at once; pointer clicks are checked against the page first.
