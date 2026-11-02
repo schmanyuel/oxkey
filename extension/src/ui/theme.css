@@ -9,7 +9,13 @@
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --radius-row: 6px;
   --radius-menu: 10px;
-  --ease: 120ms ease-out;
+  --dur-fast: 120ms;
+  --dur-enter: 180ms;
+  --dur-exit: 120ms;
+  --dur-state: 200ms;
+  --ease-out: cubic-bezier(.2,.8,.2,1);
+  --ease-in: cubic-bezier(.4,0,1,1);
+  --ease: var(--dur-fast) var(--ease-out);
 
   --surface: #fffaf6;
   --surface-line: #f0d9c8;
@@ -121,5 +127,6 @@ select {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  :root { --dur-fast: 1ms; --dur-enter: 1ms; --dur-exit: 1ms; --dur-state: 1ms; }
+  * { transition: none !important; animation: none !important; }
 }
