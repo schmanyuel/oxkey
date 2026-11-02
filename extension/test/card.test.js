@@ -9,6 +9,7 @@ const { window } = new JSDOM(html, { url: 'chrome-extension://ext/ui/card.html#t
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.location = window.location;
+globalThis.Option = window.Option;
 const sent = [];
 let deliver;
 globalThis.chrome = { runtime: { connect: () => ({ postMessage: (m) => sent.push(m), onMessage: { addListener: (l) => { deliver = l; } } }) } };
