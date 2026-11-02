@@ -153,3 +153,64 @@ test('popup fill fills the login form only on the origin the background checked'
   assert.equal(p.doc.getElementById('email').value, 'me');
   assert.equal(p.doc.getElementById('pw').value, 'pw');
 });
+
+// Animated path: jsdom has no matchMedia, so these stub "no reduced motion".
+const animated = (fixture) => {
+  const p = page(fixture);
+  p.window.matchMedia = () => ({ matches: false });
+  return p;
+};
+const pop = (host) => host.shadowRoot.querySelector('div');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('closed dropdown fades out: inert, dead token, focus back at once, removed after the exit', async () => {
+  const p = animated('login-basic.html');
+  const email = p.doc.getElementById('email');
+  email.focus();
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  const { token } = p.sent[0];
+  const host = p.dropdown();
+  p.message({ type: 'dropdown-close', token });
+  assert.equal(p.doc.activeElement, email);
+  assert.ok(host.isConnected);
+  assert.equal(pop(host).dataset.state, 'leaving');
+  assert.equal(pop(host).inert, true);
+
+  let username = 'unset';
+  p.message({ type: 'dropdown-username', token }, (r) => { username = r; });
+  assert.equal(username, 'unset');
+  p.message({ type: 'fill', token, kind: 'username', username: 'me@example.com', password: 'hunter2' });
+  assert.equal(email.value, '');
+  assert.equal(p.doc.getElementById('pw').value, '');
+
+  await wait(200);
+  assert.equal(host.isConnected, false);
+});
+
+test('opening again during the exit removes the leaving dropdown at once', async () => {
+  const p = animated('login-basic.html');
+  p.doc.getElementById('pw').focus();
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  p.message({ type: 'dropdown-close', token: p.sent[0].token });
+  assert.equal(p.doc.querySelectorAll('oxkey-dropdown').length, 1);
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  assert.equal(p.doc.querySelectorAll('oxkey-dropdown').length, 1);
+  assert.equal(pop(p.dropdown()).dataset.state, undefined);
+});
+
+test('closed card fades out, a new card replaces it at once', async () => {
+  const p = animated('login-basic.html');
+  p.message({ type: 'card-show', token: 'c1' });
+  const first = p.card();
+  p.message({ type: 'card-close', token: 'c1' });
+  assert.equal(pop(first).dataset.state, 'leaving');
+  assert.equal(pop(first).inert, true);
+  p.message({ type: 'card-resize', token: 'c1', height: 90 });
+  assert.notEqual(first.shadowRoot.querySelector('iframe').style.height, '90px');
+  p.message({ type: 'card-show', token: 'c2' });
+  assert.equal(first.isConnected, false);
+  assert.equal(p.doc.querySelectorAll('oxkey-card').length, 1);
+});

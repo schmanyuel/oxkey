@@ -18,8 +18,20 @@
     svg { width: 16px; height: 16px; display: block; }
     @media (prefers-color-scheme: dark) { button:hover { color: #ff9a4d; } }
     @media (prefers-reduced-motion: reduce) { button { transition: none; } }`;
+  // Motion only on the popover inside the shadow root; the host must stay at opacity 1 (intact()).
+  // Dropdown 180ms in, 120ms out; card 220ms in, 140ms out. Placed above the field, it slides up.
   const FRAME_CSS = (width, height) => `
-    [popover] { all: initial; position: fixed; margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
+    [popover] { all: initial; position: fixed; margin: 0; padding: 0; border: 0; background: none; overflow: visible;
+      transition: opacity 180ms cubic-bezier(.2,.8,.2,1), transform 180ms cubic-bezier(.2,.8,.2,1); }
+    @starting-style { [popover]:popover-open { opacity: 0; transform: translateY(-4px); } }
+    @starting-style { [popover][data-place="above"]:popover-open { opacity: 0; transform: translateY(4px); } }
+    [popover][data-state="leaving"] { opacity: 0; transform: translateY(-2px); pointer-events: none;
+      transition-duration: 120ms; transition-timing-function: cubic-bezier(.4,0,1,1); }
+    [popover][data-place="above"][data-state="leaving"] { transform: translateY(2px); }
+    :host(oxkey-card) [popover] { transition-duration: 220ms; }
+    @starting-style { :host(oxkey-card) [popover]:popover-open { opacity: 0; transform: translateY(-8px); } }
+    :host(oxkey-card) [popover][data-state="leaving"] { transform: translateY(-4px); transition-duration: 140ms; }
+    @media (prefers-reduced-motion: reduce) { [popover], :host(oxkey-card) [popover] { transition: none; } }
     iframe { display: block; width: ${width}px; height: ${height}px; border: 0; border-radius: 10px; color-scheme: normal;
       box-shadow: 0 14px 34px rgba(110, 50, 20, 0.22), 0 1px 3px rgba(0, 0, 0, 0.12); }`;
 
@@ -27,7 +39,27 @@
   const icons = new Map(); // input element -> {button, field}
   let iconRoot = null;
   let open = null; // {token, field, host, pop, frame, observer, onOutside}
-  let card = null; // {token, host, frame}
+  let card = null; // {token, host, pop, frame}
+  let leaving = null; // {host, timer}: at most one closed popover still fading out
+
+  function flushLeaving() {
+    if (!leaving) return;
+    clearTimeout(leaving.timer);
+    leaving.host.remove();
+    leaving = null;
+  }
+
+  // Removes a closed host, after its exit transition unless motion is reduced (or unknown).
+  // The caller has already dropped its state; the fading popover is inert and not clickable.
+  function leave(host, pop, ms) {
+    flushLeaving();
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== false) { host.remove(); return; }
+    pop.inert = true;
+    pop.dataset.state = 'leaving';
+    const done = () => { if (leaving?.host === host) flushLeaving(); };
+    leaving = { host, timer: setTimeout(done, ms) };
+    pop.addEventListener('transitionend', done, { once: true });
+  }
 
   // Deepest focused element, through open shadow roots.
   function focused() {
@@ -139,8 +171,9 @@
     const below = innerHeight - anchor.bottom >= 160 || anchor.top < 160;
     pop.style.left = `${Math.round(Math.max(4, Math.min(anchor.left, innerWidth - 304)))}px`;
     if (below) pop.style.top = `${Math.round(anchor.bottom + 4)}px`;
-    else pop.style.bottom = `${Math.round(innerHeight - anchor.top + 4)}px`;
+    else { pop.style.bottom = `${Math.round(innerHeight - anchor.top + 4)}px`; pop.dataset.place = 'above'; }
 
+    flushLeaving();
     document.documentElement.append(host);
     pop.showPopover?.();
 
@@ -162,14 +195,14 @@
 
   function close(refocus) {
     if (!open) return;
-    const { field, host, observer, onOutside, onMove } = open;
+    const { field, host, pop, observer, onOutside, onMove } = open;
     open = null;
     observer.disconnect();
     document.removeEventListener('pointerdown', onOutside, true);
     document.removeEventListener('focusin', onOutside, true);
     removeEventListener('scroll', onMove, true);
     removeEventListener('resize', onMove);
-    host.remove();
+    leave(host, pop, 120);
     if (refocus) field.el.focus();
   }
 
@@ -204,14 +237,15 @@
     const { host, pop, frame } = frameHost('oxkey-card', `${page}#${token}`, 320, 150);
     pop.style.top = '12px';
     pop.style.right = '12px';
+    flushLeaving();
     document.documentElement.append(host);
     pop.showPopover?.();
-    card = { token, host, frame };
+    card = { token, host, pop, frame };
     frame.focus();
   }
 
   function closeCard() {
-    card?.host.remove();
+    if (card) leave(card.host, card.pop, 140);
     card = null;
   }
 
