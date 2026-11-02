@@ -42,14 +42,14 @@
     }
     #status[data-state="unlocked"]::before { background: #2fa36b; }
     /* Motion: the popup rises in on open, panes slide in on switch, notices fade in. */
-    body { animation: pop-in 280ms var(--ease-out) 40ms backwards; transform-origin: top center; }
-    body.intro #list .ox-row { animation: row-in 260ms var(--ease-out) backwards; }
+    body { animation: pop-in 300ms var(--ease-out) 40ms backwards; transform-origin: top center; }
+    body.intro #list .ox-row { animation: row-in 300ms var(--ease-out) backwards; }
     body.intro #list .ox-row:nth-child(2) { animation-delay: 40ms; }
     body.intro #list .ox-row:nth-child(3) { animation-delay: 80ms; }
     body.intro #list .ox-row:nth-child(4) { animation-delay: 120ms; }
     body.intro #list .ox-row:nth-child(n+5) { animation-delay: 160ms; }
     @keyframes row-in { from { opacity: 0; transform: translateX(-8px); } }
-    #main:not([hidden]), #form:not([hidden]), #choices:not([hidden]) { animation: pane-in var(--dur-enter) var(--ease-out); }
+    #main:not([hidden]), #form:not([hidden]), #choices:not([hidden]) { animation: pane-in 300ms var(--ease-out); }
     #confirm:not([hidden]) { animation: ox-fade var(--dur-enter) var(--ease-out); }
     #note { opacity: 0; transition: opacity var(--ease); }
     #note:not(:empty) { opacity: 1; }
