@@ -71,3 +71,6 @@ kbd {
 .confirm span { flex: 1 1 14em; }
 
 * { scrollbar-width: thin; scrollbar-color: var(--block-line) transparent; }
+
+/* WebView2 draws its own reveal button in password fields; the app has one. */
+input::-ms-reveal, input::-ms-clear { display: none; }
