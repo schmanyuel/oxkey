@@ -39,7 +39,9 @@ function render() {
     const box = $('state');
     if (box.dataset.state !== view.state) { // swap, not the per-second re-render
       box.dataset.state = view.state;
-      box.getAnimations?.().forEach((a) => { a.cancel(); a.play(); });
+      box.style.animation = 'none'; // restart the fade (reflow in between)
+      void box.offsetWidth;
+      box.style.animation = '';
     }
     $('state').querySelector('b').textContent = message[0];
     $('state').querySelector('span').textContent = message[1];
