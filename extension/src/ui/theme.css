@@ -137,6 +137,7 @@ select {
 
 /* Save card: the error line fades in; "Saved to Oxkey" fades in and its check draws itself. */
 #error:not([hidden]) { animation: ox-fade 140ms var(--ease-out); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .saved { display: flex; align-items: center; gap: 8px; padding: 14px 12px; font-weight: 600; animation: ox-fade 120ms var(--ease-out); }
 .saved svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
 .saved path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;

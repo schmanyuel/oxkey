@@ -24,6 +24,7 @@ function showSaved() {
   done = true;
   document.querySelector('.body').hidden = true;
   $('saved').hidden = false;
+  $('live').textContent = 'Saved to Oxkey'; // the region exists empty from the start, so this is announced
   port.postMessage({ type: 'resize', height: document.documentElement.scrollHeight });
   // Nothing in the saved view takes focus, so only the pointer can hold it open.
   document.addEventListener('mouseenter', () => clearTimeout(holdTimer));

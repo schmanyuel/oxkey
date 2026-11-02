@@ -23,10 +23,16 @@ globalThis.clearTimeout = (i) => { if (timers[i]) timers[i].live = false; };
 test('saved view: status text, 1400ms hold, hover pauses, escape dismisses', () => {
   deliver({ type: 'view', site: 'example.com', username: 'me', check: { kind: 'new', groups: { id: 'root', name: 'Root', children: [] } }, error: null });
   assert.equal(document.getElementById('saved').hidden, true);
+  const live = document.getElementById('live');
+  assert.equal(live.getAttribute('role'), 'status');
+  assert.equal(live.hidden, false);
+  assert.equal(live.closest('[hidden]'), null);
+  assert.equal(live.textContent, '');
   deliver({ type: 'view', done: 'saved' });
   const box = document.getElementById('saved');
   assert.equal(box.hidden, false);
-  assert.equal(box.getAttribute('role'), 'status');
+  assert.equal(live.textContent, 'Saved to Oxkey');
+  assert.equal(live.closest('[hidden]'), null);
   assert.equal(document.querySelector('.body').hidden, true);
   assert.deepEqual(timers.filter((t) => t.live).map((t) => t.ms), [1400]);
 
