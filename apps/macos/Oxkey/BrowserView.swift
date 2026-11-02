@@ -418,6 +418,15 @@ struct BrowserView: View {
             .background(NoNativeSelectionHighlight())
             .scrollContentBackground(.hidden)
             .flatToolbar()
+            // rows scrolled under the see-through toolbar fade out instead of running into the window title
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 56)
+                    Color.black
+                }
+                .ignoresSafeArea()
+            }
             .overlay {
                 if entries.isEmpty {
                     if session.isSearching {
