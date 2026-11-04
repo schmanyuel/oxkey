@@ -170,6 +170,15 @@ private extension ToolbarContent {
 }
 
 private extension View {
+    /// Lets the idle screen put the cursor in the toolbar search field (macOS 15+; older: no-op).
+    @ViewBuilder func focusSearch(_ focus: FocusState<Bool>.Binding) -> some View {
+        if #available(macOS 15.0, *) {
+            searchFocused(focus)
+        } else {
+            self
+        }
+    }
+
     /// No soft scroll-edge band under the toolbar: the window background shows through it.
     @ViewBuilder func flatToolbar() -> some View {
         if #available(macOS 26.0, *) {
@@ -317,6 +326,76 @@ private struct EntryRow: View {
     }
 }
 
+/// Detail pane while no entry is selected: the app icon, the database and its quick actions.
+private struct IdleView: View {
+    @Environment(VaultSession.self) private var session
+    @Environment(\.openWindow) private var openWindow
+    let onNewGroup: () -> Void
+    let onSearch: () -> Void
+
+    private var globalShortcut: String? {
+        session.defaults.bool(forKey: Preferences.quickSearch) ? Shortcut.stored(in: session.defaults).label : nil
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().frame(width: 96, height: 96)
+                .accessibilityHidden(true)
+            Text(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Oxkey")
+                .font(.system(size: 24, weight: .bold)).lineLimit(1).truncationMode(.middle)
+                .padding(.top, 14)
+            let n = session.allEntries.count
+            Text("\(n) \(n == 1 ? "entry" : "entries")").foregroundStyle(.secondary).padding(.top, 2)
+
+            VStack(spacing: 2) {
+                row("New Entry", "plus", "\u{2318}N") { session.beginNewEntry() }
+                row("New Group", "folder.badge.plus", nil, onNewGroup)
+                row("Search", "magnifyingglass", "\u{2318}F", onSearch)
+                row("Password Generator", "dice", nil) { openWindow(id: "generator") }
+                row("Lock", "lock", "\u{2318}L") { session.requestLock() }
+            }
+            .frame(width: 280).padding(.top, 28)
+
+            if let globalShortcut {
+                Text("\(globalShortcut) searches from any app")
+                    .font(.footnote).foregroundStyle(.tertiary).padding(.top, 16)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func row(_ title: String, _ symbol: String, _ key: String?, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).foregroundStyle(HorizonBackground.glow).frame(width: 20)
+                Text(title)
+                Spacer()
+                if let key { Text(key).font(.callout.monospaced()).foregroundStyle(.tertiary) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(IdleRowStyle())
+    }
+}
+
+private struct IdleRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.white.opacity(configuration.isPressed ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .background { HoverFill() }
+    }
+
+    private struct HoverFill: View {
+        @State private var hovering = false
+        var body: some View {
+            RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hovering ? 0.06 : 0))
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
 struct BrowserView: View {
     @Environment(VaultSession.self) private var session
     // groupDialog is never cleared, so the alert actions do not depend on the order SwiftUI resets the flag.
@@ -330,6 +409,7 @@ struct BrowserView: View {
     /// The group whose icon the "Change Icon…" sheet is choosing.
     @State private var iconGroup: GroupNode?
     @State private var showSaved = false
+    @FocusState private var searchFocused: Bool
     @State private var expanded: Set<String> = []
     /// A drag hovers over the root's header.
     @State private var rootDropTargeted = false
@@ -463,12 +543,15 @@ struct BrowserView: View {
            let entry = session.entry(id: id) {
             EntryDetailView(entry: entry).id(entry.id).flatToolbar()
         } else {
-            ContentUnavailableView("No Entry Selected", systemImage: "key",
-                                   description: Text("Select an entry to see its fields."))
+            IdleView(onNewGroup: {
+                groupName = ""
+                groupDialog = .new(parentId: session.root?.id ?? "")
+                showGroupDialog = true
+            }, onSearch: { searchFocused = true })
         }
     }
 
-    var body: some View {
+    @ViewBuilder private var split: some View {
         @Bindable var session = session
         NavigationSplitView {
             sidebar
@@ -479,6 +562,12 @@ struct BrowserView: View {
         }
         .background(FlatSidebar())
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
+        .focusSearch($searchFocused)
+    }
+
+    var body: some View {
+        @Bindable var session = session
+        split
         .navigationSubtitle(subtitle)
         .overlay(alignment: .bottom) { savedToast }
         .onChange(of: session.lastSaved) { flashSaved() }

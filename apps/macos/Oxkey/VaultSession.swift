@@ -263,7 +263,8 @@ final class VaultSession {
             reloadTree()
             isDirty = false
             selectedGroupId = Self.allEntriesId
-            selectedEntryId = visibleEntries.first?.id
+            // no entry preselected: the detail pane shows the idle screen
+            selectedEntryId = nil
             state = .unlocked
             defaults.set(fileURL.path, forKey: Preferences.lastDatabase)
             shareWithAutoFill()

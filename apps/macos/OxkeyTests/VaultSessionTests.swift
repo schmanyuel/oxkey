@@ -151,11 +151,12 @@ final class VaultSessionTests: XCTestCase {
             id: nil, title: "GitHub", username: "bob", password: "pw", url: "", notes: ""))
         try await session.save()
 
-        // opens on All Entries with the first entry selected
+        // opens on All Entries with nothing selected: the idle screen shows
         session.lock()
         await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
         XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
-        XCTAssertEqual(session.selectedEntryId, id)
+        XCTAssertNil(session.selectedEntryId)
+        XCTAssertNotNil(session.entry(id: id))
     }
 
     func testAllEntriesIncludesRootEntriesAndSkipsRecycleBin() async throws {
