@@ -532,12 +532,7 @@ struct BrowserView: View {
         .scrollContentBackground(.hidden)
         .flatToolbar()
         .fadeUnderToolbar()
-        // Esc leaves the entry and shows the idle screen again
-        .onKeyPress(.escape) {
-            guard session.selectedEntryId != nil else { return .ignored }
-            session.selectedEntryId = nil
-            return .handled
-        }
+
         .overlay {
             if entries.isEmpty {
                 if session.isSearching {
@@ -588,6 +583,8 @@ struct BrowserView: View {
         .background(FlatSidebar())
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
         .focusSearch($searchFocused)
+        // Esc, from any column, leaves the entry and shows the idle screen again
+        .onExitCommand { session.selectedEntryId = nil }
     }
 
     var body: some View {
