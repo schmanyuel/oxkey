@@ -42,7 +42,7 @@ fn manifest(host: &Path, chromium: bool) -> String {
 #[cfg(windows)]
 pub fn register(data_dir: &Path, on: bool) -> Result<(), String> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-    const BROWSERS: [(&str, bool); 5] = [
+    const BROWSERS: [(&str, bool); 6] = [
         (r"Software\Google\Chrome", true),
         (r"Software\Chromium", true),
         (r"Software\BraveSoftware\Brave-Browser", true),
@@ -78,12 +78,13 @@ pub fn register(data_dir: &Path, on: bool) -> Result<(), String> {
 
 /// Linux browsers read `NativeMessagingHosts/<name>.json` from their own config folder. Only
 /// browsers that are installed (their folder exists) get a manifest; switching off removes it.
-const LINUX_BROWSERS: [(&str, bool); 5] = [
+const LINUX_BROWSERS: [(&str, bool); 6] = [
     (".config/google-chrome", true),
     (".config/chromium", true),
     (".config/BraveSoftware/Brave-Browser", true),
     (".config/microsoft-edge", true),
     (".mozilla", false),
+    (".librewolf", false),
 ];
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -135,14 +136,16 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         fs::create_dir_all(home.path().join(".config/chromium")).unwrap();
         fs::create_dir_all(home.path().join(".mozilla")).unwrap();
+        fs::create_dir_all(home.path().join(".librewolf")).unwrap();
         let host = Path::new("/usr/bin/oxkey-native-host");
         write_linux_manifests(home.path(), host, true).unwrap();
         let chromium = home.path().join(".config/chromium/NativeMessagingHosts/dev.oxkey.browser.json");
         let firefox = home.path().join(".mozilla/native-messaging-hosts/dev.oxkey.browser.json");
-        assert!(chromium.is_file() && firefox.is_file());
+        let librewolf = home.path().join(".librewolf/native-messaging-hosts/dev.oxkey.browser.json");
+        assert!(chromium.is_file() && firefox.is_file() && librewolf.is_file());
         assert!(!home.path().join(".config/google-chrome").exists());
         write_linux_manifests(home.path(), host, false).unwrap();
-        assert!(!chromium.exists() && !firefox.exists());
+        assert!(!chromium.exists() && !firefox.exists() && !librewolf.exists());
     }
 
     #[test]
