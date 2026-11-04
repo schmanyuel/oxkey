@@ -74,6 +74,8 @@ export async function install() {
       locked = false;
       return new Promise((r) => setTimeout(() => r(tree()), 400));
     }
+    if (cmd === "fetch_favicon") return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    if (cmd === "read_qr_file" || cmd === "read_qr_clipboard") return "otpauth://totp/Site:me?secret=JBSWY3DPEHPK3PXP&issuer=Site";
     if (cmd === "get_settings") return mockSettings;
     if (cmd === "set_settings") { mockSettings = args.new; return mockSettings; }
     if (cmd === "last_database") return { database: "C:\\Users\\demo\\Family.kdbx", keyfile: null };

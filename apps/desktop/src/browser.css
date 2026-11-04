@@ -206,3 +206,6 @@ dialog.settings .dialog-actions { gap: 8px; }
 .history li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .move-row { display: flex; gap: 8px; align-items: center; }
 .move-row select { flex: 1; min-width: 0; }
+
+.mono { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: var(--fs-s); word-break: break-all; }
+pre.pem { margin: 0; white-space: pre-wrap; }

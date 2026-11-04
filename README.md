@@ -65,7 +65,7 @@ Open a `.kdbx` file, or create a new one with File > New. To try it without risk
 
 ## Windows and Linux
 
-A Tauri app in `apps/desktop` uses the same core. On Linux, install the build dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, Rust, Node 22), then:
+A Tauri app in `apps/desktop` uses the same core. On Linux, install the build dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, `libssl-dev`, Rust, Node 22), then:
 
 ```sh
 cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/release/bundle/

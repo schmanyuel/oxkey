@@ -11,7 +11,7 @@ docker run --rm ${PLATFORM:+--platform "$PLATFORM"} \
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q && apt-get install -y -q curl ca-certificates build-essential git rsync pkg-config rpm \
-  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev
+  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y -q nodejs
 curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal && . ~/.cargo/env
 mkdir /work && rsync -a --exclude node_modules --exclude target --exclude .git --exclude dist-linux /src/ /work/

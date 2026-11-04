@@ -1,6 +1,8 @@
 mod bridge;
+mod favicon;
 mod integration;
 mod platform;
+mod qr;
 mod prefs;
 mod secrets;
 mod session;
@@ -174,6 +176,24 @@ fn add_attachment(app: AppHandle, session: SessionState, id: String, path: Strin
 #[tauri::command]
 fn set_entry_icon(app: AppHandle, session: SessionState, id: String, icon: oxkey_core::EntryIcon) -> Result<Edited<()>, ApiError> {
     mutate(&app, &session, |v| v.set_entry_icon(id, icon))
+}
+
+/// The site's icon as base64 PNG, fetched from the network. Only runs when the user asks for it.
+#[tauri::command]
+async fn fetch_favicon(url: String) -> Result<String, ApiError> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    blocking(move || favicon::fetch(&url))
+        .await?
+        .map(|png| STANDARD.encode(png))
+        .map_err(|m| ApiError::new("not_found", &m))
+}
+
+/// Uses a PNG (base64, at most 256 KB; the core checks) as the entry's icon.
+#[tauri::command]
+fn set_entry_icon_png(app: AppHandle, session: SessionState, id: String, png: String) -> Result<Edited<String>, ApiError> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let png = STANDARD.decode(png).map_err(|_| ApiError::new("invalid", "not a valid image"))?;
+    mutate(&app, &session, |v| v.set_entry_icon_image(id, png))
 }
 
 #[tauri::command]
@@ -353,6 +373,18 @@ fn upgrade_format(app: AppHandle, session: SessionState) -> Result<Edited<()>, A
         v.upgrade_format();
         Ok(())
     })
+}
+
+/// The text of the QR code in a PNG file, to fill the one-time code setup.
+#[tauri::command]
+async fn read_qr_file(path: String) -> Result<String, ApiError> {
+    blocking(move || qr::read_file(&path)).await?.map_err(|m| ApiError::new("invalid", &m))
+}
+
+/// The text of the QR code in the screenshot on the clipboard.
+#[tauri::command]
+async fn read_qr_clipboard() -> Result<String, ApiError> {
+    blocking(qr::read_clipboard).await?.map_err(|m| ApiError::new("invalid", &m))
 }
 
 /// Checks a secret key or `otpauth://` URI the way saving does, so the editor can say so at once.
@@ -881,6 +913,8 @@ pub fn run() {
             set_settings,
             totp,
             check_totp,
+            read_qr_file,
+            read_qr_clipboard,
             entry_history,
             restore_version,
             move_to_group,
@@ -897,6 +931,8 @@ pub fn run() {
             set_entry_icon,
             set_group_icon,
             set_entry_icon_image,
+            fetch_favicon,
+            set_entry_icon_png,
             lock_database,
             force_quit,
             hide_quick,

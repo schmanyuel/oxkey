@@ -169,6 +169,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
     if (icon) {
       await edit("builtin" in icon
         ? api.setEntryIcon(id, { Builtin: { index: icon.builtin } })
+        : "png" in icon ? api.setEntryIconPng(id, icon.png)
         : api.setEntryIconImage(id, icon.image));
     }
     setEditing(null);

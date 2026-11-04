@@ -114,6 +114,9 @@ export const api = {
   saveAttachment: (id: string, name: string, path: string) => invoke<void>("save_attachment", { id, name, path }),
   addAttachment: (id: string, path: string) => invoke<Edited<null>>("add_attachment", { id, path }),
   setEntryIcon: (id: string, icon: EntryIcon) => invoke<Edited<null>>("set_entry_icon", { id, icon }),
+  /** Contacts the site (the only network access of the app); returns a base64 PNG. */
+  fetchFavicon: (url: string) => invoke<string>("fetch_favicon", { url }),
+  setEntryIconPng: (id: string, png: string) => invoke<Edited<string>>("set_entry_icon_png", { id, png }),
   setGroupIcon: (id: string, icon: EntryIcon) => invoke<Edited<null>>("set_group_icon", { id, icon }),
   setEntryIconImage: (id: string, path: string) => invoke<Edited<string>>("set_entry_icon_image", { id, path }),
   removeAttachment: (id: string, name: string) => invoke<Edited<null>>("remove_attachment", { id, name }),
@@ -145,6 +148,8 @@ export const api = {
     invoke<void>("change_credentials", { password, keyfile }),
   needsFormatUpgrade: () => invoke<boolean>("needs_format_upgrade"),
   upgradeFormat: () => invoke<Edited<null>>("upgrade_format"),
+  readQrFile: (path: string) => invoke<string>("read_qr_file", { path }),
+  readQrClipboard: () => invoke<string>("read_qr_clipboard"),
   checkTotp: (input: string) => invoke<void>("check_totp", { input }),
   deleteEntry: (id: string) => invoke<Edited<null>>("delete_entry", { id }),
   restore: (id: string) => invoke<Edited<string>>("restore", { id }),

@@ -127,7 +127,11 @@ export function Detail(p: {
           <dl class="fields block">
             <Row label="Website">{d.passkey.relying_party}</Row>
             {d.passkey.username && <Row label="Username">{d.passkey.username}</Row>}
+            <Row label="Credential ID"><span class="mono">{d.passkey.credential_id}</span></Row>
+            {d.passkey.user_handle && <Row label="User Handle"><span class="mono">{d.passkey.user_handle}</span></Row>}
+            {d.passkey.public_key && <Row label="Public Key"><pre class="mono pem">{d.passkey.public_key.trim()}</pre></Row>}
           </dl>
+          <p class="muted">The private key stays in the database and is never shown. Signing in with a passkey works in the Mac app only for now.</p>
         </section>
       )}
       {d.notes && (

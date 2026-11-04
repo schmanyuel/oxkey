@@ -46,7 +46,7 @@ The desktop app is a Tauri 2 project in `apps/desktop` (frontend in `src/`, Rust
 
 ```sh
 sudo apt install build-essential pkg-config rpm libwebkit2gtk-4.1-dev libgtk-3-dev \
-  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev
+  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev
 ```
 
 Then build the packages:

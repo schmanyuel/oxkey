@@ -1,4 +1,5 @@
 import { useRef, useState } from "preact/hooks";
+import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, EntryDetail, errorOf } from "../api";
 import { buildDraft, Draft, draftChanged, validateFields } from "../logic";
 import { Icon } from "./Icon";
@@ -59,6 +60,18 @@ export function Editor(p: {
     }
   }
 
+  /** Fills the setup field from the QR code of a PNG file or of the screenshot on the clipboard. */
+  async function readQr(source: "file" | "clipboard") {
+    try {
+      const path = source === "file" ? await pickFile({ filters: [{ name: "PNG image", extensions: ["png"] }] }) : null;
+      if (source === "file" && !path) return;
+      setTotpText(source === "file" ? await api.readQrFile(path as string) : await api.readQrClipboard());
+      setTotpError("");
+    } catch (e) {
+      setTotpError(errorOf(e).message);
+    }
+  }
+
   async function submit(e?: Event) {
     e?.preventDefault();
     if (busy) return;
@@ -80,17 +93,17 @@ export function Editor(p: {
       <h2 class="detail-title">{p.detail ? "Edit entry" : "New entry"}</h2>
       <div class="field">
         <span class="icon-row">
-          <EntryIcon
+          {icon && "png" in icon ? <span class="tile img large" aria-hidden="true"><img src={`data:image/png;base64,${icon.png}`} alt="" /></span> : <EntryIcon
             icon={icon && "builtin" in icon ? { Builtin: { index: icon.builtin } } : p.detail?.icon ?? { Builtin: { index: 0 } }}
             title={f.title} size="large"
-          />
-          <span class="muted">{icon && "image" in icon ? `Image: ${icon.image.split(/[\\/]/).pop()}` : ""}</span>
+          />}
+          <span class="muted">{icon && "image" in icon ? `Image: ${icon.image.split(/[\\/]/).pop()}` : icon && "png" in icon ? "Website icon" : ""}</span>
           <button type="button" class="btn small" aria-expanded={picking} onClick={() => setPicking((x) => !x)}>Icon…</button>
         </span>
         {picking && (
           <IconPicker
             current={icon && "builtin" in icon ? icon.builtin : p.detail && "Builtin" in p.detail.icon ? p.detail.icon.Builtin.index : null}
-            allowImage onPick={(c) => { setIcon(c); setPicking(false); }} onClose={() => setPicking(false)}
+            allowImage url={f.url} onPick={(c) => { setIcon(c); setPicking(false); }} onClose={() => setPicking(false)}
           />
         )}
       </div>
@@ -135,6 +148,10 @@ export function Editor(p: {
               placeholder="JBSW Y3DP EHPK 3PXP  or  otpauth://totp/…" onInput={(e) => setTotpText(e.currentTarget.value)}
             />
             <p class="inline-error" role="alert">{totpError}</p>
+            <div class="row-line">
+              <button type="button" class="btn small" onClick={() => void readQr("file")}>QR Code from Image…</button>
+              <button type="button" class="btn small" onClick={() => void readQr("clipboard")}>Paste QR Code</button>
+            </div>
             <div class="row-line">
               <button type="button" class="btn small primary" disabled={!totpText.trim()} onClick={() => void applyTotp()}>Use</button>
               <button type="button" class="btn small" onClick={() => { setSettingUp(false); setTotpError(""); }}>Cancel</button>
