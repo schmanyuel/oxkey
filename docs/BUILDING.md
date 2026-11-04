@@ -38,6 +38,33 @@ xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey -configuration Rele
 
 The app lands in `target/xcode/Build/Products/Release/Oxkey.app`. The XCFramework and the generated Swift bindings are build output and are not committed, so run the script again after you change anything in `core/`.
 
+## Windows and Linux
+
+The desktop app is a Tauri 2 project in `apps/desktop` (frontend in `src/`, Rust in `src-tauri/`) that links `oxkey-core` directly. Node 22 and Rust are required on both systems.
+
+**Linux.** Install the build dependencies (Debian and Ubuntu names):
+
+```sh
+sudo apt install build-essential pkg-config rpm libwebkit2gtk-4.1-dev libgtk-3-dev \
+  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev
+```
+
+Then build the packages:
+
+```sh
+cd apps/desktop
+npm ci
+npm run tauri build
+```
+
+`tauri.linux.conf.json` makes this build a `.deb` and a `.rpm` in `target/release/bundle/` and also builds `oxkey-native-host`, which the packages install next to the app in `/usr/bin`. Install with `sudo apt install ./target/release/bundle/deb/Oxkey_*.deb`. Browser pairing secrets go to the Secret Service, so a keyring (GNOME Keyring, KWallet) has to run.
+
+On a Mac, `scripts/build-linux-packages.sh` builds the same packages in an Ubuntu container and writes them to `dist-linux/`. It builds for the host architecture; `PLATFORM=linux/amd64` gives x86_64 but runs emulated and slowly.
+
+**Windows.** `npm run tauri build -- --bundles nsis --config src-tauri/tauri.installer.conf.json` in `apps/desktop` makes an unsigned per-user installer. On a Mac, `scripts/build-windows-installer.sh` cross-compiles it (setup steps are at the top of the script).
+
+**Tests.** `cargo test -p oxkey-desktop` after `npm run build` in `apps/desktop`, because the Tauri context embeds `apps/desktop/dist`.
+
 ## Tests
 
 From the repo root:

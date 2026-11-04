@@ -63,6 +63,17 @@ make install
 
 Open a `.kdbx` file, or create a new one with File > New. To try it without risking anything, use a synthetic database from `core/tests/fixtures/` (password `weakbox-test`) and work on a copy.
 
+## Windows and Linux
+
+A Tauri app in `apps/desktop` uses the same core. On Linux, install the build dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, Rust, Node 22), then:
+
+```sh
+cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/release/bundle/
+sudo apt install ./target/release/bundle/deb/*.deb
+```
+
+On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
+
 ## Browser extension
 
 Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. The dropdown and the save card fade in and out, a fill is confirmed on the field icon and with a brief ring, and the save card shows "Saved to Oxkey" before it closes, and the toolbar popup slides in with staggered rows; Reduce motion turns all of it off. The extension never holds a copy of your database: it talks to the running Mac app over native messaging.
