@@ -1,0 +1,18 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run build && cargo build --release -p oxkey-native-host"
+  },
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "linux": {
+      "deb": {
+        "depends": ["libdbus-1-3"],
+        "files": { "/usr/bin/oxkey-native-host": "../../../target/release/oxkey-native-host" }
+      },
+      "rpm": {
+        "depends": ["dbus-libs"],
+        "files": { "/usr/bin/oxkey-native-host": "../../../target/release/oxkey-native-host" }
+      }
+    }
+  }
+}

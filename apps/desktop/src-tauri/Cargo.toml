@@ -34,10 +34,14 @@ tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", "Win32_System_StationsAndDesktops", "Win32_UI_Input_KeyboardAndMouse"] }
+keyring = { version = "3", features = ["windows-native"] }
 
-# Pairing secrets live in the OS credential store. Linux (Secret Service) comes with the Linux port.
-[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-keyring = { version = "3", features = ["windows-native", "apple-native"] }
+# Pairing secrets live in the OS credential store (Linux: Secret Service over D-Bus, needs libdbus).
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies.winreg]
 version = "0.55"

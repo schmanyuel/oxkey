@@ -66,7 +66,7 @@ directly; no biometrics in the first version.
 - [x] Quick search shortcut (Ctrl+Shift+Space)
 - [x] Browser extension bridge (named pipe, host registration, pairing; untested on real Windows)
 - [x] Import, audit, installer (NSIS, per user, bundles `oxkey-native-host.exe`; unsigned, untested on real Windows)
-- [ ] Linux build (same code; Wayland gaps documented)
+- [x] Linux build (`.deb`/`.rpm`, pairing secrets in Secret Service, browser manifests per browser; built in CI, untested on a real Linux desktop; no global shortcut or idle lock on Wayland)
 
 ## Browser
 

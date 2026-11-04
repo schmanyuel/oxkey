@@ -76,10 +76,43 @@ pub fn register(data_dir: &Path, on: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// ponytail: Linux writes the manifests into each browser's `NativeMessagingHosts` folder with the Linux port.
-#[cfg(not(windows))]
+/// Linux browsers read `NativeMessagingHosts/<name>.json` from their own config folder. Only
+/// browsers that are installed (their folder exists) get a manifest; switching off removes it.
+const LINUX_BROWSERS: [(&str, bool); 5] = [
+    (".config/google-chrome", true),
+    (".config/chromium", true),
+    (".config/BraveSoftware/Brave-Browser", true),
+    (".config/microsoft-edge", true),
+    (".mozilla", false),
+];
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn write_linux_manifests(home: &Path, host: &Path, on: bool) -> Result<(), String> {
+    for (folder, chromium) in LINUX_BROWSERS {
+        let base = home.join(folder);
+        let dir = if chromium { base.join("NativeMessagingHosts") } else { base.join("native-messaging-hosts") };
+        let file = dir.join(format!("{HOST_NAME}.json"));
+        if !on {
+            let _ = fs::remove_file(&file);
+        } else if base.is_dir() {
+            fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            fs::write(&file, manifest(host, chromium)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The host sits next to the app (`/usr/bin/oxkey-native-host` in the packages).
+/// ponytail: Flatpak/Snap browsers read other folders; add them when someone needs it.
+#[cfg(target_os = "linux")]
+pub fn register(_data_dir: &Path, on: bool) -> Result<(), String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    let host = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("oxkey-native-host");
+    write_linux_manifests(Path::new(&home), &host, on)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn register(_data_dir: &Path, _on: bool) -> Result<(), String> {
-    let _ = manifest;
     Ok(())
 }
 
@@ -95,6 +128,21 @@ mod tests {
         assert!(enabled(dir.path()));
         save_enabled(dir.path(), false).unwrap();
         assert!(!enabled(dir.path()));
+    }
+
+    #[test]
+    fn linux_manifests_go_to_installed_browsers_only_and_come_off_again() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir_all(home.path().join(".config/chromium")).unwrap();
+        fs::create_dir_all(home.path().join(".mozilla")).unwrap();
+        let host = Path::new("/usr/bin/oxkey-native-host");
+        write_linux_manifests(home.path(), host, true).unwrap();
+        let chromium = home.path().join(".config/chromium/NativeMessagingHosts/dev.oxkey.browser.json");
+        let firefox = home.path().join(".mozilla/native-messaging-hosts/dev.oxkey.browser.json");
+        assert!(chromium.is_file() && firefox.is_file());
+        assert!(!home.path().join(".config/google-chrome").exists());
+        write_linux_manifests(home.path(), host, false).unwrap();
+        assert!(!chromium.exists() && !firefox.exists());
     }
 
     #[test]
