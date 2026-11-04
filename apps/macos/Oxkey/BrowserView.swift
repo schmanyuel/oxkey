@@ -182,7 +182,8 @@ private extension View {
     /// No soft scroll-edge band under the toolbar: the window background shows through it.
     @ViewBuilder func flatToolbar() -> some View {
         if #available(macOS 26.0, *) {
-            scrollEdgeEffectHidden(true, for: .top)
+            // also no toolbar backdrop: it showed as a grey block over the sidebar's top
+            scrollEdgeEffectHidden(true, for: .top).toolbarBackground(.hidden, for: .windowToolbar)
         } else {
             self
         }
