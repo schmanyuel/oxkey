@@ -245,7 +245,7 @@ impl<R: Runtime> Bridge<R> {
                     "totp" => totp(e.custom_fields.clone())?.code,
                     _ => return Err("invalid"),
                 };
-                platform::copy_sensitive(&text).map_err(|_| "invalid")?;
+                platform::copy_sensitive(&text, crate::settings(&self.app).clipboard_clear_secs).map_err(|_| "invalid")?;
                 self.remember(&e.id);
                 Ok(json!({}))
             }

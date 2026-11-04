@@ -15,6 +15,7 @@ const e = (id: string, group_id: string, title: string, username: string, passwo
 export async function install() {
   let locked = true;
   let mockBrowser = false;
+  let mockSettings = { idle_lock_secs: 300, autosave: true, clipboard_clear_secs: 30, quick_shortcut: "Ctrl+Shift+Space" };
   let dirty = false;
   let n = 100;
   let failSave = new URLSearchParams(location.search).has("failsave");
@@ -73,6 +74,8 @@ export async function install() {
       locked = false;
       return new Promise((r) => setTimeout(() => r(tree()), 400));
     }
+    if (cmd === "get_settings") return mockSettings;
+    if (cmd === "set_settings") { mockSettings = args.new; return mockSettings; }
     if (cmd === "last_database") return { database: "C:\\Users\\demo\\Family.kdbx", keyfile: null };
     if (cmd === "create_database") { locked = false; return tree(); }
     if (cmd === "generate_password") return { password: "q7!Lm2-Zx9#vRt4wKp0Y".slice(0, args.length), entropy_bits: 118 };

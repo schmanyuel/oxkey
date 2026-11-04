@@ -16,7 +16,7 @@ import { Notice, SaveBanner, SaveState, Shortcuts, StatusBar } from "./StatusBar
 
 interface Editing { detail: EntryDetail | null; groupId: string }
 
-export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode; onLocked: () => void; onSettings: () => void }) {
+export function Browser({ initial, autosave, onLocked, onSettings }: { initial: GroupNode; autosave: boolean; onLocked: () => void; onSettings: () => void }) {
   const [tree, setTree] = useState(initial);
   const [binId, setBinId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -70,7 +70,7 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
       const r = await p;
       setTree(r.tree);
       setDirty(r.dirty);
-      setSaving(r.dirty);
+      setSaving(r.dirty && autosave);
       setSaveError(null);
       return r.value;
     } catch (e) {

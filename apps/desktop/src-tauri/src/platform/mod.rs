@@ -11,9 +11,6 @@ use std::{
 
 use arboard::Clipboard;
 
-/// How long a copied secret stays on the clipboard.
-const CLEAR_AFTER: Duration = Duration::from_secs(30);
-
 /// Hash of the text we put on the clipboard, so we only clear what is still ours and never keep
 /// a second copy of the secret around.
 static LAST_COPY: Mutex<Option<u64>> = Mutex::new(None);
@@ -25,8 +22,9 @@ fn hash(text: &str) -> u64 {
 }
 
 /// Puts `text` on the clipboard, keeps it out of clipboard history and cloud sync where the OS
-/// has those (Windows), and clears it after 30 s unless something else was copied meanwhile.
-pub fn copy_sensitive(text: &str) -> Result<(), String> {
+/// has those (Windows), and clears it after `clear_after_secs` (0 = never) unless something else was
+/// copied meanwhile.
+pub fn copy_sensitive(text: &str, clear_after_secs: u64) -> Result<(), String> {
     let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
     #[cfg(windows)]
     {
@@ -45,10 +43,12 @@ pub fn copy_sensitive(text: &str) -> Result<(), String> {
 
     let mine = hash(text);
     *LAST_COPY.lock().unwrap_or_else(|e| e.into_inner()) = Some(mine);
-    thread::spawn(move || {
-        thread::sleep(CLEAR_AFTER);
-        clear_if_ours(Some(mine));
-    });
+    if clear_after_secs > 0 {
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(clear_after_secs));
+            clear_if_ours(Some(mine));
+        });
+    }
     Ok(())
 }
 

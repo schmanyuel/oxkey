@@ -17,6 +17,14 @@ use session::{ApiError, Session, State};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 type SessionState<'a> = tauri::State<'a, Mutex<Session>>;
+type SettingsState = Mutex<prefs::Settings>;
+
+/// The current settings (defaults where the state is not managed, as in unit tests).
+pub(crate) fn settings<R: Runtime>(app: &AppHandle<R>) -> prefs::Settings {
+    app.try_state::<SettingsState>()
+        .map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).clone())
+        .unwrap_or_default()
+}
 
 pub(crate) fn lock<'a>(s: &SessionState<'a>) -> MutexGuard<'a, Session> {
     s.inner().lock().unwrap_or_else(|e| e.into_inner())
@@ -54,7 +62,7 @@ async fn start_session(
         Some(Ok(vault)) => {
             lock(session).set_database(name);
             if let Ok(dir) = app.path().app_config_dir() {
-                prefs::store(&dir, &prefs::Prefs { database: Some(path), keyfile });
+                prefs::update(&dir, |p| { p.database = Some(path); p.keyfile = keyfile; });
             }
             Ok(vault.root())
         }
@@ -93,6 +101,7 @@ async fn create_database(
 #[tauri::command]
 fn last_database(app: AppHandle) -> prefs::Prefs {
     let mut p = app.path().app_config_dir().map(|d| prefs::load(&d)).unwrap_or_default();
+    p.window = None;
     let gone = |f: &Option<String>| f.as_deref().is_some_and(|f| !std::path::Path::new(f).exists());
     if gone(&p.database) { p.database = None; }
     if gone(&p.keyfile) { p.keyfile = None; }
@@ -208,7 +217,7 @@ enum Field {
 
 /// Copies a field without it ever reaching the webview.
 #[tauri::command]
-fn copy_field(session: SessionState, id: String, field: Field) -> Result<(), ApiError> {
+fn copy_field(app: AppHandle, session: SessionState, id: String, field: Field) -> Result<(), ApiError> {
     let detail = lock(&session).vault()?.0.entry(id)?;
     let text = match field {
         Field::Totp => totp_now(detail.custom_fields)?
@@ -224,7 +233,7 @@ fn copy_field(session: SessionState, id: String, field: Field) -> Result<(), Api
             .map(|f| f.value)
             .ok_or_else(|| ApiError::new("not_found", "no such field"))?,
     };
-    platform::copy_sensitive(&text).map_err(|m| ApiError::new("clipboard", &m))
+    platform::copy_sensitive(&text, settings(&app).clipboard_clear_secs).map_err(|m| ApiError::new("clipboard", &m))
 }
 
 #[tauri::command]
@@ -294,7 +303,7 @@ pub(crate) fn mutate<R: Runtime, T>(
         tree: vault.root(),
         dirty: vault.is_dirty(),
     };
-    if lock(session).request_autosave() {
+    if settings(app).autosave && lock(session).request_autosave() {
         spawn_autosave(app.clone());
     }
     Ok(edited)
@@ -379,8 +388,6 @@ fn is_dirty(session: SessionState) -> Result<bool, ApiError> {
 }
 
 const QUICK: &str = "quick";
-/// ponytail: fixed; make it a preference (Mac has one) when Settings exist.
-const QUICK_SHORTCUT: &str = "Ctrl+Shift+Space";
 
 /// Hides the quick-search window; the webview forgets its results when it hears `quick-closed`.
 /// Reads an export (CSV, Bitwarden JSON, KeePass XML, 1Password .1pux) for the review dialog.
@@ -462,7 +469,6 @@ fn hide_quick(app: AppHandle) {
 /// The global shortcut toggles a small floating search window (same webview app, `#quick`).
 /// While locked it brings up the main window for the password instead.
 fn setup_quick_search(app: &AppHandle) -> tauri::Result<()> {
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     tauri::WebviewWindowBuilder::new(app, QUICK, tauri::WebviewUrl::App("index.html#quick".into()))
         .title("Oxkey Quick Search")
         .inner_size(560.0, 380.0)
@@ -474,27 +480,64 @@ fn setup_quick_search(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         .center()
         .build()?;
-    let handle = app.clone();
     // A shortcut another app already holds must not stop the app from starting.
-    let _ = app.global_shortcut().on_shortcut(QUICK_SHORTCUT, move |_, _, event| {
-        if event.state != ShortcutState::Pressed {
-            return;
-        }
-        let Some(quick) = handle.get_webview_window(QUICK) else { return };
-        if quick.is_visible().unwrap_or(false) {
-            hide_quick(handle.clone());
-        } else if lock(&handle.state::<Mutex<Session>>()).state() == State::Unlocked {
-            let _ = quick.center();
-            let _ = quick.show();
-            let _ = quick.set_focus();
-            let _ = handle.emit("quick-opened", ());
-        } else if let Some(main) = handle.get_webview_window("main") {
-            let _ = main.show();
-            let _ = main.unminimize();
-            let _ = main.set_focus();
-        }
-    });
+    let _ = bind_quick_shortcut(app, &settings(app).quick_shortcut);
     Ok(())
+}
+
+/// Makes `shortcut` toggle the quick-search window (or bring up the main window while locked).
+fn bind_quick_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let handle = app.clone();
+    app.global_shortcut()
+        .on_shortcut(shortcut, move |_, _, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let Some(quick) = handle.get_webview_window(QUICK) else { return };
+            if quick.is_visible().unwrap_or(false) {
+                hide_quick(handle.clone());
+            } else if lock(&handle.state::<Mutex<Session>>()).state() == State::Unlocked {
+                let _ = quick.center();
+                let _ = quick.show();
+                let _ = quick.set_focus();
+                let _ = handle.emit("quick-opened", ());
+            } else if let Some(main) = handle.get_webview_window("main") {
+                let _ = main.show();
+                let _ = main.unminimize();
+                let _ = main.set_focus();
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle) -> prefs::Settings {
+    settings(&app)
+}
+
+/// Applies and remembers new settings. A shortcut that is invalid or taken by another app is
+/// refused and the old one stays.
+#[tauri::command]
+fn set_settings(app: AppHandle, new: prefs::Settings) -> Result<prefs::Settings, ApiError> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let old = settings(&app);
+    if new.quick_shortcut != old.quick_shortcut {
+        let bad = |m: &str| ApiError::new("shortcut", m);
+        if !prefs::valid_shortcut(&new.quick_shortcut) {
+            return Err(bad("Use at least one modifier key and one other key."));
+        }
+        let _ = app.global_shortcut().unregister(old.quick_shortcut.as_str());
+        if bind_quick_shortcut(&app, &new.quick_shortcut).is_err() {
+            let _ = bind_quick_shortcut(&app, &old.quick_shortcut);
+            return Err(bad("That shortcut is taken by another app or not valid."));
+        }
+    }
+    *app.state::<SettingsState>().lock().unwrap_or_else(|e| e.into_inner()) = new.clone();
+    if let Ok(dir) = app.path().app_config_dir() {
+        prefs::update(&dir, |p| p.settings = new.clone());
+    }
+    Ok(new)
 }
 
 /// The browser integration while it is on: the pairing store and the task serving the endpoint.
@@ -581,10 +624,7 @@ fn remove_pairing(state: tauri::State<BrowserState>, id: String) {
     state.store.remove(&id);
 }
 
-/// Idle time after which the database locks. ponytail: fixed; make it a preference when Settings exist.
-const IDLE_LOCK_SECS: u64 = 300;
-
-/// Locks after `IDLE_LOCK_SECS` without input, when the Windows session locks, and after the
+/// Locks after the configured idle time without input, when the Windows session locks, and after the
 /// machine slept (a tick that arrives much later than scheduled). Skips while an edit is
 /// unsaved (auto-save is running or failed), so a lock never throws edits away; it retries on
 /// the next tick.
@@ -596,7 +636,8 @@ fn spawn_idle_lock(app: AppHandle) {
             std::thread::sleep(TICK);
             let slept = last.elapsed() > TICK * 3;
             last = std::time::Instant::now();
-            let idle = platform::idle_seconds().is_some_and(|s| s >= IDLE_LOCK_SECS);
+            let limit = settings(&app).idle_lock_secs;
+            let idle = limit > 0 && platform::idle_seconds().is_some_and(|s| s >= limit);
             if !(idle || slept || platform::session_locked()) {
                 continue;
             }
@@ -619,6 +660,8 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             app.manage(Mutex::new(Session::default()));
+            let stored = app.path().app_config_dir().map(|d| prefs::load(&d).settings).unwrap_or_default();
+            app.manage::<SettingsState>(Mutex::new(stored));
             // A password manager's window should not show up in screenshots or screen shares.
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_content_protected(true);
@@ -672,6 +715,8 @@ pub fn run() {
             unlock,
             create_database,
             last_database,
+            get_settings,
+            set_settings,
             totp,
             generate_password,
             generate_passphrase,

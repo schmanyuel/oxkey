@@ -1,14 +1,49 @@
-//! What the app remembers between launches: the last database and key file. Paths only, never
-//! a password. A missing or unreadable file is the same as a first launch.
+//! What the app remembers between launches: the last database and key file (paths only, never a
+//! password), the settings and the window's place. A missing or unreadable file is the same as
+//! a first launch; a field missing from an older file takes its default.
 
 use std::{fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// Seconds without input until the database locks; 0 = never (sleep and screen lock still lock).
+    pub idle_lock_secs: u64,
+    pub autosave: bool,
+    /// Seconds until a copied secret leaves the clipboard; 0 = never.
+    pub clipboard_clear_secs: u64,
+    pub quick_shortcut: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            idle_lock_secs: 300,
+            autosave: true,
+            clipboard_clear_secs: 30,
+            quick_shortcut: "Ctrl+Shift+Space".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowState {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Prefs {
     pub database: Option<String>,
     pub keyfile: Option<String>,
+    pub settings: Settings,
+    pub window: Option<WindowState>,
 }
 
 const FILE: &str = "prefs.json";
@@ -20,13 +55,21 @@ pub fn load(dir: &Path) -> Prefs {
         .unwrap_or_default()
 }
 
-/// Best effort: failing to remember must never fail an unlock.
-pub fn store(dir: &Path, prefs: &Prefs) {
+/// Reads, changes and writes the file. Best effort: failing to remember must never fail the app.
+pub fn update(dir: &Path, change: impl FnOnce(&mut Prefs)) {
+    let mut p = load(dir);
+    change(&mut p);
     if fs::create_dir_all(dir).is_ok() {
-        if let Ok(json) = serde_json::to_vec_pretty(prefs) {
+        if let Ok(json) = serde_json::to_vec_pretty(&p) {
             let _ = fs::write(dir.join(FILE), json);
         }
     }
+}
+
+/// Whether `shortcut` looks like "Ctrl+Shift+Space": at least one modifier and one key.
+pub fn valid_shortcut(shortcut: &str) -> bool {
+    let parts: Vec<&str> = shortcut.split('+').collect();
+    parts.len() >= 2 && parts.iter().all(|p| !p.is_empty())
 }
 
 #[cfg(test)]
@@ -34,13 +77,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn remembers_and_survives_garbage() {
+    fn remembers_keeps_settings_and_survives_garbage() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()), Prefs::default());
-        let p = Prefs { database: Some("/a/b.kdbx".into()), keyfile: None };
-        store(dir.path(), &p);
-        assert_eq!(load(dir.path()), p);
+        update(dir.path(), |p| p.settings.idle_lock_secs = 60);
+        update(dir.path(), |p| p.database = Some("/a/b.kdbx".into()));
+        let p = load(dir.path());
+        assert_eq!(p.database.as_deref(), Some("/a/b.kdbx"));
+        assert_eq!(p.settings.idle_lock_secs, 60);
         fs::write(dir.path().join(FILE), "{ nope").unwrap();
         assert_eq!(load(dir.path()), Prefs::default());
+    }
+
+    #[test]
+    fn an_older_file_gets_defaults_for_new_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), r#"{"database":"/x.kdbx","keyfile":null}"#).unwrap();
+        let p = load(dir.path());
+        assert_eq!(p.settings, Settings::default());
+        assert_eq!(p.window, None);
+    }
+
+    #[test]
+    fn shortcuts_need_a_modifier() {
+        assert!(valid_shortcut("Ctrl+Shift+Space"));
+        assert!(!valid_shortcut("Space"));
+        assert!(!valid_shortcut("Ctrl+"));
     }
 }

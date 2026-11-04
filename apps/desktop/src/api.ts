@@ -88,12 +88,21 @@ export interface PasswordOptions {
   length: number; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean; excludeAmbiguous: boolean;
 }
 
+export interface Settings {
+  idle_lock_secs: number;
+  autosave: boolean;
+  clipboard_clear_secs: number;
+  quick_shortcut: string;
+}
+
 export const api = {
   state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
     invoke<GroupNode>("unlock", { path, password, keyfile }),
   createDatabase: (path: string, password: string, keyfile: string | null) =>
     invoke<GroupNode>("create_database", { path, password, keyfile }),
+  settings: () => invoke<Settings>("get_settings"),
+  setSettings: (settings: Settings) => invoke<Settings>("set_settings", { new: settings }),
   lastDatabase: () => invoke<Prefs>("last_database"),
   totp: (id: string) => invoke<TotpCode | null>("totp", { id }),
   generatePassword: (o: PasswordOptions) => invoke<Generated>("generate_password", { ...o }),
