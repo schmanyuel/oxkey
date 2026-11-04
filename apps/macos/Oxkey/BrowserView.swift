@@ -271,6 +271,15 @@ private struct FlatSidebar: NSViewRepresentable {
             if let root = window.contentView?.superview { FlatSidebar.flatten(root) }
             coordinator.schedule(window)
             guard coordinator.observer == nil else { return }
+            // The sidebar's scroll pocket paints a grey block until the first resize of the split view
+            // (the first layout is 1 pt too large). Do that resize once, by 1 pt and back.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak window] in
+                guard let split = window?.contentView?.superview.flatMap(FlatSidebar.splitView(in:)),
+                      let sidebar = split.arrangedSubviews.first else { return }
+                let width = sidebar.frame.width
+                split.setPosition(width + 1, ofDividerAt: 0)
+                DispatchQueue.main.async { split.setPosition(width, ofDividerAt: 0) }
+            }
             coordinator.observer = NotificationCenter.default.addObserver(
                 forName: NSWindow.didUpdateNotification, object: window, queue: .main
             ) { [weak coordinator, weak window] _ in
@@ -279,6 +288,11 @@ private struct FlatSidebar: NSViewRepresentable {
                 }
             }
         }
+    }
+
+    fileprivate static func splitView(in view: NSView) -> NSSplitView? {
+        if let split = view as? NSSplitView, split.arrangedSubviews.count >= 3 { return split }
+        return view.subviews.lazy.compactMap(splitView(in:)).first
     }
 
     fileprivate static func flatten(_ view: NSView) {
