@@ -9,7 +9,7 @@ APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
-.PHONY: build install test extension notices
+.PHONY: build install test extension notices push cron
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -60,3 +60,6 @@ cron: build
 	  if pgrep -xq Oxkey; then echo "Oxkey is still running; quit it and run make install again."; exit 1; fi
 	rm -rf /Applications/Oxkey.app
 	ditto $(APP) /Applications/Oxkey.app
+
+push:
+	git push && git push github
