@@ -1,4 +1,5 @@
 import { OxkeyClient, OxkeyError } from './native.js';
+import { mentionsSite } from './site.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -305,7 +306,8 @@ async function recheckPending() {
 }
 
 const cardView = (login, error = null) => (
-  { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error });
+  { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error,
+    ...(mentionsSite(login.url, login.password) ? { weak: true } : {}) });
 
 // Applies a choice of the save card or the popup; `report(error)` shows a failed save there.
 // True when the choice was applied. With `onSaved`, a saved login calls it instead of closing the card.

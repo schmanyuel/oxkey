@@ -123,6 +123,8 @@ const SAVE_ERRORS = {
   error: 'Could not save. Press Enter to try again.',
 };
 
+const WEAK_NOTE = 'This password contains the site\'s name, which is easy to guess. Consider a generated one.';
+
 // Group tree as select options, children indented under their parent.
 export const groupOptions = (group, depth = 0) => [
   [group.id, '  '.repeat(depth) + group.name],
@@ -144,6 +146,7 @@ export function renderChoices(view) {
   $('choice').replaceChildren(...options.map(([id, label]) => new Option(label, id)));
   if (keep && options.some(([id]) => id === keep)) $('choice').value = keep;
   $('keep').hidden = kind !== 'replaces_existing';
-  $('error').hidden = !view.error;
-  $('error').textContent = SAVE_ERRORS[view.error] ?? '';
+  const note = SAVE_ERRORS[view.error] ?? (view.weak ? WEAK_NOTE : '');
+  $('error').hidden = !note;
+  $('error').textContent = note;
 }
