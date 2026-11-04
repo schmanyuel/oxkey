@@ -37,8 +37,6 @@ All items below are committed follow-ups, roughly in order.
 - [x] macOS Password AutoFill extension (ASCredentialProviderViewController): URL matching in the
   core, encrypted copy shared through the app group, Touch ID or password on every request.
   Opt-in build (`OXKEY_AUTOFILL=1`) until there is a paid Developer Program team
-- [ ] AutoFill: key file databases, one-time codes (macOS 15 `prepareOneTimeCodeCredentialList`);
-  needs a paid team, deferred
 - [x] Passkeys: store and view (KeePassXC `KPEX_PASSKEY_*` fields, Bitwarden JSON import), private key
   only after Touch ID
 - [ ] Passkeys: sign in and create through the AutoFill extension (needs a paid team), export via
