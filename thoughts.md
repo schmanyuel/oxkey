@@ -7,3 +7,4 @@
 - [ ] Verschlüsselungsstärke abklären mit Claude. Vergleichen mit KeepassXC, multiple Iterations etc. 
 - [ ] What about Keyfile? Be able to generate one.
 - [ ] More settings freedom and availablity in general.
+- [ ] Passkey Support auf die Reihe kriegen, aktuell etwas clunky.
