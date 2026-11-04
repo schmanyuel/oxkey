@@ -32,6 +32,8 @@ final class BrowserBridge {
     private let openGenerator: () -> Void
     private let confirmOwner: (_ reason: String) async -> Bool
     private let defaults: UserDefaults
+    /// Off: the extension falls back to the browser's own passkey dialog (it treats "invalid" and an empty list as "not here").
+    private var passkeysOn: Bool { defaults.bool(forKey: Preferences.browserPasskeys) }
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
@@ -47,6 +49,16 @@ final class BrowserBridge {
     private let authenticated = NSHashTable<Connection>.weakObjects()
     /// A pairing prompt is showing: further `pair` requests are denied instead of stacking prompts.
     private var prompting = false
+    /// A passkey Touch ID sheet is showing: a second request (a page calling twice) is denied, not stacked.
+    private var passkeyPrompting = false
+
+    /// `confirmOwner` for one passkey request at a time.
+    private func confirmPasskey(_ reason: String) async throws {
+        guard !passkeyPrompting else { throw Failure.denied }
+        passkeyPrompting = true
+        defer { passkeyPrompting = false }
+        guard await confirmOwner(reason) else { throw Failure.denied }
+    }
 
     init(session: VaultSession, pairing: BrowserPairing,
          confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
@@ -219,9 +231,11 @@ final class BrowserBridge {
             if case .created(let id) = saved { created.insert(id) }
             return Kinded(saved)
         case "passkey_list":
+            guard passkeysOn else { return ["passkeys": [PasskeyChoice]()] }
             let found = try session.passkeys(url: need(r.url), rpId: need(r.rpId), allowIds: r.allowIds ?? [])
             return ["passkeys": found.map(PasskeyChoice.init)]
         case "passkey_assert":
+            guard passkeysOn else { throw Failure.invalid }
             let hash = try need(r.clientDataHash.flatMap { Data(base64Encoded: $0) })
             let (url, rpId) = try (need(r.url), need(r.rpId))
             // fails before any prompt for a site the passkeys do not fit
@@ -237,15 +251,16 @@ final class BrowserBridge {
             } else {
                 throw matches.isEmpty ? Failure.notFound : Failure.invalid
             }
-            guard await confirmOwner("sign in to \(rpId) with a passkey") else { throw Failure.denied }
+            try await confirmPasskey("sign in to \(rpId) with a passkey")
             // the user may have locked the database while the prompt was showing
             guard session.state == .unlocked else { throw Failure.locked }
             return AssertionReply(try session.passkeyAssertion(entryId: id, url: url, rpId: rpId, clientDataHash: hash))
         case "passkey_create":
+            guard passkeysOn else { throw Failure.invalid }
             let (url, rpId) = try (need(r.url), need(r.rpId))
             // fails before the prompt for a site the relying party does not fit
             _ = try session.passkeys(url: url, rpId: rpId, allowIds: [])
-            guard await confirmOwner("create a passkey for \(rpId)") else { throw Failure.denied }
+            try await confirmPasskey("create a passkey for \(rpId)")
             guard session.state == .unlocked else { throw Failure.locked }
             return CreatedReply(try session.createPasskey(
                 url: url, rpId: rpId, rpName: r.rpName ?? "", userName: r.userName ?? "",

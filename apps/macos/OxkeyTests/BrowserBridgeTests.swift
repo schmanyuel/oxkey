@@ -121,6 +121,16 @@ final class BrowserBridgeTests: XCTestCase {
         return try XCTUnwrap(group.entries.first?.id)
     }
 
+    func testPasskeysOffHandsOverToBrowser() async throws {
+        _ = try addPasskey()
+        try await authenticate()
+        defaults.set(false, forKey: Preferences.browserPasskeys)
+        let list = try await result("passkey_list", ["url": "https://example.com/", "rp_id": "example.com"])
+        XCTAssertEqual((list["passkeys"] as? [Any])?.count, 0)
+        try await expect("invalid", "passkey_assert", ["url": "https://example.com/", "rp_id": "example.com", "client_data_hash": "AAAA"])
+        try await expect("invalid", "passkey_create", ["url": "https://example.com/", "rp_id": "example.com"])
+    }
+
     func testPasskeySignIn() async throws {
         let id = try addPasskey()
         try await authenticate()

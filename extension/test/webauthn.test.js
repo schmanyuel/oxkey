@@ -19,7 +19,7 @@ function page({ answer, activation = true }) {
     w.AuthenticatorAssertionResponse = getterOnly(['clientDataJSON', 'authenticatorData', 'signature', 'userHandle']);
     w.TextEncoder = TextEncoder;
     Object.defineProperty(w, 'crypto', { value: globalThis.crypto });
-    Object.defineProperty(w.navigator, 'userActivation', { value: { isActive: activation } });
+    Object.defineProperty(w.navigator, 'userActivation', { value: { hasBeenActive: activation } });
     w.AuthenticatorAttestationResponse = getterOnly(['clientDataJSON', 'attestationObject']);
     Object.defineProperty(w.navigator, 'credentials', {
       value: { get: async () => 'browser', create: async () => 'browser' },

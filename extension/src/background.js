@@ -586,8 +586,15 @@ async function passkeySignIn(msg, sender) {
       id: p.entry_id, title: p.username || p.title, sub: p.username && p.title !== msg.rpId ? p.title : '',
     })));
   if (!entry_id) return { cancelled: true };
-  return client.request('passkey_assert', { ...site, allow_ids, entry_id, client_data_hash: msg.clientDataHash });
+  return asked(client.request('passkey_assert', { ...site, allow_ids, entry_id, client_data_hash: msg.clientDataHash }));
 }
+
+// The app may still be showing its Touch ID sheet when the request times out or the connection
+// drops; handing the page to the browser then stacks the browser's dialog on top of it.
+const asked = (request) => request.catch((e) => {
+  if (e?.code === 'timeout' || e?.code === 'disconnected') return { cancelled: true };
+  throw e;
+});
 
 // --- Passkey picker card ---
 // Shown like the save card: an extension page in an iframe at the top right of the page, which
@@ -654,9 +661,9 @@ async function passkeyCreate(msg, sender) {
     if (passkeys.length) return { excluded: true };
   }
   const text = (v) => (typeof v === 'string' ? v : '');
-  return client.request('passkey_create', {
+  return asked(client.request('passkey_create', {
     ...site, rp_name: text(msg.rpName), user_name: text(msg.userName), user_handle: text(msg.userHandle),
-  });
+  }));
 }
 
 api.commands?.onCommand.addListener(async (command, tab) => {

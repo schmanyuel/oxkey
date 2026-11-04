@@ -67,10 +67,11 @@
     return out;
   }
 
-  // Only a user-initiated request in the top frame; autofill-style (conditional) requests,
-  // iframes and aborted requests stay with the browser.
+  // Only a request in the top frame of a page the user has interacted with (hasBeenActive, not the
+  // 5 s isActive: sites fetch the challenge first, and the click is stale by then); autofill-style
+  // (conditional) requests, iframes and aborted requests stay with the browser.
   const handled = (options) => options?.publicKey && options.mediation !== 'conditional'
-    && window.top === window && !options.signal?.aborted && navigator.userActivation?.isActive;
+    && window.top === window && !options.signal?.aborted && navigator.userActivation?.hasBeenActive;
 
   async function clientData(type, pk) {
     const json = new TextEncoder().encode(JSON.stringify({

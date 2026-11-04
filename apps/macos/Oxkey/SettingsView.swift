@@ -19,6 +19,8 @@ enum Preferences {
     static let downloadIcons = "downloadIcons"
     /// Bool: the browser extension may talk to the app (manifests written, socket open). Off by default.
     static let browserIntegration = "browserIntegration"
+    /// Bool: the browser extension may answer sites' passkey sign-in and creation; off hands them to the browser.
+    static let browserPasskeys = "browserPasskeys"
     /// String: path of the database opened or created last, chosen again at launch.
     static let lastDatabase = "lastDatabase"
     /// Int: days after typing the master password until Touch ID asks for it again; 0 = never.
@@ -30,7 +32,7 @@ enum Preferences {
         defaults.register(defaults: [
             autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true, downloadIcons: true,
             passwordPromptDays: 7,
-            browserIntegration: false,
+            browserIntegration: false, browserPasskeys: true,
             quickSearchKeyCode: Int(Shortcut.standard.keyCode),
             quickSearchModifiers: Int(Shortcut.standard.modifiers),
         ])
@@ -48,6 +50,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.quickSearchKeyCode) private var keyCode = Int(Shortcut.standard.keyCode)
     @AppStorage(Preferences.quickSearchModifiers) private var modifiers = Int(Shortcut.standard.modifiers)
     @AppStorage(Preferences.browserIntegration) private var browserIntegration = false
+    @AppStorage(Preferences.browserPasskeys) private var browserPasskeys = true
     @Environment(QuickSearch.self) private var quickSearch
     @Environment(BrowserService.self) private var browser
 
@@ -116,6 +119,8 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Browser integration", isOn: $browserIntegration)
+                Toggle("Use passkeys from Oxkey", isOn: $browserPasskeys)
+                    .disabled(!browserIntegration)
                 ForEach(browser.paired) { paired in
                     LabeledContent {
                         Button("Remove") { browser.removePairing(id: paired.id) }
@@ -127,7 +132,7 @@ struct SettingsView: View {
             } header: {
                 Text("Browser")
             } footer: {
-                Text("Lets the Oxkey extension in Brave, Helium, Chrome, Chromium, Vivaldi, Arc, Edge and Firefox fill and save logins. The extension is installed separately; each browser is paired once.")
+                Text("Lets the Oxkey extension in Brave, Helium, Chrome, Chromium, Vivaldi, Arc, Edge and Firefox fill and save logins and sign in with passkeys (with passkeys off, sites get the browser's own dialog). The extension is installed separately; each browser is paired once.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

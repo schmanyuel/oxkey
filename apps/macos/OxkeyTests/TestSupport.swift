@@ -27,6 +27,7 @@ extension XCTestCase {
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         defaults.set(autoSave, forKey: Preferences.autoSave)
+        defaults.set(true, forKey: Preferences.browserPasskeys)
         return defaults
     }
 
