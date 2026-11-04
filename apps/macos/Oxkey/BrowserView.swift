@@ -272,6 +272,13 @@ private struct FlatSidebar: NSViewRepresentable {
             if let root = window.contentView?.superview { FlatSidebar.flatten(root) }
             coordinator.schedule(window)
             guard coordinator.observer == nil else { return }
+            // AppKit builds the grey toolbar backdrop after the first layout, and an idle window
+            // posts no update that would trigger a pass: repeat a few times after the start
+            for delay in [0.5, 1, 2, 4] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak window] in
+                    if let root = window?.contentView?.superview { FlatSidebar.flatten(root) }
+                }
+            }
             coordinator.observer = NotificationCenter.default.addObserver(
                 forName: NSWindow.didUpdateNotification, object: window, queue: .main
             ) { [weak coordinator, weak window] _ in
