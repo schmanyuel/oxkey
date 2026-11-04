@@ -339,14 +339,13 @@ private struct IdleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable().frame(width: 96, height: 96)
-                .accessibilityHidden(true)
-            Text(session.fileURL?.deletingPathExtension().lastPathComponent ?? "Oxkey")
-                .font(.system(size: 24, weight: .bold)).lineLimit(1).truncationMode(.middle)
-                .padding(.top, 14)
+            OxkeyMark().frame(width: 88, height: 88).accessibilityHidden(true)
+            Text("Oxkey").font(.system(size: 30, weight: .bold)).padding(.top, 12)
+            Text(session.fileURL?.deletingPathExtension().lastPathComponent ?? "")
+                .font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.middle).padding(.top, 6)
             let n = session.allEntries.count
-            Text("\(n) \(n == 1 ? "entry" : "entries")").foregroundStyle(.secondary).padding(.top, 2)
+            Text("\(n) \(n == 1 ? "entry" : "entries")").font(.subheadline).foregroundStyle(.tertiary).padding(.top, 1)
 
             VStack(spacing: 2) {
                 row("New Entry", "plus", "\u{2318}N") { session.beginNewEntry() }
@@ -377,6 +376,25 @@ private struct IdleView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(IdleRowStyle())
+    }
+}
+
+/// The Oxkey mark without the app-icon plate: a vault-door ring around a keyhole, on the same
+/// 100-unit grid as `scripts/make-app-icon.swift`.
+private struct OxkeyMark: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let k = size.width / 100
+            func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+            let ember = GraphicsContext.Shading.color(HorizonBackground.glow)
+            ctx.stroke(Path(ellipseIn: CGRect(x: 23 * k, y: 23 * k, width: 54 * k, height: 54 * k)),
+                       with: ember, lineWidth: 7 * k)
+            ctx.fill(Path(ellipseIn: CGRect(x: 42 * k, y: 36 * k, width: 16 * k, height: 16 * k)), with: ember)
+            var stem = Path()
+            stem.move(to: p(46, 47)); stem.addLine(to: p(54, 47))
+            stem.addLine(to: p(57, 66)); stem.addLine(to: p(43, 66)); stem.closeSubpath()
+            ctx.fill(stem, with: ember)
+        }
     }
 }
 
@@ -513,6 +531,12 @@ struct BrowserView: View {
         .scrollContentBackground(.hidden)
         .flatToolbar()
         .fadeUnderToolbar()
+        // Esc leaves the entry and shows the idle screen again
+        .onKeyPress(.escape) {
+            guard session.selectedEntryId != nil else { return .ignored }
+            session.selectedEntryId = nil
+            return .handled
+        }
         .overlay {
             if entries.isEmpty {
                 if session.isSearching {
