@@ -6,6 +6,12 @@ set -eu
 cd "$(dirname "$0")/.."
 export PATH="/opt/homebrew/opt/llvm/bin:/usr/local/opt/llvm/bin:$PATH"
 T=x86_64-pc-windows-msvc
+# lld-link embeds the manifest (build.rs) through `mt.exe`; llvm-mt does the same job.
+SHIM=$(mktemp -d); trap 'rm -rf "$SHIM"' EXIT
+for d in /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin; do
+  [ -x "$d/llvm-mt" ] && ln -s "$d/llvm-mt" "$SHIM/mt.exe"
+done
+export PATH="$SHIM:$PATH"
 cargo xwin build --release --target $T -p oxkey-native-host
 cd apps/desktop
 [ -d node_modules ] || npm ci
