@@ -7,7 +7,7 @@
 
 <br>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-E8643C?style=flat-square)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-E8643C?style=flat-square)](LICENSE)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1C1C21?style=flat-square&logo=apple&logoColor=white)
 ![Rust core](https://img.shields.io/badge/core-Rust-1C1C21?style=flat-square&logo=rust&logoColor=white)
 ![KDBX 3.1 and 4](https://img.shields.io/badge/KDBX-3.1%20%7C%204-1C1C21?style=flat-square)
@@ -155,4 +155,4 @@ compatibility tests. It has not had an independent security audit.
 
 ## License
 
-[MIT](LICENSE), Copyright (c) 2026 schmanyuel. Dependencies are MIT, Apache-2.0 or BSD licensed, plus MPL-2.0 for the unmodified UniFFI. Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which the app also ships (app menu > Third-Party Notices). The passphrase generator uses the [EFF large wordlist](https://www.eff.org/dice) (CC BY 3.0, Electronic Frontier Foundation), embedded unmodified as `core/src/eff_large_wordlist.txt`.
+[GPL-3.0](LICENSE), Copyright (c) 2026 schmanyuel. Dependencies are MIT, Apache-2.0 or BSD licensed, plus MPL-2.0 for the unmodified UniFFI. Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which the app also ships (app menu > Third-Party Notices). The passphrase generator uses the [EFF large wordlist](https://www.eff.org/dice) (CC BY 3.0, Electronic Frontier Foundation), embedded unmodified as `core/src/eff_large_wordlist.txt`.

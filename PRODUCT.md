@@ -20,7 +20,7 @@ Oxkey is a native KDBX password manager. The macOS app exists; the Windows (late
 
 ## Positioning
 
-A KeePass-compatible manager whose format, crypto and edit logic live in one MIT-licensed Rust core shared by every client, with no account, no server and no network access except an explicit icon download.
+A KeePass-compatible manager whose format, crypto and edit logic live in one GPL-3.0-licensed Rust core shared by every client, with no account, no server and no network access except an explicit icon download.
 
 ## Operating Context
 
