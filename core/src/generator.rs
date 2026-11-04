@@ -180,7 +180,8 @@ mod tests {
         let g = generate_passphrase(6, "-".into()).unwrap();
         let words: Vec<&str> = g.password.split('-').collect();
         assert_eq!(words.len(), 6);
-        assert!(words.iter().all(|w| WORDLIST.contains(&format!("\t{w}\n"))));
+        // line by line: a Windows checkout may have CRLF line endings
+        assert!(words.iter().all(|w| WORDLIST.lines().any(|l| l.split('\t').nth(1) == Some(*w))));
         assert!((g.entropy_bits - 6.0 * 7776f64.log2()).abs() < 1e-9);
         assert!(generate_passphrase(0, "-".into()).is_err());
     }
