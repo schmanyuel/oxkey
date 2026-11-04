@@ -3,7 +3,9 @@ import { EntryDetail } from "../api";
 import { buildDraft, Draft, draftChanged, validateFields } from "../logic";
 import { Icon } from "./Icon";
 import { IconButton } from "./Buttons";
+import { EntryIcon } from "./EntryIcon";
 import { Generator } from "./Generator";
+import { IconChoice, IconPicker } from "./IconPicker";
 import { PasswordInput } from "./PasswordInput";
 
 function initial(d: EntryDetail | null): Draft {
@@ -20,7 +22,7 @@ function initial(d: EntryDetail | null): Draft {
 }
 
 export function Editor(p: {
-  detail: EntryDetail | null; onSave: (draft: Draft) => Promise<boolean>; onCancel: () => void;
+  detail: EntryDetail | null; onSave: (draft: Draft, icon: IconChoice | null) => Promise<boolean>; onCancel: () => void;
   /** Browser calls this on Esc: closes at once when nothing changed, otherwise asks first. */
   escRef: { current: () => void };
 }) {
@@ -30,8 +32,10 @@ export function Editor(p: {
   const [busy, setBusy] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [icon, setIcon] = useState<IconChoice | null>(null);
+  const [picking, setPicking] = useState(false);
   const start = useRef(initial(p.detail));
-  p.escRef.current = () => (draftChanged(start.current, f, tags) ? setDiscarding(true) : p.onCancel());
+  p.escRef.current = () => (draftChanged(start.current, f, tags) || icon ? setDiscarding(true) : p.onCancel());
   const lastRow = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setF((x) => ({ ...x, [k]: v }));
   const setField = (i: number, patch: Partial<Draft["custom_fields"][number]>) =>
@@ -44,7 +48,7 @@ export function Editor(p: {
     if (problem) return setError(problem);
     setError("");
     setBusy(true);
-    const ok = await p.onSave(buildDraft(f, tags));
+    const ok = await p.onSave(buildDraft(f, tags), icon);
     if (!ok) setBusy(false);
   }
 
@@ -56,6 +60,22 @@ export function Editor(p: {
       }}
     >
       <h2 class="detail-title">{p.detail ? "Edit entry" : "New entry"}</h2>
+      <div class="field">
+        <span class="icon-row">
+          <EntryIcon
+            icon={icon && "builtin" in icon ? { Builtin: { index: icon.builtin } } : p.detail?.icon ?? { Builtin: { index: 0 } }}
+            title={f.title} size="large"
+          />
+          <span class="muted">{icon && "image" in icon ? `Image: ${icon.image.split(/[\\/]/).pop()}` : ""}</span>
+          <button type="button" class="btn small" aria-expanded={picking} onClick={() => setPicking((x) => !x)}>Icon…</button>
+        </span>
+        {picking && (
+          <IconPicker
+            current={icon && "builtin" in icon ? icon.builtin : p.detail && "Builtin" in p.detail.icon ? p.detail.icon.Builtin.index : null}
+            allowImage onPick={(c) => { setIcon(c); setPicking(false); }} onClose={() => setPicking(false)}
+          />
+        )}
+      </div>
       <div class="field">
         <label for="ed-title">Title</label>
         <input id="ed-title" class="input" autoFocus value={f.title} onInput={(e) => set("title", e.currentTarget.value)} />

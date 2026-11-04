@@ -3,7 +3,7 @@ import { api, EntryIcon as Ic } from "../api";
 import { Icon, IconName } from "./Icon";
 
 /** KeePass' 69 built-in icons in index order, as the closest glyphs we draw (same idea as the Mac's SF Symbol table). */
-const BUILTIN: IconName[] = [
+export const BUILTIN: IconName[] = [
   "key", "globe", "alert", "server", "star", "person", "code", "edit", "wifi", "person",
   "doc", "doc", "wifi", "key", "bolt", "doc", "star", "download", "server", "mail",
   "gear", "clip", "doc", "server", "bolt", "download", "server", "server", "help", "lock",

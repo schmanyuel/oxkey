@@ -12,6 +12,7 @@ import { EmptyKind, EntryList } from "./EntryList";
 import { Groups } from "./Groups";
 import { clearIconCache } from "./EntryIcon";
 import { Icon } from "./Icon";
+import type { IconChoice } from "./IconPicker";
 import { Notice, SaveBanner, SaveState, Shortcuts, StatusBar } from "./StatusBar";
 
 interface Editing { detail: EntryDetail | null; groupId: string }
@@ -158,10 +159,15 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
     if (detail && detail.id === selectedId && !binSet.has(detail.group_id)) setEditing({ detail, groupId: detail.group_id });
   }
 
-  async function saveDraft(d: Draft): Promise<boolean> {
+  async function saveDraft(d: Draft, icon: IconChoice | null): Promise<boolean> {
     if (!editing) return false;
     const id = await edit(api.saveEntry(editing.groupId, { ...d, custom_fields: d.custom_fields, tags: d.tags }));
     if (id === undefined) return false;
+    if (icon) {
+      await edit("builtin" in icon
+        ? api.setEntryIcon(id, { Builtin: { index: icon.builtin } })
+        : api.setEntryIconImage(id, icon.image));
+    }
     setEditing(null);
     await select(id);
     return true;

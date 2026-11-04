@@ -194,3 +194,9 @@ dialog.settings p { margin: 0 0 8px; }
 dialog.settings hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 dialog.settings select.input { width: 100%; }
 dialog.settings section + section { margin-top: 0; }
+
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
+.icon-cell { height: 34px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text); }
+.icon-cell:hover { background: var(--tile); }
+.icon-cell.on { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.icon-row { display: flex; align-items: center; gap: 10px; }

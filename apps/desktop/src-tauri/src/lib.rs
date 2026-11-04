@@ -172,6 +172,23 @@ fn add_attachment(app: AppHandle, session: SessionState, id: String, path: Strin
 }
 
 #[tauri::command]
+fn set_entry_icon(app: AppHandle, session: SessionState, id: String, icon: oxkey_core::EntryIcon) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.set_entry_icon(id, icon))
+}
+
+#[tauri::command]
+fn set_group_icon(app: AppHandle, session: SessionState, id: String, icon: oxkey_core::EntryIcon) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.set_group_icon(id, icon))
+}
+
+/// Uses a PNG file (at most 256 KB; the core checks) as the entry's icon.
+#[tauri::command]
+fn set_entry_icon_image(app: AppHandle, session: SessionState, id: String, path: String) -> Result<Edited<String>, ApiError> {
+    let png = std::fs::read(&path).map_err(|e| ApiError::new("io", &e.to_string()))?;
+    mutate(&app, &session, |v| v.set_entry_icon_image(id, png))
+}
+
+#[tauri::command]
 fn remove_attachment(app: AppHandle, session: SessionState, id: String, name: String) -> Result<Edited<()>, ApiError> {
     mutate(&app, &session, |v| v.remove_attachment(id, name))
 }
@@ -654,6 +671,39 @@ fn spawn_idle_lock(app: AppHandle) {
     });
 }
 
+/// Puts the main window back where the user left it, unless that place is off every screen now.
+fn restore_window(app: &AppHandle, w: &tauri::WebviewWindow) {
+    let Some(st) = app.path().app_config_dir().ok().and_then(|d| prefs::load(&d).window) else { return };
+    let on_screen = w.available_monitors().unwrap_or_default().iter().any(|m| {
+        let (p, z) = (m.position(), m.size());
+        // the window's title bar corner must be reachable
+        st.x + 40 >= p.x && st.x + 40 < p.x + z.width as i32 && st.y >= p.y && st.y < p.y + z.height as i32 - 40
+    });
+    let _ = w.set_size(tauri::PhysicalSize::new(st.width.max(720), st.height.max(480)));
+    if on_screen {
+        let _ = w.set_position(tauri::PhysicalPosition::new(st.x, st.y));
+    }
+    if st.maximized {
+        let _ = w.maximize();
+    }
+}
+
+/// Remembers the window's place. While maximized only the flag changes, so un-maximizing comes
+/// back to the old size; a minimized window has no meaningful position and is skipped.
+fn remember_window(app: &AppHandle, w: &tauri::WebviewWindow) {
+    if w.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(pos), Ok(size), Ok(maximized)) = (w.outer_position(), w.inner_size(), w.is_maximized()) else { return };
+    let Ok(dir) = app.path().app_config_dir() else { return };
+    prefs::update(&dir, |p| {
+        p.window = Some(match (maximized, p.window) {
+            (true, Some(old)) => prefs::WindowState { maximized: true, ..old },
+            _ => prefs::WindowState { x: pos.x, y: pos.y, width: size.width, height: size.height, maximized },
+        });
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -665,6 +715,7 @@ pub fn run() {
             // A password manager's window should not show up in screenshots or screen shares.
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_content_protected(true);
+                restore_window(app.handle(), &w);
             }
             spawn_idle_lock(app.handle().clone());
             setup_quick_search(app.handle())?;
@@ -695,6 +746,9 @@ pub fn run() {
             // and the webview asks whether to quit anyway.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle().clone();
+                if let Some(w) = app.get_webview_window("main") {
+                    remember_window(&app, &w);
+                }
                 if app.state::<Mutex<Session>>().lock().is_ok_and(|s| {
                     s.vault().is_ok_and(|(v, _)| v.is_dirty())
                 }) {
@@ -724,6 +778,9 @@ pub fn run() {
             save_attachment,
             add_attachment,
             remove_attachment,
+            set_entry_icon,
+            set_group_icon,
+            set_entry_icon_image,
             lock_database,
             force_quit,
             hide_quick,

@@ -4,6 +4,7 @@ import { allEntries, findBin, findGroup, groupColorIndex, groupIds, groupSymbol 
 import { IconButton } from "./Buttons";
 import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
+import { IconPicker } from "./IconPicker";
 
 type Mode = { kind: "new" | "rename" | "delete" } | null;
 export type Edit = <T>(p: Promise<Edited<T>>) => Promise<T | undefined>;
@@ -37,6 +38,7 @@ export function Groups(p: {
 }) {
   const [mode, setMode] = useState<Mode>(null);
   const [text, setText] = useState("");
+  const [picking, setPicking] = useState(false);
   const treeRef = useRef<HTMLUListElement>(null);
   const bin = findBin(p.tree, p.binId);
   const all = rows(p.tree, bin);
@@ -119,6 +121,7 @@ export function Groups(p: {
         <h2 class="pane-title">Groups</h2>
         <IconButton small icon="folderPlus" label="New Group" title="New Group" onClick={() => { setText(""); setMode({ kind: "new" }); }} />
         <IconButton small icon="edit" label="Rename Group (F2)" title="Rename Group (F2)" disabled={!canRename} onClick={startRename} />
+        <IconButton small icon="star" label="Group Icon" title="Group Icon" disabled={!canRename} pressed={picking} onClick={() => setPicking((x) => !x)} />
         <IconButton small icon="trash" label="Delete Group" title="Delete Group" disabled={!canDelete} onClick={() => setMode({ kind: "delete" })} />
       </div>
       {mode?.kind === "new" && <div class="pane-note">{nameInput("Name")}</div>}
@@ -130,6 +133,13 @@ export function Groups(p: {
             <button class="btn small" onClick={() => setMode(null)}>Cancel</button>
           </div>
         </div>
+      )}
+      {picking && group && (
+        <IconPicker
+          current={"Builtin" in group.icon ? group.icon.Builtin.index : null} allowImage={false}
+          onClose={() => setPicking(false)}
+          onPick={(c) => { if ("builtin" in c) { setPicking(false); void p.edit(api.setGroupIcon(group.id, { Builtin: { index: c.builtin } })); } }}
+        />
       )}
       <ul class="tree" role="tree" aria-label="Groups" ref={treeRef} onKeyDown={onKey}>
         {all.map((r) => {
