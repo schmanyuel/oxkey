@@ -269,14 +269,53 @@ fn search(session: SessionState, query: String) -> Result<Vec<EntrySummary>, Api
     Ok(lock(&session).vault()?.0.search(query))
 }
 
-/// The passkey's private key never goes to the webview.
+/// An entry as the webview sees it: the TOTP settings (secret key included) stay in Rust.
+#[derive(Serialize)]
+struct EntryView {
+    #[serde(flatten)]
+    detail: EntryDetail,
+    has_totp: bool,
+}
+
+/// The passkey's private key and the TOTP secret never go to the webview.
 #[tauri::command]
-fn entry(session: SessionState, id: String) -> Result<EntryDetail, ApiError> {
+fn entry(session: SessionState, id: String) -> Result<EntryView, ApiError> {
     let mut detail = lock(&session).vault()?.0.entry(id)?;
     if let Some(p) = detail.passkey.as_mut() {
         p.private_key.clear();
     }
-    Ok(detail)
+    let before = detail.custom_fields.len();
+    detail.custom_fields.retain(|f| !oxkey_core::is_totp_field(f.key.clone()));
+    let has_totp = detail.custom_fields.len() != before;
+    Ok(EntryView { detail, has_totp })
+}
+
+/// Checks a secret key or `otpauth://` URI the way saving does, so the editor can say so at once.
+#[tauri::command]
+fn check_totp(input: String) -> Result<(), ApiError> {
+    oxkey_core::set_totp(vec![], input, String::new(), String::new())?;
+    Ok(())
+}
+
+/// The webview's custom fields hold no TOTP settings. Puts the entry's own back, or applies
+/// `totp` (a secret key or URI; empty removes; `None` keeps what is there).
+fn with_totp(vault: &Vault, mut draft: EntryDraft, totp: Option<String>) -> Result<EntryDraft, ApiError> {
+    let existing = match &draft.id {
+        Some(id) => vault.entry(id.clone())?.custom_fields,
+        None => vec![],
+    };
+    let (kept, others): (Vec<_>, Vec<_>) =
+        existing.into_iter().partition(|f| oxkey_core::is_totp_field(f.key.clone()));
+    if draft.custom_fields.is_none() && totp.is_none() {
+        return Ok(draft);
+    }
+    let mut fields = draft.custom_fields.take().unwrap_or(others);
+    fields.extend(match totp {
+        None => kept,
+        Some(input) => oxkey_core::set_totp(kept, input, draft.title.clone(), draft.username.clone())?,
+    });
+    draft.custom_fields = Some(fields);
+    Ok(draft)
 }
 
 #[derive(Serialize, Clone)]
@@ -355,8 +394,12 @@ fn save_entry(
     session: SessionState,
     group_id: String,
     draft: EntryDraft,
+    totp: Option<String>,
 ) -> Result<Edited<String>, ApiError> {
-    mutate(&app, &session, |v| v.save_entry(group_id, draft))
+    mutate(&app, &session, |v| {
+        let draft = with_totp(v, draft, totp).map_err(|e| VaultError::InvalidOperation { message: e.message })?;
+        v.save_entry(group_id, draft)
+    })
 }
 
 #[tauri::command]
@@ -772,6 +815,7 @@ pub fn run() {
             get_settings,
             set_settings,
             totp,
+            check_totp,
             generate_password,
             generate_passphrase,
             custom_icon,
@@ -931,5 +975,37 @@ mod tests {
             .unwrap();
         assert_eq!(edited.value.entries, 1);
         assert!(edited.dirty);
+    }
+
+    #[test]
+    fn editor_saves_keep_set_and_remove_totp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.kdbx").to_str().unwrap().to_string();
+        let vault = Vault::create(path, PASSWORD.into(), None).unwrap();
+        let root = vault.root().id;
+        let draft = |id: Option<String>| EntryDraft {
+            id,
+            title: "Site".into(),
+            username: "me".into(),
+            password: "pw".into(),
+            url: String::new(),
+            notes: String::new(),
+            custom_fields: Some(vec![]),
+            tags: None,
+        };
+        let code = |id: &str| oxkey_core::totp(vault.entry(id.into()).unwrap().custom_fields, 0).unwrap();
+
+        let d = with_totp(&vault, draft(None), Some("jbsw y3dp ehpk 3pxp".into())).unwrap();
+        let id = vault.save_entry(root, d).unwrap();
+        assert!(code(&id).is_some());
+        // an edit that does not touch the one-time code keeps it
+        let d = with_totp(&vault, draft(Some(id.clone())), None).unwrap();
+        vault.save_entry(vault.root().id, d).unwrap();
+        assert!(code(&id).is_some());
+        // an empty input removes it
+        let d = with_totp(&vault, draft(Some(id.clone())), Some(String::new())).unwrap();
+        vault.save_entry(vault.root().id, d).unwrap();
+        assert!(code(&id).is_none());
+        assert!(check_totp("not base32 !!".into()).is_err());
     }
 }

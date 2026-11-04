@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import { EntryDetail } from "../api";
+import { api, EntryDetail, errorOf } from "../api";
 import { buildDraft, Draft, draftChanged, validateFields } from "../logic";
 import { Icon } from "./Icon";
 import { IconButton } from "./Buttons";
@@ -22,7 +22,7 @@ function initial(d: EntryDetail | null): Draft {
 }
 
 export function Editor(p: {
-  detail: EntryDetail | null; onSave: (draft: Draft, icon: IconChoice | null) => Promise<boolean>; onCancel: () => void;
+  detail: EntryDetail | null; onSave: (draft: Draft, extras: { icon: IconChoice | null; totp: string | null }) => Promise<boolean>; onCancel: () => void;
   /** Browser calls this on Esc: closes at once when nothing changed, otherwise asks first. */
   escRef: { current: () => void };
 }) {
@@ -34,12 +34,30 @@ export function Editor(p: {
   const [generating, setGenerating] = useState(false);
   const [icon, setIcon] = useState<IconChoice | null>(null);
   const [picking, setPicking] = useState(false);
+  // One-time code: null = unchanged, "" = remove, otherwise the secret key or URI to set on save.
+  const [totp, setTotp] = useState<string | null>(null);
+  const [settingUp, setSettingUp] = useState(false);
+  const [totpText, setTotpText] = useState("");
+  const [totpError, setTotpError] = useState("");
+  const hasTotp = totp === null ? !!p.detail?.has_totp : totp !== "";
   const start = useRef(initial(p.detail));
-  p.escRef.current = () => (draftChanged(start.current, f, tags) || icon ? setDiscarding(true) : p.onCancel());
+  p.escRef.current = () => (draftChanged(start.current, f, tags) || icon || totp !== null ? setDiscarding(true) : p.onCancel());
   const lastRow = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setF((x) => ({ ...x, [k]: v }));
   const setField = (i: number, patch: Partial<Draft["custom_fields"][number]>) =>
     set("custom_fields", f.custom_fields.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+  async function applyTotp() {
+    try {
+      await api.checkTotp(totpText);
+      setTotp(totpText.trim());
+      setTotpText("");
+      setTotpError("");
+      setSettingUp(false);
+    } catch (e) {
+      setTotpError(errorOf(e).message);
+    }
+  }
 
   async function submit(e?: Event) {
     e?.preventDefault();
@@ -48,7 +66,7 @@ export function Editor(p: {
     if (problem) return setError(problem);
     setError("");
     setBusy(true);
-    const ok = await p.onSave(buildDraft(f, tags), icon);
+    const ok = await p.onSave(buildDraft(f, tags), { icon, totp });
     if (!ok) setBusy(false);
   }
 
@@ -97,6 +115,32 @@ export function Editor(p: {
       <div class="field">
         <label for="ed-notes">Notes</label>
         <textarea id="ed-notes" class="textarea" value={f.notes} onInput={(e) => set("notes", e.currentTarget.value)} />
+      </div>
+      <div class="field">
+        <span class="label">One-Time Code</span>
+        <span class="icon-row">
+          <span class="muted">
+            {totp === "" ? "Will be removed" : totp !== null ? "Will be set when you save" : hasTotp ? "Set up" : "Not set up"}
+          </span>
+          <button type="button" class="btn small" aria-expanded={settingUp} onClick={() => setSettingUp((x) => !x)}>
+            {hasTotp ? "Change…" : "Set Up…"}
+          </button>
+          {hasTotp && <button type="button" class="btn small" onClick={() => { setTotp(""); setSettingUp(false); }}>Remove</button>}
+        </span>
+        {settingUp && (
+          <div class="gen" role="group" aria-label="Set up the one-time code">
+            <label for="ed-totp">Secret key or otpauth:// link</label>
+            <textarea
+              id="ed-totp" class="textarea" rows={2} spellcheck={false} autoComplete="off" autoFocus value={totpText}
+              placeholder="JBSW Y3DP EHPK 3PXP  or  otpauth://totp/…" onInput={(e) => setTotpText(e.currentTarget.value)}
+            />
+            <p class="inline-error" role="alert">{totpError}</p>
+            <div class="row-line">
+              <button type="button" class="btn small primary" disabled={!totpText.trim()} onClick={() => void applyTotp()}>Use</button>
+              <button type="button" class="btn small" onClick={() => { setSettingUp(false); setTotpError(""); }}>Cancel</button>
+            </div>
+          </div>
+        )}
       </div>
       <fieldset class="custom">
         <legend>Custom fields</legend>

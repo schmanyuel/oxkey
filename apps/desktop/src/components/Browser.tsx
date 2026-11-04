@@ -52,7 +52,6 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
     : group.entries;
   const title = q ? "Search results" : groupId === "all" ? "All Entries" : group?.name ?? "";
   const emptyKind: EmptyKind = q ? "search" : groupId === "all" ? "database" : group?.id === bin?.id ? "bin" : "group";
-  const selectedSummary = items.find((e) => e.id === selectedId) ?? allEntries(tree).find((e) => e.id === selectedId);
 
   function notify(text: string, error = false) {
     setNotice({ text, error });
@@ -159,9 +158,9 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
     if (detail && detail.id === selectedId && !binSet.has(detail.group_id)) setEditing({ detail, groupId: detail.group_id });
   }
 
-  async function saveDraft(d: Draft, icon: IconChoice | null): Promise<boolean> {
+  async function saveDraft(d: Draft, { icon, totp }: { icon: IconChoice | null; totp: string | null }): Promise<boolean> {
     if (!editing) return false;
-    const id = await edit(api.saveEntry(editing.groupId, { ...d, custom_fields: d.custom_fields, tags: d.tags }));
+    const id = await edit(api.saveEntry(editing.groupId, { ...d, custom_fields: d.custom_fields, tags: d.tags }, totp));
     if (id === undefined) return false;
     if (icon) {
       await edit("builtin" in icon
@@ -316,7 +315,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
             ? <Editor key={editing.detail?.id ?? "new"} detail={editing.detail} onSave={saveDraft} escRef={escEditor} onCancel={() => setEditing(null)} />
             : detail && detail.id === selectedId
             ? <Detail
-                key={detail.id} d={detail} hasTotp={!!selectedSummary?.has_totp} inBin={inBin} copy={copy}
+                key={detail.id} d={detail} hasTotp={detail.has_totp} inBin={inBin} copy={copy}
                 onEdit={openEditor} onDelete={() => void removeEntry()} onRestore={() => void restore()}
                 onSaveAttachment={(n) => void saveAttachment(n)} onRemoveAttachment={(n) => void removeAttachment(n)} onAddAttachment={() => void addAttachment()}
               />

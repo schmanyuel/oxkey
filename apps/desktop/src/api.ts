@@ -46,7 +46,8 @@ export interface EntryDetail {
   icon: EntryIcon;
   attachments: AttachmentInfo[];
   passkey: Passkey | null;
-  // TODO(lead): the detail does not say whether the entry has a TOTP secret; `has_totp` lives on EntrySummary.
+  /** The TOTP settings stay in Rust: the detail only says whether there are any. */
+  has_totp: boolean;
 }
 
 export interface EntryDraft {
@@ -131,8 +132,10 @@ export const api = {
   breachPrefixes: () => invoke<string[]>("breach_prefixes"),
   breachMatches: (prefix: string, response: string) => invoke<BreachHit[]>("breach_matches", { prefix, response }),
   isDirty: () => invoke<boolean>("is_dirty"),
-  saveEntry: (groupId: string, draft: EntryDraft) =>
-    invoke<Edited<string>>("save_entry", { groupId, draft }),
+  /** `totp`: a secret key or otpauth:// URI sets the one-time code, "" removes it, null keeps it. */
+  saveEntry: (groupId: string, draft: EntryDraft, totp: string | null = null) =>
+    invoke<Edited<string>>("save_entry", { groupId, draft, totp }),
+  checkTotp: (input: string) => invoke<void>("check_totp", { input }),
   deleteEntry: (id: string) => invoke<Edited<null>>("delete_entry", { id }),
   restore: (id: string) => invoke<Edited<string>>("restore", { id }),
   emptyRecycleBin: () => invoke<Edited<null>>("empty_recycle_bin"),

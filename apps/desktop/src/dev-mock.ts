@@ -4,7 +4,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { CustomField, EntryDetail, EntryDraft, GroupNode } from "./api";
 
-interface E extends EntryDetail { totp: boolean }
+interface E extends Omit<EntryDetail, "has_totp"> { totp: boolean }
 interface G { id: string; name: string; parent: string | null }
 
 const icon = { Builtin: { index: 0 } };
@@ -95,14 +95,15 @@ export async function install() {
       case "entry": {
         const x = detailOf(args.id);
         if (!x) return err("not_found", "entry not found");
-        const { totp: _t, ...d } = x;
-        return d;
+        const { totp, ...d } = x;
+        return { ...d, has_totp: totp };
       }
       case "save":
         if (failSave) return err("io", "Access to C:\\Users\\you\\Passwords.kdbx was denied. Another program may be using the file.");
         dirty = false;
         return { tree: null };
       case "is_dirty": return dirty;
+      case "check_totp": return /^[A-Za-z2-7 =-]+$|^otpauth:\/\//.test(String(args.input).trim()) ? null : err("invalid_operation", "The secret key is not valid Base32.");
       case "save_entry": {
         const d = args.draft as EntryDraft;
         const old = d.id ? detailOf(d.id) : undefined;

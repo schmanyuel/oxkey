@@ -30,7 +30,7 @@ pub use model::{
     EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved, Passkey,
     PasskeyAssertion, PasskeyCreated, PasskeyMatch,
 };
-pub use totp::{totp, TotpCode};
+pub use totp::{is_totp_field, set_totp, totp, TotpCode};
 pub use vault::Vault;
 
 uniffi::setup_scaffolding!();
