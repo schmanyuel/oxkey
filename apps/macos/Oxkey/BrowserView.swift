@@ -380,6 +380,33 @@ private struct IdleView: View {
     }
 }
 
+/// Esc outside a text field or sheet runs `action`; it returns whether it used the key. The entry list's AppKit table swallows Esc,
+/// so neither onKeyPress nor onExitCommand see it; a local key monitor does.
+private struct EscapeToIdle: NSViewRepresentable {
+    let action: () -> Bool
+
+    final class Coordinator {
+        var monitor: Any?
+        var action: () -> Bool = { false }
+        deinit { monitor.map(NSEvent.removeMonitor) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        let coordinator = context.coordinator
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak view] event in
+            guard event.keyCode == 53, let window = view?.window, event.window === window,
+                  window.attachedSheet == nil, !(window.firstResponder is NSText) else { return event }
+            return coordinator.action() ? nil : event
+        }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { context.coordinator.action = action }
+}
+
 /// The Oxkey mark without the app-icon plate: a vault-door ring around a keyhole, on the same
 /// 100-unit grid as `scripts/make-app-icon.swift`.
 private struct OxkeyMark: View {
@@ -583,8 +610,11 @@ struct BrowserView: View {
         .background(FlatSidebar())
         .searchable(text: $session.searchText, placement: .toolbar, prompt: "Search")
         .focusSearch($searchFocused)
-        // Esc, from any column, leaves the entry and shows the idle screen again
-        .onExitCommand { session.selectedEntryId = nil }
+        .background(EscapeToIdle {
+            guard session.selectedEntryId != nil else { return false }
+            session.selectedEntryId = nil
+            return true
+        })
     }
 
     var body: some View {
