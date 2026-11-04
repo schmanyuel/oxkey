@@ -293,6 +293,7 @@ final class VaultSession {
         iconOffer = nil
         iconSummary = nil
         showsAudit = false
+        showsCredentials = false
         auditReport = nil
         breachCounts = nil
         vault = nil
@@ -949,6 +950,40 @@ final class VaultSession {
         lastSaved = .now
         shareWithAutoFill()
         return true
+    }
+
+    /// The change-master-key sheet is showing.
+    var showsCredentials = false
+
+    /// Replaces password and key file and writes the file right away (the KDF runs off the main
+    /// actor). Touch ID, if set up, is updated to the new credentials. Returns an error message
+    /// for the sheet, nil on success; on failure the old credentials stay in effect.
+    func changeCredentials(password: String, keyfileURL: URL?) async -> String? {
+        guard let vault, let fileURL, !isSaving else { return nil }
+        isSaving = true
+        let token = attempt
+        defer { if token == attempt { isSaving = false } }
+        let keyPath = keyfileURL?.path
+        do {
+            try await Task.detached {
+                try vault.changeCredentials(password: password.isEmpty ? nil : password, keyfilePath: keyPath)
+            }.value
+        } catch {
+            return Self.message(for: error)
+        }
+        guard token == attempt else { return nil }
+        isDirty = vault.isDirty()
+        lastSaved = .now
+        shareWithAutoFill()
+        if hasTouchID(for: fileURL) {
+            do {
+                try touchID.store(.init(password: password, keyfilePath: keyPath), for: fileURL)
+            } catch {
+                touchID.remove(for: fileURL)
+                actionError = "The master key changed, but Touch ID could not be updated and was turned off: \(error.localizedDescription)"
+            }
+        }
+        return nil
     }
 
     /// Gives the AutoFill extension the file as now on disk and the current suggestions, in the

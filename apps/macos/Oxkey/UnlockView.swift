@@ -284,6 +284,13 @@ struct UnlockView: View {
                 Button { self.keyfileURL = nil } label: { Image(systemName: "xmark.circle.fill") }
                     .help("Remove key file")
                     .accessibilityLabel("Remove key file")
+            } else if isCreating {
+                Menu("Key File") {
+                    Button("Choose…") { choose(.keyfile) }
+                    Button("Create…") { createKeyfile() }
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
             } else {
                 Button("Key File…") { choose(.keyfile) }
             }
@@ -296,6 +303,14 @@ struct UnlockView: View {
         .buttonStyle(.plain)
         .font(.caption)
         .foregroundStyle(.secondary)
+    }
+
+    private func createKeyfile() {
+        do {
+            if let url = try KeyFilePanel.createNew() { keyfileURL = url; session.errorMessage = nil }
+        } catch {
+            session.errorMessage = VaultSession.message(for: error)
+        }
     }
 
     private func choose(_ target: ImportTarget) {

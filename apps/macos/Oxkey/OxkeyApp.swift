@@ -69,6 +69,8 @@ struct OxkeyApp: App {
                     .disabled(!session.isDirty || session.isSaving)
                 Button("Save a Copy…") { session.chooseCopyLocation() }
                     .disabled(session.state != .unlocked || session.editor != nil)
+                Button("Change Master Key…") { session.showsCredentials = true }
+                    .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)
                 Button("Lock") { session.requestLock() }
                     .keyboardShortcut("l")
                     .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)

@@ -137,6 +137,30 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .unlocked)
     }
 
+    func testChangeCredentialsAddsGeneratedKeyfile() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Keys.kdbx")
+        let keyfile = dir.appendingPathComponent("Keys.keyx")
+        try generateKeyfile(path: keyfile.path)
+
+        let session = VaultSession(defaults: testDefaults())
+        await session.create(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        let error = await session.changeCredentials(password: "new-pw", keyfileURL: keyfile)
+        XCTAssertNil(error)
+        XCTAssertFalse(session.isDirty)
+
+        session.lock()
+        await session.unlock(fileURL: url, password: "new-pw", keyfileURL: nil)
+        XCTAssertEqual(session.state, .locked, "key file is now required")
+        await session.unlock(fileURL: url, password: "new-pw", keyfileURL: keyfile)
+        XCTAssertEqual(session.state, .unlocked)
+
+        let refused = await session.changeCredentials(password: "", keyfileURL: nil)
+        XCTAssertNotNil(refused)
+    }
+
     func testUnlockOpensAllEntries() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

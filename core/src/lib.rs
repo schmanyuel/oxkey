@@ -7,6 +7,7 @@ mod error;
 mod generator;
 mod import;
 mod keepass_xml;
+mod keyfile;
 mod merge;
 mod model;
 mod onepux;
@@ -23,6 +24,7 @@ pub use generator::{generate_passphrase, generate_password, GeneratedPassword, P
 pub use import::{
     read_csv, read_import, read_import_data, read_import_file, CsvTable, ImportField, ImportResult,
 };
+pub use keyfile::generate_keyfile;
 pub use model::{
     AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
     EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved, Passkey,

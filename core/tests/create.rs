@@ -142,3 +142,47 @@ fn edits_during_save_do_not_block_and_stay_dirty() {
     assert!(!v.is_dirty());
     assert_eq!(titles(&p), ["before", "during"]);
 }
+
+#[test]
+fn generated_keyfile_works_and_is_not_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let k = dir.path().join("new.keyx").to_str().unwrap().to_string();
+    oxkey_core::generate_keyfile(k.clone()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&k).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    assert!(oxkey_core::generate_keyfile(k.clone()).is_err());
+
+    let p = dir.path().join("g.kdbx").to_str().unwrap().to_string();
+    Vault::create(p.clone(), PASSWORD.into(), Some(k.clone())).unwrap();
+    Vault::open(p, Some(PASSWORD.into()), Some(k)).unwrap();
+}
+
+#[test]
+fn change_credentials_adds_and_removes_keyfile() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("c.kdbx").to_str().unwrap().to_string();
+    let v = Vault::create(p.clone(), PASSWORD.into(), None).unwrap();
+
+    v.change_credentials(Some("new-pw".into()), Some(keyfile()))
+        .unwrap();
+    assert!(!v.is_dirty());
+    assert!(Vault::open(p.clone(), Some(PASSWORD.into()), None).is_err());
+    assert!(Vault::open(p.clone(), Some("new-pw".into()), None).is_err());
+    Vault::open(p.clone(), Some("new-pw".into()), Some(keyfile())).unwrap();
+
+    // later saves keep the new key
+    v.save().unwrap();
+    v.change_credentials(Some("new-pw".into()), None).unwrap();
+    Vault::open(p.clone(), Some("new-pw".into()), None).unwrap();
+
+    // nothing to unlock with, or a missing key file: refused, old credentials stay
+    assert!(v.change_credentials(Some(String::new()), None).is_err());
+    assert!(v
+        .change_credentials(Some("x".into()), Some("/nonexistent.keyx".into()))
+        .is_err());
+    v.save().unwrap();
+    Vault::open(p, Some("new-pw".into()), None).unwrap();
+}

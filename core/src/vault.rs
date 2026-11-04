@@ -206,6 +206,37 @@ impl Vault {
         self.lock().dirty = false;
     }
 
+    /// Replaces the vault's password and key file and saves right away, so the file on disk
+    /// switches to the new credentials in one atomic write (pending edits are saved with it).
+    /// At least one of them is required. On any error the old credentials stay in effect.
+    /// `ChangedOnDisk` if another app changed the file meanwhile: it cannot be merged under a
+    /// different key.
+    pub fn change_credentials(
+        &self,
+        password: Option<String>,
+        keyfile_path: Option<String>,
+    ) -> Result<(), VaultError> {
+        let password = password.filter(|p| !p.is_empty());
+        if password.is_none() && keyfile_path.is_none() {
+            return Err(VaultError::InvalidOperation {
+                message: "a database needs a password or a key file".into(),
+            });
+        }
+        let mut key = DatabaseKey::new();
+        if let Some(p) = &password {
+            key = key.with_password(p);
+        }
+        if let Some(k) = keyfile_path {
+            key = key.with_keyfile(&mut fs::File::open(k)?)?;
+        }
+        let old = std::mem::replace(&mut self.lock().key, key);
+        let saved = self.save();
+        if saved.is_err() {
+            self.lock().key = old;
+        }
+        saved.map(|_| ())
+    }
+
     /// Writes the database back to the file it was opened from, atomically (temp file in the
     /// same directory, fsync, rename). Returns `true` if the file had been changed by another
     /// app and its changes were merged into this database first (the caller reloads its tree),

@@ -654,6 +654,7 @@ struct BrowserView: View {
         }
         .sheet(item: $session.editor) { EntryEditorView(request: $0) }
         .sheet(isPresented: $session.showsAudit) { AuditView() }
+        .sheet(isPresented: $session.showsCredentials) { CredentialsView() }
         .alert(groupDialog?.title ?? "", isPresented: $showGroupDialog) {
             TextField("Name", text: $groupName)
             Button("Cancel", role: .cancel) {}

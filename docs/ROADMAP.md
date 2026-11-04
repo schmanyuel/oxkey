@@ -43,6 +43,8 @@ All items below are committed follow-ups, roughly in order.
   only after Touch ID
 - [ ] Passkeys: sign in and create through the AutoFill extension (needs a paid team), export via
   Credential Exchange (macOS 26)
+- [x] Key files: create one (KeePass XML v2.0, never overwrites a file) when making a database or in
+  File > Change Master Key…, which sets password and key file of an open database and saves at once
 - [ ] YubiKey challenge-response
 - [ ] SSH agent (KeeAgent-compatible)
 - [x] Database audit (weak, reused, HIBP k-anonymity)

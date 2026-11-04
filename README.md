@@ -38,7 +38,7 @@ Oxkey opens, edits and saves standard `.kdbx` files, so the same database keeps 
 
 | Area | What you get |
 |---|---|
-| **Unlock** | Password, key file or both. Touch ID per database, auto-lock on idle, sleep and screen lock. |
+| **Unlock** | Password, key file or both. Create a key file and add, change or remove the master key of an existing database (File > Change Master Key…). Touch ID per database, auto-lock on idle, sleep and screen lock. |
 | **Find** | Search across title, username, URL, notes and tags. Quick Search from any app with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd>. |
 | **Fill** | One-time codes (TOTP, Steam Guard), passkeys, a password generator with character sets or Diceware. The clipboard clears after 30 seconds. |
 | **Keep** | Attachments, entry history with restore, a KeePass-compatible Recycle Bin, custom fields, icons and favicons. |
