@@ -103,6 +103,19 @@ export async function install() {
         dirty = false;
         return { tree: null };
       case "is_dirty": return dirty;
+      case "needs_format_upgrade": return false;
+      case "entry_history": {
+        const x = detailOf(args.id);
+        if (!x) return err("not_found", "entry not found");
+        const { totp, ...d } = x;
+        return [
+          { index: 1, modified: 1767225600, entry: { ...d, has_totp: totp, password: "older-pw", url: "http://old.example" } },
+          { index: 0, modified: 1764547200, entry: { ...d, has_totp: totp, title: "Old title", password: "oldest" } },
+        ];
+      }
+      case "restore_version": return edited(null);
+      case "move_to_group": { const x = detailOf(args.id); if (x) x.group_id = args.groupId; return edited(null); }
+      case "save_copy": case "change_credentials": return null;
       case "check_totp": return /^[A-Za-z2-7 =-]+$|^otpauth:\/\//.test(String(args.input).trim()) ? null : err("invalid_operation", "The secret key is not valid Base32.");
       case "save_entry": {
         const d = args.draft as EntryDraft;

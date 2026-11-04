@@ -10,12 +10,13 @@ const LABEL: Record<SaveState, string> = {
   failed: "Not saved",
 };
 
-export function SaveBanner({ message, onRetry, busy }: { message: string; onRetry: () => void; busy: boolean }) {
+export function SaveBanner({ message, onRetry, onCopy, busy }: { message: string; onRetry: () => void; onCopy: () => void; busy: boolean }) {
   return (
     <div class="banner" role="alert">
       <Icon name="alert" />
       <span class="banner-text"><strong>Your changes are not saved.</strong> {message}</span>
       <button class="btn small" onClick={onRetry} disabled={busy}>{busy ? "Retrying…" : "Retry"}</button>
+      <button class="btn small" onClick={onCopy}>Save a Copy…</button>
     </div>
   );
 }

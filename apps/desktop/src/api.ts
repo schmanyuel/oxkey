@@ -96,6 +96,8 @@ export interface Settings {
   quick_shortcut: string;
 }
 
+export interface HistoryVersion { index: number; modified: number | null; entry: EntryDetail }
+
 export const api = {
   state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
@@ -135,6 +137,14 @@ export const api = {
   /** `totp`: a secret key or otpauth:// URI sets the one-time code, "" removes it, null keeps it. */
   saveEntry: (groupId: string, draft: EntryDraft, totp: string | null = null) =>
     invoke<Edited<string>>("save_entry", { groupId, draft, totp }),
+  entryHistory: (id: string) => invoke<HistoryVersion[]>("entry_history", { id }),
+  restoreVersion: (id: string, index: number) => invoke<Edited<null>>("restore_version", { id, index }),
+  moveToGroup: (id: string, groupId: string) => invoke<Edited<null>>("move_to_group", { id, groupId }),
+  saveCopy: (path: string) => invoke<void>("save_copy", { path }),
+  changeCredentials: (password: string | null, keyfile: string | null) =>
+    invoke<void>("change_credentials", { password, keyfile }),
+  needsFormatUpgrade: () => invoke<boolean>("needs_format_upgrade"),
+  upgradeFormat: () => invoke<Edited<null>>("upgrade_format"),
   checkTotp: (input: string) => invoke<void>("check_totp", { input }),
   deleteEntry: (id: string) => invoke<Edited<null>>("delete_entry", { id }),
   restore: (id: string) => invoke<Edited<string>>("restore", { id }),

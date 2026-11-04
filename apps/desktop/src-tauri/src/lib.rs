@@ -290,6 +290,71 @@ fn entry(session: SessionState, id: String) -> Result<EntryView, ApiError> {
     Ok(EntryView { detail, has_totp })
 }
 
+/// Older versions of an entry, newest first, with the same redactions as `entry`.
+#[tauri::command]
+fn entry_history(session: SessionState, id: String) -> Result<Vec<oxkey_core::HistoryVersion>, ApiError> {
+    let mut versions = lock(&session).vault()?.0.entry_history(id)?;
+    for v in &mut versions {
+        v.entry.custom_fields.retain(|f| !oxkey_core::is_totp_field(f.key.clone()));
+        if let Some(p) = v.entry.passkey.as_mut() {
+            p.private_key.clear();
+        }
+    }
+    versions.sort_by_key(|v| std::cmp::Reverse(v.index));
+    Ok(versions)
+}
+
+#[tauri::command]
+fn restore_version(app: AppHandle, session: SessionState, id: String, index: u32) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.restore_version(id, index))
+}
+
+/// Moves an entry or a group into another group.
+#[tauri::command]
+fn move_to_group(app: AppHandle, session: SessionState, id: String, group_id: String) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.move_to_group(id, group_id))
+}
+
+/// Writes the database as it is in memory to a new file, so a failed save never costs the edits.
+#[tauri::command]
+async fn save_copy(session: SessionState<'_>, path: String) -> Result<(), ApiError> {
+    let vault = lock(&session).vault()?.0;
+    blocking(move || -> Result<(), ApiError> {
+        let bytes = vault.to_bytes()?;
+        std::fs::write(path, bytes).map_err(|e| ApiError::new("io", &e.to_string()))
+    })
+    .await?
+}
+
+/// New master password and/or key file; saves right away (slow: key derivation).
+#[tauri::command]
+async fn change_credentials(
+    session: SessionState<'_>,
+    password: Option<String>,
+    keyfile: Option<String>,
+) -> Result<(), ApiError> {
+    let (vault, token) = lock(&session).vault()?;
+    blocking(move || vault.change_credentials(password, keyfile)).await??;
+    if !lock(&session).is_current(token) {
+        return Err(ApiError::new("cancelled", "the database was locked meanwhile"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn needs_format_upgrade(session: SessionState) -> Result<bool, ApiError> {
+    Ok(lock(&session).vault()?.0.needs_format_upgrade())
+}
+
+/// KDBX 3 to 4; the caller asked the user first. The next save writes the new format.
+#[tauri::command]
+fn upgrade_format(app: AppHandle, session: SessionState) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| {
+        v.upgrade_format();
+        Ok(())
+    })
+}
+
 /// Checks a secret key or `otpauth://` URI the way saving does, so the editor can say so at once.
 #[tauri::command]
 fn check_totp(input: String) -> Result<(), ApiError> {
@@ -816,6 +881,13 @@ pub fn run() {
             set_settings,
             totp,
             check_totp,
+            entry_history,
+            restore_version,
+            move_to_group,
+            save_copy,
+            change_credentials,
+            needs_format_upgrade,
+            upgrade_format,
             generate_password,
             generate_passphrase,
             custom_icon,

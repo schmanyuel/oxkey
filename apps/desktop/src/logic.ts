@@ -117,3 +117,32 @@ export function groupColorIndex(name: string): number {
   for (const b of new TextEncoder().encode(name.toLowerCase())) h = Math.imul(h ^ b, 16777619) >>> 0;
   return h % 8;
 }
+
+/** Every group an entry can move to (the Recycle Bin and what is inside it excluded), as "Parent / Child". */
+export function groupPaths<T extends Node<T>>(root: T, binId: string | null): { id: string; label: string }[] {
+  const out: { id: string; label: string }[] = [];
+  const walk = (g: T, path: string) => {
+    if (g.id === binId) return;
+    out.push({ id: g.id, label: path });
+    g.children.forEach((c) => walk(c, `${path} / ${c.name}`));
+  };
+  walk(root, root.name);
+  return out;
+}
+
+/** Names of the fields that differ between two versions of an entry. */
+export function changedFields(
+  a: { title: string; username: string; password: string; url: string; notes: string; tags: string[]; custom_fields: { key: string; value: string }[] },
+  b: typeof a,
+): string[] {
+  const out: string[] = [];
+  if (a.title !== b.title) out.push("Title");
+  if (a.username !== b.username) out.push("Username");
+  if (a.password !== b.password) out.push("Password");
+  if (a.url !== b.url) out.push("URL");
+  if (a.notes !== b.notes) out.push("Notes");
+  if (a.tags.join("\n") !== b.tags.join("\n")) out.push("Tags");
+  const fa = JSON.stringify(a.custom_fields.map((f) => [f.key, f.value]));
+  if (fa !== JSON.stringify(b.custom_fields.map((f) => [f.key, f.value]))) out.push("Custom fields");
+  return out;
+}

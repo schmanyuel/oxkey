@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, CopyTarget, CsvTable, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
 import { Audit } from "./Audit";
 import { Import } from "./Import";
-import { allEntries, Draft, findBin, findGroup, groupIds } from "../logic";
+import { allEntries, Draft, findBin, findGroup, groupIds, groupPaths } from "../logic";
 import { IconButton } from "./Buttons";
+import { Database, saveCopyDialog } from "./Database";
 import { Detail, DetailEmpty } from "./Detail";
+import { History } from "./History";
 import { Editor } from "./Editor";
 import { EmptyKind, EntryList } from "./EntryList";
 import { Groups } from "./Groups";
@@ -33,6 +35,8 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
   const [helpOpen, setHelpOpen] = useState(false);
   const [importing, setImporting] = useState<{ name: string; table: CsvTable } | null>(null);
   const [auditing, setAuditing] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [dbOpen, setDbOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const escEditor = useRef<() => void>(() => {});
   const searchRef = useRef<HTMLInputElement>(null);
@@ -193,6 +197,27 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
   // Custom icon images are database content: drop them when the vault closes.
   useEffect(() => clearIconCache, []);
 
+  async function moveEntry(groupId: string) {
+    if (!selectedId) return;
+    if ((await edit(api.moveToGroup(selectedId, groupId))) !== undefined) { notify("Entry moved"); await select(selectedId); }
+  }
+
+  async function restoreVersion(index: number) {
+    if (!selectedId) return;
+    if ((await edit(api.restoreVersion(selectedId, index))) !== undefined) { notify("Version restored"); await select(selectedId); }
+  }
+
+  // A KDBX 3 file is only written as KDBX 4 after the user agrees; until then saving is refused.
+  useEffect(() => {
+    void (async () => {
+      try {
+        if (!(await api.needsFormatUpgrade())) return;
+        const yes = await ask("This database uses the older KDBX 3 format. Upgrade it to KDBX 4 (needed to save changes)? Older versions of KeePass cannot open KDBX 4.", { kind: "warning", okLabel: "Upgrade", cancelLabel: "Not now" });
+        if (yes) await edit(api.upgradeFormat());
+      } catch { /* locked meanwhile */ }
+    })();
+  }, []);
+
   async function removeEntry() {
     if (!selectedId) return;
     const id = selectedId;
@@ -289,11 +314,12 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
           <IconButton icon="save" label="Save now (Ctrl+S)" onClick={() => void saveNow()} />
           <button class="btn quiet" onClick={() => void startImport()}>Import…</button>
           <button class="btn quiet" onClick={() => setAuditing(true)}>Audit</button>
+          <button class="btn quiet" onClick={() => setDbOpen(true)}>Database</button>
           <button class="btn quiet" onClick={onSettings}>Settings</button>
           <IconButton icon="lock" label="Lock database (Ctrl+L)" onClick={() => void lock()} />
         </div>
       </header>
-      {saveError && <SaveBanner message={saveError} busy={saving} onRetry={() => void saveNow()} />}
+      {saveError && <SaveBanner message={saveError} busy={saving} onRetry={() => void saveNow()} onCopy={() => void saveCopyDialog(notify)} />}
       <div class="panes">
         <Groups
           tree={tree} binId={binId} selected={groupId} edit={edit} open={groupsOpen}
@@ -317,6 +343,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
             ? <Detail
                 key={detail.id} d={detail} hasTotp={detail.has_totp} inBin={inBin} copy={copy}
                 onEdit={openEditor} onDelete={() => void removeEntry()} onRestore={() => void restore()}
+                groups={groupPaths(tree, binId)} onMove={(g) => void moveEntry(g)} onHistory={() => setHistoryOpen(true)}
                 onSaveAttachment={(n) => void saveAttachment(n)} onRemoveAttachment={(n) => void removeAttachment(n)} onAddAttachment={() => void addAttachment()}
               />
             : <DetailEmpty />}
@@ -329,6 +356,8 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
           onShow={(id) => { setGroupId("all"); setQuery(""); void select(id); }}
         />
       )}
+      {historyOpen && detail && <History current={detail} onRestore={restoreVersion} onClose={() => setHistoryOpen(false)} />}
+      {dbOpen && <Database onCopy={() => saveCopyDialog(notify)} onNotice={(t) => notify(t)} onClose={() => setDbOpen(false)} />}
       {helpOpen && <Shortcuts />}
       <StatusBar state={state} notice={notice} helpOpen={helpOpen} onHelp={() => setHelpOpen((o) => !o)} />
     </div>

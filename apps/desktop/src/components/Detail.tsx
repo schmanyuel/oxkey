@@ -69,10 +69,13 @@ function Totp({ id, copy }: { id: string; copy: Copy }) {
 export function Detail(p: {
   d: EntryDetail; hasTotp: boolean; inBin: boolean; copy: Copy;
   onEdit: () => void; onDelete: () => void; onRestore: () => void;
+  groups: { id: string; label: string }[]; onMove: (groupId: string) => void; onHistory: () => void;
   onSaveAttachment: (name: string) => void; onRemoveAttachment: (name: string) => void; onAddAttachment: () => void;
 }) {
   const { d } = p;
   const [confirming, setConfirming] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [target, setTarget] = useState(d.group_id);
   return (
     <article class="detail" aria-label={d.title || "Entry"}>
       <header class="detail-head">
@@ -81,9 +84,20 @@ export function Detail(p: {
         <div class="head-actions">
           {p.inBin && <button class="btn" onClick={p.onRestore}><Icon name="restore" />Restore</button>}
           {!p.inBin && <button class="btn" onClick={p.onEdit}><Icon name="edit" />Edit</button>}
+          {!p.inBin && <button class="btn quiet" onClick={() => setMoving((m) => !m)} aria-expanded={moving}>Move…</button>}
+          <button class="btn quiet" onClick={p.onHistory}><Icon name="clock" />History</button>
           <IconButton icon="trash" label={p.inBin ? "Delete Permanently" : "Move to Recycle Bin"} onClick={() => setConfirming(true)} />
         </div>
       </header>
+      {moving && (
+        <div class="confirm move-row" role="group" aria-label="Move entry">
+          <select class="input" aria-label="Group" value={target} onChange={(e) => setTarget(e.currentTarget.value)}>
+            {p.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+          <button class="btn small primary" disabled={target === d.group_id} onClick={() => { setMoving(false); p.onMove(target); }}>Move</button>
+          <button class="btn small" onClick={() => setMoving(false)}>Cancel</button>
+        </div>
+      )}
       {confirming && (
         <div class="confirm" role="group" aria-label="Confirm delete">
           <span>{p.inBin ? "Delete this entry? This cannot be undone." : "Move this entry to the Recycle Bin?"}</span>
