@@ -171,3 +171,23 @@ dialog.settings p { margin: 0 0 8px; }
 .audit-row .entry-text { flex: 1; }
 .tile.small { width: 26px; height: 26px; border-radius: 6px; font-size: var(--fs-s); }
 .bad { color: var(--danger); font-size: var(--fs-s); }
+
+/* built-in glyphs and custom images share the tile's box */
+.tile.glyph .icon { width: 60%; height: 60%; }
+.tile.img { background: transparent; }
+.tile.img img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+.row .tile.small { width: 18px; height: 18px; border-radius: 4px; background: transparent; color: var(--text-2); }
+.row .tile.small.img { background: transparent; }
+
+/* one-time code */
+.otp { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; font-size: var(--fs-l); font-weight: 600; }
+.otp-left { margin-left: 8px; font-size: var(--fs-s); }
+.otp-bar { display: block; height: 2px; margin-top: 4px; background: var(--accent); border-radius: 1px; transition: width 1s linear; }
+
+/* generator popover in the editor */
+.gen { margin-top: 8px; padding: 10px; border-radius: var(--r-block); background: var(--block); border: 1px solid var(--block-line); display: grid; gap: 8px; }
+.gen .row-line { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.gen input[type="range"] { flex: 1; min-width: 6rem; accent-color: var(--accent); }
+.gen .preview { font-family: var(--mono, ui-monospace, monospace); word-break: break-all; }
+.attachments li { display: flex; gap: 6px; align-items: center; }
+.attachments .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

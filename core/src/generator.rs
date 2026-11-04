@@ -23,7 +23,7 @@ pub struct PasswordOptions {
     pub exclude_ambiguous: bool,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record, serde::Serialize)]
 pub struct GeneratedPassword {
     pub password: String,
     /// Strength of the generator settings (not of this particular result), in bits.

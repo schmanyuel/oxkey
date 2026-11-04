@@ -73,6 +73,10 @@ export async function install() {
       locked = false;
       return new Promise((r) => setTimeout(() => r(tree()), 400));
     }
+    if (cmd === "last_database") return { database: "C:\\Users\\demo\\Family.kdbx", keyfile: null };
+    if (cmd === "create_database") { locked = false; return tree(); }
+    if (cmd === "generate_password") return { password: "q7!Lm2-Zx9#vRt4wKp0Y".slice(0, args.length), entropy_bits: 118 };
+    if (cmd === "generate_passphrase") return { password: "tidal-lunar-pepper-gentle-cobalt", entropy_bits: 64.6 };
     if (cmd === "browser_integration") return { enabled: mockBrowser, pairings: mockBrowser ? [{ id: "1", browser: "Brave", paired: 1767225600 }] : [] };
     if (cmd === "set_browser_integration") { mockBrowser = (a as { enabled: boolean }).enabled; return null; }
     if (cmd === "remove_pairing") return null;
@@ -139,6 +143,7 @@ export async function install() {
         } else g.parent = "bin";
         return edited(null);
       }
+      case "totp": return detailOf(args.id)?.totp ? { code: "492039", period: 30, remaining: 30 - (Math.floor(Date.now() / 1000) % 30) } : null;
       case "copy_field": return detailOf(args.id) ? null : err("not_found", "entry not found");
     }
     return err("internal", `unmocked command ${cmd}`);

@@ -38,3 +38,8 @@
 .unlock-links .link:hover { color: var(--text); }
 .keyfile-field { margin-top: 10px; }
 .keyfile-field .input { min-height: 30px; font-size: var(--fs-s); }
+.unlock-logo { width: 72px; height: 72px; justify-self: center; margin-bottom: 14px; border-radius: 16px; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.45)); }
+.unlock .pw-field + .pw-field { margin-top: 10px; }
+.unlock .chip button { border: 0; background: none; color: var(--accent); font-size: var(--fs-s); padding: 0 8px; }
+.keyfile-field { display: flex; gap: 6px; }
+.keyfile-field .input { flex: 1; }

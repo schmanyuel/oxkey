@@ -1,8 +1,9 @@
-import { useState } from "preact/hooks";
-import { CopyTarget, EntryDetail } from "../api";
+import { useEffect, useState } from "preact/hooks";
+import { api, CopyTarget, EntryDetail, TotpCode } from "../api";
 import { formatSize } from "../logic";
 import { useReveal } from "../hooks";
 import { CopyButton, IconButton } from "./Buttons";
+import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
 
 export type Copy = (field: CopyTarget, label: string) => Promise<boolean>;
@@ -33,16 +34,49 @@ function Secret(p: { label: string; value: string; resetKey: string; copy: Copy;
   );
 }
 
+/** The live one-time code: counts down locally and asks the core again when the period rolls over. */
+function Totp({ id, copy }: { id: string; copy: Copy }) {
+  const [t, setT] = useState<TotpCode | null>(null);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    let live = true;
+    let timer = 0;
+    const load = () => api.totp(id).then((c) => {
+      if (!live || !c) return;
+      setT(c);
+      setLeft(c.remaining);
+      timer = window.setTimeout(load, c.remaining * 1000);
+    }).catch(() => {});
+    void load();
+    return () => { live = false; clearTimeout(timer); };
+  }, [id]);
+  useEffect(() => {
+    const i = setInterval(() => setLeft((l) => Math.max(0, l - 1)), 1000);
+    return () => clearInterval(i);
+  }, [t]);
+  if (!t) return <Row label="One-Time Code"><span class="muted">…</span></Row>;
+  return (
+    <Row label="One-Time Code" actions={<CopyButton label="Copy One-Time Code" run={() => copy("totp", "One-time code")} />}>
+      <span>
+        <span class="otp" aria-label={`Code ${t.code}`}>{t.code.length === 6 ? `${t.code.slice(0, 3)} ${t.code.slice(3)}` : t.code}</span>
+        <span class="otp-left muted">{left} s</span>
+        <span class="otp-bar" style={{ width: `${(left / t.period) * 100}%` }} aria-hidden="true" />
+      </span>
+    </Row>
+  );
+}
+
 export function Detail(p: {
   d: EntryDetail; hasTotp: boolean; inBin: boolean; copy: Copy;
   onEdit: () => void; onDelete: () => void; onRestore: () => void;
+  onSaveAttachment: (name: string) => void; onRemoveAttachment: (name: string) => void; onAddAttachment: () => void;
 }) {
   const { d } = p;
   const [confirming, setConfirming] = useState(false);
   return (
     <article class="detail" aria-label={d.title || "Entry"}>
       <header class="detail-head">
-        <span class="tile large" aria-hidden="true">{(d.title.trim()[0] ?? "?").toUpperCase()}</span>
+        <EntryIcon icon={d.icon} title={d.title} size="large" />
         <h2 class="detail-title">{d.title || "(untitled)"}</h2>
         <div class="head-actions">
           {p.inBin && <button class="btn" onClick={p.onRestore}><Icon name="restore" />Restore</button>}
@@ -63,7 +97,7 @@ export function Detail(p: {
           {d.username || <span class="muted">Empty</span>}
         </Row>
         <Secret label="Password" value={d.password} resetKey={d.id} copy={p.copy} field="password" />
-        {p.hasTotp && <Row label="One-Time Code"><span class="muted">This entry has a one-time code.</span></Row>}
+        {p.hasTotp && <Totp id={d.id} copy={p.copy} />}
         <Row label="URL" actions={d.url ? <CopyButton label="Copy URL" run={() => p.copy("url", "URL")} /> : null}>
           {d.url ? <span class="url">{d.url}</span> : <span class="muted">Empty</span>}
         </Row>
@@ -88,11 +122,18 @@ export function Detail(p: {
           <div class="block notes">{d.notes}</div>
         </section>
       )}
-      {d.attachments.length > 0 && (
+      {(d.attachments.length > 0 || !p.inBin) && (
         <section class="section-block">
           <h3 class="sub">Attachments</h3>
           <ul class="block attachments">
-            {d.attachments.map((a) => <li key={a.name}><Icon name="clip" />{a.name} <span class="muted">{formatSize(a.size)}</span></li>)}
+            {d.attachments.map((a) => (
+              <li key={a.name}>
+                <Icon name="clip" /><span class="grow">{a.name} <span class="muted">{formatSize(a.size)}</span></span>
+                <IconButton small icon="download" label={`Save ${a.name}`} onClick={() => p.onSaveAttachment(a.name)} />
+                {!p.inBin && <IconButton small icon="trash" label={`Remove ${a.name}`} onClick={() => p.onRemoveAttachment(a.name)} />}
+              </li>
+            ))}
+            {!p.inBin && <li><button type="button" class="btn small" onClick={p.onAddAttachment}><Icon name="plus" />Add file…</button></li>}
           </ul>
         </section>
       )}

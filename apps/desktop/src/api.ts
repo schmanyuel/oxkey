@@ -66,7 +66,7 @@ export type SessionState = "locked" | "unlocking" | "unlocked";
 /** What every edit command returns. */
 export interface Edited<T> { value: T; tree: GroupNode; dirty: boolean }
 export interface Saved { tree: GroupNode | null }
-export type CopyTarget = "username" | "password" | "url" | { custom: string };
+export type CopyTarget = "username" | "password" | "url" | "totp" | { custom: string };
 
 export type ImportField =
   | "Ignore" | "Title" | "Username" | "Password" | "Url" | "Notes" | "Otp" | "Group" | "Tags" | "Custom"
@@ -81,10 +81,27 @@ export interface BrowserSettings {
   pairings: { id: string; browser: string; paired: number }[];
 }
 
+export interface TotpCode { code: string; period: number; remaining: number }
+export interface Generated { password: string; entropy_bits: number }
+export interface Prefs { database: string | null; keyfile: string | null }
+export interface PasswordOptions {
+  length: number; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean; excludeAmbiguous: boolean;
+}
+
 export const api = {
   state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
     invoke<GroupNode>("unlock", { path, password, keyfile }),
+  createDatabase: (path: string, password: string, keyfile: string | null) =>
+    invoke<GroupNode>("create_database", { path, password, keyfile }),
+  lastDatabase: () => invoke<Prefs>("last_database"),
+  totp: (id: string) => invoke<TotpCode | null>("totp", { id }),
+  generatePassword: (o: PasswordOptions) => invoke<Generated>("generate_password", { ...o }),
+  generatePassphrase: (words: number, separator: string) => invoke<Generated>("generate_passphrase", { words, separator }),
+  customIcon: (id: string) => invoke<string>("custom_icon", { id }),
+  saveAttachment: (id: string, name: string, path: string) => invoke<void>("save_attachment", { id, name, path }),
+  addAttachment: (id: string, path: string) => invoke<Edited<null>>("add_attachment", { id, path }),
+  removeAttachment: (id: string, name: string) => invoke<Edited<null>>("remove_attachment", { id, name }),
   lock: (discard = false) => invoke<void>("lock_database", { discard }),
   browserIntegration: () => invoke<BrowserSettings>("browser_integration"),
   setBrowserIntegration: (enabled: boolean) => invoke<void>("set_browser_integration", { enabled }),
@@ -112,7 +129,6 @@ export const api = {
   renameGroup: (id: string, name: string) => invoke<Edited<null>>("rename_group", { id, name }),
   deleteGroup: (id: string) => invoke<Edited<null>>("delete_group", { id }),
   /** Rust copies the value to the clipboard (and clears it later); the secret never passes through JS. */
-  // TODO(lead): `copy_field` does not exist in src-tauri yet; the argument shape is {id, field}.
   copyField: (id: string, field: CopyTarget) => invoke<void>("copy_field", { id, field }),
 };
 

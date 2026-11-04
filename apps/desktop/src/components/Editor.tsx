@@ -3,6 +3,7 @@ import { EntryDetail } from "../api";
 import { buildDraft, Draft, draftChanged, validateFields } from "../logic";
 import { Icon } from "./Icon";
 import { IconButton } from "./Buttons";
+import { Generator } from "./Generator";
 import { PasswordInput } from "./PasswordInput";
 
 function initial(d: EntryDetail | null): Draft {
@@ -28,6 +29,7 @@ export function Editor(p: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const start = useRef(initial(p.detail));
   p.escRef.current = () => (draftChanged(start.current, f, tags) ? setDiscarding(true) : p.onCancel());
   const lastRow = useRef<HTMLInputElement>(null);
@@ -65,6 +67,8 @@ export function Editor(p: {
       <div class="field">
         <label for="ed-pass">Password</label>
         <PasswordInput id="ed-pass" value={f.password} onInput={(v) => set("password", v)} resetKey={f.id} />
+        <button type="button" class="btn small" aria-expanded={generating} onClick={() => setGenerating((g) => !g)}><Icon name="dice" />Generate…</button>
+        {generating && <Generator onUse={(v) => { set("password", v); setGenerating(false); }} onClose={() => setGenerating(false)} />}
       </div>
       <div class="field">
         <label for="ed-url">URL</label>

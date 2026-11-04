@@ -1,4 +1,4 @@
-import { ask, open as pickFile } from "@tauri-apps/plugin-dialog";
+import { ask, open as pickFile, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, CopyTarget, CsvTable, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
@@ -10,6 +10,7 @@ import { Detail, DetailEmpty } from "./Detail";
 import { Editor } from "./Editor";
 import { EmptyKind, EntryList } from "./EntryList";
 import { Groups } from "./Groups";
+import { clearIconCache } from "./EntryIcon";
 import { Icon } from "./Icon";
 import { Notice, SaveBanner, SaveState, Shortcuts, StatusBar } from "./StatusBar";
 
@@ -166,6 +167,27 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
     return true;
   }
 
+  async function saveAttachment(name: string) {
+    if (!selectedId) return;
+    const path = await saveFile({ defaultPath: name });
+    if (!path) return;
+    try { await api.saveAttachment(selectedId, name, path); notify(`${name} saved`); } catch (e) { fail(e); }
+  }
+
+  async function addAttachment() {
+    if (!selectedId) return;
+    const path = await pickFile({ multiple: false });
+    if (path && (await edit(api.addAttachment(selectedId, path))) !== undefined) await select(selectedId);
+  }
+
+  async function removeAttachment(name: string) {
+    if (!selectedId || !(await ask(`Remove ${name} from this entry? Older versions of the entry keep it.`, { kind: "warning" }))) return;
+    if ((await edit(api.removeAttachment(selectedId, name))) !== undefined) await select(selectedId);
+  }
+
+  // Custom icon images are database content: drop them when the vault closes.
+  useEffect(() => clearIconCache, []);
+
   async function removeEntry() {
     if (!selectedId) return;
     const id = selectedId;
@@ -290,6 +312,7 @@ export function Browser({ initial, onLocked, onSettings }: { initial: GroupNode;
             ? <Detail
                 key={detail.id} d={detail} hasTotp={!!selectedSummary?.has_totp} inBin={inBin} copy={copy}
                 onEdit={openEditor} onDelete={() => void removeEntry()} onRestore={() => void restore()}
+                onSaveAttachment={(n) => void saveAttachment(n)} onRemoveAttachment={(n) => void removeAttachment(n)} onAddAttachment={() => void addAttachment()}
               />
             : <DetailEmpty />}
         </section>

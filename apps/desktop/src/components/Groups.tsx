@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, Edited, GroupNode } from "../api";
+import { api, Edited, EntryIcon as Ic, GroupNode } from "../api";
 import { allEntries, findBin, findGroup, groupColorIndex, groupIds, groupSymbol } from "../logic";
 import { IconButton } from "./Buttons";
+import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
 
 type Mode = { kind: "new" | "rename" | "delete" } | null;
 export type Edit = <T>(p: Promise<Edited<T>>) => Promise<T | undefined>;
 
-interface Row { id: string; name: string; level: number; kind: "all" | "group" | "bin" | "header"; count?: number }
+interface Row { id: string; name: string; level: number; kind: "all" | "group" | "bin" | "header"; count?: number; icon?: Ic }
+
+/** KeePass default folder icons (0 key, 48 and 49 folder) fall back to the name-based glyph. */
+const chosen = (i?: Ic) => i && !("Builtin" in i && [0, 48, 49].includes(i.Builtin.index));
 
 function rows(root: GroupNode, bin: GroupNode | null): Row[] {
   const out: Row[] = [
@@ -16,7 +20,7 @@ function rows(root: GroupNode, bin: GroupNode | null): Row[] {
     { id: root.id, name: root.name, level: 1, kind: "header" },
   ];
   const walk = (g: GroupNode, level: number) => {
-    out.push({ id: g.id, name: g.name, level, kind: "group" });
+    out.push({ id: g.id, name: g.name, level, kind: "group", icon: g.icon });
     g.children.filter((c) => c !== bin).forEach((c) => walk(c, level + 1));
   };
   root.children.filter((c) => c !== bin).forEach((c) => walk(c, 1));
@@ -138,7 +142,9 @@ export function Groups(p: {
               class={`row lvl-${Math.min(r.level, 6)}${sel ? " selected" : ""}`}
               onClick={() => p.onSelect(r.id)}
             >
-              {r.kind === "group"
+              {r.kind === "group" && r.icon && chosen(r.icon)
+                ? <EntryIcon icon={r.icon} title={r.name} size="small" />
+                : r.kind === "group"
                 ? <span class={`gicon g-${groupColorIndex(r.name)}`}><Icon name={groupSymbol(r.name)} /></span>
                 : <span class={`gicon${r.kind === "all" ? " accent" : ""}`}><Icon name={r.kind === "all" ? "stack" : "bin"} /></span>}
               {sel && mode?.kind === "rename" ? nameInput("Group name") : <span class="name">{r.name}</span>}

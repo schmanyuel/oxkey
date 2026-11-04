@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, errorOf, GroupNode, unlockMessage } from "../api";
 import { Icon } from "./Icon";
 import { IconButton } from "./Buttons";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import logo from "../assets/logo.png";
 import { useReveal } from "../hooks";
 
 function stem(path: string): string {
@@ -17,11 +18,19 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [confirm, setConfirm] = useState("");
   const [shown, toggle] = useReveal();
   const pathRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
-  useEffect(() => pathRef.current?.focus(), []);
-  const canSubmit = !busy && path.trim() !== "";
+  // The last database and key file, so a launch is one password away from the vault.
+  useEffect(() => {
+    api.lastDatabase().then((p) => {
+      if (p.database) { setPath((cur) => cur || p.database!); passRef.current?.focus(); } else pathRef.current?.focus();
+      if (p.keyfile) { setKeyfile((cur) => cur || p.keyfile!); setShowKey(true); }
+    }).catch(() => pathRef.current?.focus());
+  }, []);
+  const canSubmit = !busy && path.trim() !== "" && (!creating || (password !== "" && password === confirm));
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -29,8 +38,12 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
     setBusy(true);
     setError("");
     try {
-      const tree = await api.unlock(path.trim(), password || null, keyfile.trim() || null);
+      const key = keyfile.trim() || null;
+      const tree = creating
+        ? await api.createDatabase(path.trim(), password, key)
+        : await api.unlock(path.trim(), password || null, key);
       setPassword("");
+      setConfirm("");
       onOpen(tree);
     } catch (err) {
       setError(unlockMessage(errorOf(err)));
@@ -43,39 +56,80 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
   async function choose() {
     const file = await open({ filters: [{ name: "KeePass database", extensions: ["kdbx"] }] });
     if (file) {
+      setCreating(false);
       setPath(file);
       passRef.current?.focus();
     }
+  }
+
+  async function chooseKeyfile() {
+    const file = await open({});
+    if (file) setKeyfile(file);
+  }
+
+  async function chooseNew() {
+    const file = await save({ defaultPath: "Passwords.kdbx", filters: [{ name: "KeePass database", extensions: ["kdbx"] }] });
+    if (file) {
+      setPath(/\.kdbx$/i.test(file) ? file : `${file}.kdbx`);
+      passRef.current?.focus();
+    }
+  }
+
+  function startCreate() {
+    setCreating(true);
+    setPath("");
+    setPassword("");
+    setConfirm("");
+    setError("");
+    void chooseNew();
   }
 
   return (
     <main class="unlock-screen force-dark">
       <div class="spacer" />
       <form class="unlock" onSubmit={submit}>
-        <h1>{stem(path)}</h1>
+        <img class="unlock-logo" src={logo} alt="" width={72} height={72} />
+        <h1>{creating ? "New Database" : stem(path)}</h1>
         <div class="chip">
           <input
             ref={pathRef} value={path} aria-label="Database file" spellcheck={false}
-            placeholder="Path to a .kdbx file" onInput={(e) => setPath(e.currentTarget.value)}
+            placeholder={creating ? "Where to save the new .kdbx file" : "Path to a .kdbx file"} onInput={(e) => setPath(e.currentTarget.value)}
           />
+          {creating && <button type="button" onClick={chooseNew}>Choose…</button>}
         </div>
         <div class="pw-field">
           <input
             ref={passRef} type={(shown ? "text" : "password") as "text"} value={password} aria-label="Master password"
-            placeholder="Master password" autoComplete="current-password" spellcheck={false}
+            placeholder={creating ? "Choose a master password" : "Master password"} autoComplete={creating ? "new-password" : "current-password"} spellcheck={false}
             onInput={(e) => setPassword(e.currentTarget.value)}
           />
           <IconButton small icon={shown ? "eyeOff" : "eye"} label={shown ? "Hide" : "Reveal (hides after 10 seconds)"} pressed={shown} onClick={toggle} />
-          <button class="go" type="submit" disabled={!canSubmit} aria-label="Unlock" title="Unlock">
-            {busy ? <span class="sr-only">Unlocking…</span> : <Icon name="arrowRight" />}
-          </button>
+          {!creating && (
+            <button class="go" type="submit" disabled={!canSubmit} aria-label="Unlock" title="Unlock">
+              {busy ? <span class="sr-only">Unlocking…</span> : <Icon name="arrowRight" />}
+            </button>
+          )}
         </div>
+        {creating && (
+          <div class="pw-field">
+            <input
+              type={(shown ? "text" : "password") as "text"} value={confirm} aria-label="Repeat master password"
+              placeholder="Repeat the password" autoComplete="new-password" spellcheck={false}
+              onInput={(e) => setConfirm(e.currentTarget.value)}
+            />
+            <button class="go" type="submit" disabled={!canSubmit} aria-label="Create database" title="Create database">
+              {busy ? <span class="sr-only">Creating…</span> : <Icon name="arrowRight" />}
+            </button>
+          </div>
+        )}
+        {creating && confirm !== "" && password !== confirm && <p class="inline-error" role="alert"><Icon name="alert" />The passwords do not match.</p>}
         {showKey && (
           <div class="keyfile-field">
             <input
-              class="input" aria-label="Key file" placeholder="Path to a key file" value={keyfile} spellcheck={false} autoFocus
+              class="input" aria-label="Key file" placeholder={creating ? "Path to an existing key file (optional)" : "Path to a key file"} value={keyfile} spellcheck={false}
               onInput={(e) => setKeyfile(e.currentTarget.value)}
             />
+            <button type="button" class="btn small" onClick={chooseKeyfile}>Browse…</button>
           </div>
         )}
         <p class="inline-error" role="alert">{error && <><Icon name="alert" />{error}</>}</p>
@@ -85,6 +139,10 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
         <button type="button" class="link" onClick={() => setShowKey((s) => !s)} aria-expanded={showKey}>Key File…</button>
         <span aria-hidden="true">·</span>
         <button type="button" class="link" onClick={choose}>Choose Database…</button>
+        <span aria-hidden="true">·</span>
+        {creating
+          ? <button type="button" class="link" onClick={() => { setCreating(false); setError(""); }}>Open Existing…</button>
+          : <button type="button" class="link" onClick={startCreate}>New Database…</button>}
         <span aria-hidden="true">·</span>
         <button type="button" class="link" onClick={onSettings}>Settings…</button>
       </div>

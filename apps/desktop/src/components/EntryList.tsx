@@ -1,6 +1,7 @@
 import { ComponentChildren, Ref } from "preact";
 import { useEffect } from "preact/hooks";
 import { EntrySummary } from "../api";
+import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
 
 export type EmptyKind = "search" | "database" | "group" | "bin";
@@ -79,7 +80,7 @@ export function EntryList(p: {
               onClick={() => { p.onSelect(e.id); document.getElementById("entry-list")?.focus(); }}
               onDblClick={p.onOpen}
             >
-              <span class="tile" aria-hidden="true">{(e.title.trim()[0] ?? "?").toUpperCase()}</span>
+              <EntryIcon icon={e.icon} title={e.title} />
               <span class="entry-text">
                 <span class="entry-title">{e.title || "(untitled)"}</span>
                 <span class="entry-sub muted">{e.username || e.url || " "}</span>

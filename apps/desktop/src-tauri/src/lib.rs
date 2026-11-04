@@ -1,6 +1,7 @@
 mod bridge;
 mod integration;
 mod platform;
+mod prefs;
 mod secrets;
 mod session;
 mod transport;
@@ -35,29 +36,135 @@ fn state(session: SessionState) -> State {
     lock(&session).state()
 }
 
+/// Opens (or creates) a database and makes it the session's. The KDF runs off the lock; a result
+/// from an attempt that was locked away meanwhile is dropped.
+async fn start_session(
+    app: &AppHandle,
+    session: &SessionState<'_>,
+    path: String,
+    keyfile: Option<String>,
+    open: impl FnOnce() -> Result<std::sync::Arc<Vault>, VaultError> + Send + 'static,
+) -> Result<GroupNode, ApiError> {
+    let attempt = lock(session).begin_unlock()?;
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned());
+    let result = blocking(open).await?;
+    // Bound first: a guard in the `match` head would live through the arms and deadlock on the next lock.
+    let finished = lock(session).finish_unlock(attempt, result);
+    match finished {
+        Some(Ok(vault)) => {
+            lock(session).set_database(name);
+            if let Ok(dir) = app.path().app_config_dir() {
+                prefs::store(&dir, &prefs::Prefs { database: Some(path), keyfile });
+            }
+            Ok(vault.root())
+        }
+        Some(Err(e)) => Err(e),
+        None => Err(ApiError::new("cancelled", "the database was locked meanwhile")),
+    }
+}
+
 #[tauri::command]
 async fn unlock(
+    app: AppHandle,
     session: SessionState<'_>,
     path: String,
     password: Option<String>,
     keyfile: Option<String>,
 ) -> Result<GroupNode, ApiError> {
-    let attempt = lock(&session).begin_unlock()?;
-    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned());
-    let result = blocking(move || Vault::open(path, password, keyfile)).await?;
-    // Bound first: a guard in the `match` head would live through the arms and deadlock on the next lock.
-    let finished = lock(&session).finish_unlock(attempt, result);
-    match finished {
-        Some(Ok(vault)) => {
-            lock(&session).set_database(name);
-            Ok(vault.root())
-        }
-        Some(Err(e)) => Err(e),
-        None => Err(ApiError::new(
-            "cancelled",
-            "the database was locked meanwhile",
-        )),
-    }
+    let (p, k) = (path.clone(), keyfile.clone());
+    start_session(&app, &session, path, keyfile, move || Vault::open(p, password, k)).await
+}
+
+/// Writes a new empty KDBX 4 database (replacing a file there; the dialog already asked) and opens it.
+#[tauri::command]
+async fn create_database(
+    app: AppHandle,
+    session: SessionState<'_>,
+    path: String,
+    password: String,
+    keyfile: Option<String>,
+) -> Result<GroupNode, ApiError> {
+    let (p, k) = (path.clone(), keyfile.clone());
+    start_session(&app, &session, path, keyfile, move || Vault::create(p, password, k)).await
+}
+
+/// The database and key file of the last successful unlock, to prefill the unlock screen.
+/// A file that has since been deleted is not offered.
+#[tauri::command]
+fn last_database(app: AppHandle) -> prefs::Prefs {
+    let mut p = app.path().app_config_dir().map(|d| prefs::load(&d)).unwrap_or_default();
+    let gone = |f: &Option<String>| f.as_deref().is_some_and(|f| !std::path::Path::new(f).exists());
+    if gone(&p.database) { p.database = None; }
+    if gone(&p.keyfile) { p.keyfile = None; }
+    p
+}
+
+fn totp_now(fields: Vec<oxkey_core::CustomField>) -> Result<Option<oxkey_core::TotpCode>, ApiError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    Ok(oxkey_core::totp(fields, now)?)
+}
+
+/// The current one-time code of an entry, or `None` when it has no TOTP secret.
+#[tauri::command]
+fn totp(session: SessionState, id: String) -> Result<Option<oxkey_core::TotpCode>, ApiError> {
+    totp_now(lock(&session).vault()?.0.entry(id)?.custom_fields)
+}
+
+#[tauri::command]
+fn generate_password(
+    length: u32, lowercase: bool, uppercase: bool, digits: bool, symbols: bool, exclude_ambiguous: bool,
+) -> Result<oxkey_core::GeneratedPassword, ApiError> {
+    Ok(oxkey_core::generate_password(oxkey_core::PasswordOptions {
+        length, lowercase, uppercase, digits, symbols, exclude_ambiguous,
+    })?)
+}
+
+#[tauri::command]
+fn generate_passphrase(words: u32, separator: String) -> Result<oxkey_core::GeneratedPassword, ApiError> {
+    Ok(oxkey_core::generate_passphrase(words, separator)?)
+}
+
+/// A custom icon as a `data:` URL for an `<img>`. Sniffs PNG/JPEG/GIF/SVG/ICO from the bytes.
+#[tauri::command]
+fn custom_icon(session: SessionState, id: String) -> Result<String, ApiError> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let bytes = lock(&session).vault()?.0.custom_icon(id)?;
+    let mime = match bytes.as_slice() {
+        [0x89, b'P', ..] => "image/png",
+        [0xFF, 0xD8, ..] => "image/jpeg",
+        [b'G', b'I', b'F', ..] => "image/gif",
+        [0, 0, 1, 0, ..] => "image/x-icon",
+        b if b.starts_with(b"<") => "image/svg+xml",
+        _ => "image/png",
+    };
+    Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+}
+
+/// Writes an attachment to a path the user chose.
+#[tauri::command]
+async fn save_attachment(session: SessionState<'_>, id: String, name: String, path: String) -> Result<(), ApiError> {
+    let vault = lock(&session).vault()?.0;
+    blocking(move || -> Result<(), ApiError> {
+        let data = vault.attachment(id, name)?;
+        std::fs::write(path, data).map_err(|e| ApiError::new("io", &e.to_string()))
+    })
+    .await?
+}
+
+/// Attaches a file under its own name (replacing one with that name; the old version goes to history).
+#[tauri::command]
+fn add_attachment(app: AppHandle, session: SessionState, id: String, path: String) -> Result<Edited<()>, ApiError> {
+    let p = std::path::Path::new(&path);
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let data = std::fs::read(p).map_err(|e| ApiError::new("io", &e.to_string()))?;
+    mutate(&app, &session, |v| v.add_attachment(id, name, data))
+}
+
+#[tauri::command]
+fn remove_attachment(app: AppHandle, session: SessionState, id: String, name: String) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| v.remove_attachment(id, name))
 }
 
 /// Saves an unsaved edit so locking or quitting never throws it away.
@@ -95,6 +202,7 @@ enum Field {
     Username,
     Password,
     Url,
+    Totp,
     Custom(String),
 }
 
@@ -103,6 +211,9 @@ enum Field {
 fn copy_field(session: SessionState, id: String, field: Field) -> Result<(), ApiError> {
     let detail = lock(&session).vault()?.0.entry(id)?;
     let text = match field {
+        Field::Totp => totp_now(detail.custom_fields)?
+            .ok_or_else(|| ApiError::new("not_found", "this entry has no one-time code"))?
+            .code,
         Field::Username => detail.username,
         Field::Password => detail.password,
         Field::Url => detail.url,
@@ -559,6 +670,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             state,
             unlock,
+            create_database,
+            last_database,
+            totp,
+            generate_password,
+            generate_passphrase,
+            custom_icon,
+            save_attachment,
+            add_attachment,
+            remove_attachment,
             lock_database,
             force_quit,
             hide_quick,
