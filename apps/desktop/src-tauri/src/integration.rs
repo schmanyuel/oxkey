@@ -78,13 +78,14 @@ pub fn register(data_dir: &Path, on: bool) -> Result<(), String> {
 
 /// Linux browsers read `NativeMessagingHosts/<name>.json` from their own config folder. Only
 /// browsers that are installed (their folder exists) get a manifest; switching off removes it.
-const LINUX_BROWSERS: [(&str, bool); 6] = [
+const LINUX_BROWSERS: [(&str, bool); 7] = [
     (".config/google-chrome", true),
     (".config/chromium", true),
     (".config/BraveSoftware/Brave-Browser", true),
     (".config/microsoft-edge", true),
     (".mozilla", false),
     (".librewolf", false),
+    (".config/librewolf", false), // newer LibreWolf follows XDG
 ];
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -137,15 +138,17 @@ mod tests {
         fs::create_dir_all(home.path().join(".config/chromium")).unwrap();
         fs::create_dir_all(home.path().join(".mozilla")).unwrap();
         fs::create_dir_all(home.path().join(".librewolf")).unwrap();
+        fs::create_dir_all(home.path().join(".config/librewolf")).unwrap();
         let host = Path::new("/usr/bin/oxkey-native-host");
         write_linux_manifests(home.path(), host, true).unwrap();
         let chromium = home.path().join(".config/chromium/NativeMessagingHosts/dev.oxkey.browser.json");
         let firefox = home.path().join(".mozilla/native-messaging-hosts/dev.oxkey.browser.json");
         let librewolf = home.path().join(".librewolf/native-messaging-hosts/dev.oxkey.browser.json");
-        assert!(chromium.is_file() && firefox.is_file() && librewolf.is_file());
+        let librewolf_xdg = home.path().join(".config/librewolf/native-messaging-hosts/dev.oxkey.browser.json");
+        assert!(chromium.is_file() && firefox.is_file() && librewolf.is_file() && librewolf_xdg.is_file());
         assert!(!home.path().join(".config/google-chrome").exists());
         write_linux_manifests(home.path(), host, false).unwrap();
-        assert!(!chromium.exists() && !firefox.exists() && !librewolf.exists());
+        assert!(!chromium.exists() && !firefox.exists() && !librewolf.exists() && !librewolf_xdg.exists());
     }
 
     #[test]
