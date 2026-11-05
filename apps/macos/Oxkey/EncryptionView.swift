@@ -110,6 +110,9 @@ struct EncryptionView: View {
         }
         .padding(20)
         .frame(width: 480)
+        // the main window forces a dark look; without this the sheet's own window can turn light
+        // while the text stays white
+        .preferredColorScheme(.dark)
         .interactiveDismissDisabled(isWorking)
         .onAppear(perform: load)
         .task(id: Measure(memoryMib: memoryMib, unlockMs: unlockMs)) { await measure() }
