@@ -607,7 +607,7 @@ const PICK_MS = 120000;
 const pickers = new Map(); // token -> {tab, site, options, done}
 const toCard = (tab, m) => api.tabs.sendMessage(tab, m, { frameId: 0 }).catch(() => false);
 
-function pickPasskey(tab, site, options) {
+function pickPasskey(tab, site, options, saved = false) {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
   return new Promise((resolve) => {
     let finished = false;
@@ -620,7 +620,7 @@ function pickPasskey(tab, site, options) {
       resolve(id);
     };
     const timer = setTimeout(() => done(null), PICK_MS);
-    pickers.set(token, { token, tab, site, options, done });
+    pickers.set(token, { token, tab, site, options, saved, done });
     toCard(tab, { type: 'card-show', token, page: 'ui/passkey.html' });
   });
 }
@@ -632,7 +632,7 @@ function passkeyPort(port, sender) {
       const found = pickers.get(m.token);
       if (found && found.tab === sender.tab?.id) {
         picker = found;
-        port.postMessage({ type: 'view', site: picker.site, options: picker.options });
+        port.postMessage({ type: 'view', site: picker.site, options: picker.options, ...(picker.saved ? { saved: true } : {}) });
       } else {
         port.disconnect();
       }
@@ -663,9 +663,12 @@ async function passkeyCreate(msg, sender) {
     if (passkeys.length) return { excluded: true };
   }
   const text = (v) => (typeof v === 'string' ? v : '');
-  return asked(client.request('passkey_create', {
+  const created = await asked(client.request('passkey_create', {
     ...site, rp_name: text(msg.rpName), user_name: text(msg.userName), user_handle: text(msg.userHandle),
   }));
+  // Confirm like the save card does; the page gets its answer without waiting for it to close.
+  if (created && !created.cancelled) pickPasskey(sender.tab.id, msg.rpId, [], true);
+  return created;
 }
 
 api.commands?.onCommand.addListener(async (command, tab) => {

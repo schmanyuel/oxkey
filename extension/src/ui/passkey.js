@@ -15,6 +15,15 @@ function choose(li, point) {
 port.onMessage.addListener((m) => {
   if (m.type !== 'view') return;
   $('site').textContent = m.site;
+  if (m.saved) {
+    // Confirmation after a registration: no question, closes by itself (cancel = close the card).
+    $('menu').hidden = true;
+    $('saved').hidden = false;
+    $('live').textContent = 'Passkey saved to Oxkey';
+    port.postMessage({ type: 'resize', height: contentHeight() });
+    setTimeout(() => port.postMessage({ type: 'cancel' }), 1800);
+    return;
+  }
   renderRows(list, m.options);
   list.focus();
   port.postMessage({ type: 'resize', height: contentHeight() });

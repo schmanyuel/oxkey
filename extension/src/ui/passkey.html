@@ -13,7 +13,7 @@
   </style>
 </head>
 <body>
-  <div class="menu">
+  <div id="menu" class="menu">
     <div class="head">
       <svg viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>
       <span id="site"></span>
@@ -22,6 +22,11 @@
     <ul id="list" class="ox-list" role="listbox" tabindex="0" aria-labelledby="question"></ul>
     <div class="sep"></div>
     <div class="hints"><span><kbd>↑</kbd><kbd>↓</kbd> select</span><span><kbd>↵</kbd> sign in</span><span><kbd>esc</kbd> cancel</span></div>
+  </div>
+  <div id="live" role="status" class="sr-only"></div>
+  <div id="saved" class="saved" aria-hidden="true" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3 8.5l3.2 3.2L13 4.8"/></svg>
+    <span>Passkey saved to Oxkey</span>
   </div>
   <script type="module" src="passkey.js"></script>
 </body>

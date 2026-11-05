@@ -199,8 +199,19 @@ test('passkey create: the site comes from the sender, an excluded credential sto
   answers.passkey_create = () => made;
   requests.length = 0;
 
+  tabMessages.length = 0;
   assert.deepEqual(await fromPage({ ...msg, url: 'https://evil.com/' }, sender), made);
   assert.deepEqual(requests.map((r) => r.type), ['passkey_create']);
+  // a "saved" card confirms it; the card page closes itself with `cancel`
+  const [, shown] = tabMessages.find(([, m]) => m.type === 'card-show');
+  assert.equal(shown.page, 'ui/passkey.html');
+  const port = connect('passkey', `chrome-extension://ext/ui/passkey.html#${shown.token}`, { id: 7 });
+  port.send({ type: 'hello', token: shown.token });
+  assert.equal(port.out.at(-1).saved, true);
+  port.send({ type: 'cancel' });
+  await tick();
+  assert.ok(tabMessages.some(([, m]) => m.type === 'card-close' && m.token === shown.token));
+  tabMessages.length = 0;
   assert.deepEqual(
     [requests[0].url, requests[0].rp_id, requests[0].rp_name, requests[0].user_name, requests[0].user_handle],
     ['https://login.example.com/register', 'example.com', 'Example', 'me', 'dXNlcg'],
