@@ -16,6 +16,8 @@ struct SSHKeysView: View {
     @AppStorage(Preferences.sshAgent) private var agentOn = false
     @State private var toRemove: SshKeyInfo?
     @State private var copied = false
+    /// Shown from this sheet: a sheet cannot open a second one from the window behind it.
+    @State private var adding: AddSSHKeyRequest?
 
     private static let configLine = "Host *\n  IdentityAgent ~/.ssh/oxkey-agent.sock\n"
 
@@ -34,6 +36,7 @@ struct SSHKeysView: View {
             .padding(12)
         }
         .frame(width: 520, height: 600)
+        .sheet(item: $adding) { AddSSHKeyView(request: $0).sheetAppearance() }
         .confirmationDialog(
             "Remove the SSH key from \u{201C}\(toRemove?.title ?? "")\u{201D}?",
             isPresented: Binding(get: { toRemove != nil }, set: { if !$0 { toRemove = nil } }),
@@ -51,7 +54,7 @@ struct SSHKeysView: View {
         HStack(alignment: .firstTextBaseline) {
             Text("SSH Keys").font(.title2.weight(.semibold))
             Spacer()
-            Button("Add SSH Key\u{2026}") { session.addingSSHKey = AddSSHKeyRequest() }
+            Button("Add SSH Key\u{2026}") { adding = AddSSHKeyRequest() }
         }
         .padding(16)
     }
@@ -63,7 +66,7 @@ struct SSHKeysView: View {
             } description: {
                 Text("Store a private key on an entry and ssh can use it while this database is unlocked. The key stays encrypted in your database.")
             } actions: {
-                Button("Add SSH Key\u{2026}") { session.addingSSHKey = AddSSHKeyRequest() }
+                Button("Add SSH Key\u{2026}") { adding = AddSSHKeyRequest() }
             }
         } else {
             List(session.sshKeys, id: \.entryId) { row($0) }
