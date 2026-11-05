@@ -652,10 +652,10 @@ struct BrowserView: View {
             }
             .bare()
         }
-        .sheet(item: $session.editor) { EntryEditorView(request: $0) }
-        .sheet(isPresented: $session.showsAudit) { AuditView() }
-        .sheet(isPresented: $session.showsCredentials) { CredentialsView() }
-        .sheet(isPresented: $session.showsEncryption) { EncryptionView() }
+        .sheet(item: $session.editor) { EntryEditorView(request: $0).sheetAppearance() }
+        .sheet(isPresented: $session.showsAudit) { AuditView().sheetAppearance() }
+        .sheet(isPresented: $session.showsCredentials) { CredentialsView().sheetAppearance() }
+        .sheet(isPresented: $session.showsEncryption) { EncryptionView().sheetAppearance() }
         .alert(groupDialog?.title ?? "", isPresented: $showGroupDialog) {
             TextField("Name", text: $groupName)
             Button("Cancel", role: .cancel) {}
@@ -693,6 +693,7 @@ struct BrowserView: View {
                         .keyboardShortcut(.cancelAction)
                         .padding([.horizontal, .bottom], 14)
                 }
+                .sheetAppearance()
             }
         }
         .confirmationDialog("Empty the Recycle Bin?", isPresented: $confirmEmptyBin) {

@@ -22,7 +22,7 @@ struct ImportFlow: ViewModifier {
                     session.report(error)
                 }
             }
-            .sheet(item: $pending) { ImportView(table: $0.table, fileName: $0.fileName) }
+            .sheet(item: $pending) { ImportView(table: $0.table, fileName: $0.fileName).sheetAppearance() }
     }
 }
 

@@ -247,7 +247,7 @@ private struct HistorySection: View {
             }
             .sheet(isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil } })) {
                 if let shown {
-                    HistoryVersionView(entryId: entryId, version: shown)
+                    HistoryVersionView(entryId: entryId, version: shown).sheetAppearance()
                 }
             }
         }
