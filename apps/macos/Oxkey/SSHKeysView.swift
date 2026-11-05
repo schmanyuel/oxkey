@@ -19,7 +19,7 @@ struct SSHKeysView: View {
     /// Shown from this sheet: a sheet cannot open a second one from the window behind it.
     @State private var adding: AddSSHKeyRequest?
 
-    private static let configLine = "Host *\n  IdentityAgent ~/.ssh/oxkey-agent.sock\n"
+    private static let configLine = SSHConfig.line
 
     var body: some View {
         VStack(spacing: 0) {
@@ -117,7 +117,7 @@ struct SSHKeysView: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Use these keys with ssh (SSH agent)", isOn: $agentOn)
             if agentOn {
-                Text("Add this to ~/.ssh/config, then run ssh as usual. Keys are only offered while this database is unlocked.")
+                Text("Add this to ~/.ssh/config (the button backs the file up first), then run ssh as usual. Keys are only offered while this database is unlocked.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .top) {
@@ -132,6 +132,7 @@ struct SSHKeysView: View {
                 }
                 .padding(10)
                 .background(HorizonBackground.card, in: RoundedRectangle(cornerRadius: 8))
+                SSHConfigButton()
             } else {
                 Text("Off: ssh cannot see these keys. Turn it on, then follow the one step shown here.")
                     .font(.caption).foregroundStyle(.secondary)

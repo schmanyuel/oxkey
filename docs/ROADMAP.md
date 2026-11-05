@@ -47,7 +47,7 @@ All items below are committed follow-ups, roughly in order.
 - [x] SSH agent (KeeAgent-compatible): keys from entries with a `KeeAgent.settings` attachment and an OpenSSH
   key attachment (Ed25519, ECDSA P-256, RSA; encrypted keys open with the entry password), socket
   `~/.ssh/oxkey-agent.sock` while unlocked, Touch ID for keys with the confirm constraint. Add a key
-  from File > SSH Keys… or an entry's Attachments area, which lists, switches and removes keys. Not yet: PEM-format
+  from File > SSH Keys… or an entry's Attachments area, which lists, switches and removes keys. "Add to ~/.ssh/config…" backs up and edits the config after asking. Not yet: PEM-format
   keys, loading keys into another agent
 - [x] Database audit (weak, reused, HIBP k-anonymity)
 - [x] Unlock animation: a short transition from the unlock screen into the vault instead of a hard cut

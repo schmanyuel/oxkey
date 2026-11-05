@@ -125,10 +125,10 @@ struct SettingsView: View {
                     LabeledContent("Socket") {
                         Text("~/.ssh/oxkey-agent.sock").textSelection(.enabled)
                     }
+                    SSHConfigButton()
                     Button("Copy ssh config") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(
-                            "Host *\n  IdentityAgent ~/.ssh/oxkey-agent.sock\n", forType: .string)
+                        NSPasteboard.general.setString(SSHConfig.line, forType: .string)
                     }
                     if let error = sshAgent.error {
                         Text(error).font(.caption).foregroundStyle(.red)
@@ -137,7 +137,7 @@ struct SettingsView: View {
             } header: {
                 Text("SSH")
             } footer: {
-                note("Offers the keys of entries that have a KeeAgent.settings attachment (as KeePassXC writes it) while a database is unlocked. Add the copied lines to ~/.ssh/config, or set SSH_AUTH_SOCK to the socket. Keys with a confirm constraint ask for Touch ID on every use.")
+                note("Offers the keys of entries that have a KeeAgent.settings attachment (as KeePassXC writes it) while a database is unlocked. \u{201C}Add to ~/.ssh/config\u{201D} backs up your config and adds the lines at the top; or copy them yourself, or set SSH_AUTH_SOCK to the socket. Keys with a confirm constraint ask for Touch ID on every use.")
             }
             Section {
                 LabeledContent("Cipher, memory and unlock time") {
