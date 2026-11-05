@@ -12,7 +12,7 @@
 ![Rust core](https://img.shields.io/badge/core-Rust-1C1C21?style=flat-square&logo=rust&logoColor=white)
 ![KDBX 3.1 and 4](https://img.shields.io/badge/KDBX-3.1%20%7C%204-1C1C21?style=flat-square)
 
-**[Features](docs/FEATURES.md)** &nbsp;&nbsp; **[Quickstart](#quickstart)** &nbsp;&nbsp; **[Browser extension](#browser-extension)** &nbsp;&nbsp; **[Security](docs/SECURITY.md)** &nbsp;&nbsp; **[Building](docs/BUILDING.md)** &nbsp;&nbsp; **[Roadmap](docs/ROADMAP.md)**
+**[Features](docs/FEATURES.md)** &nbsp;&nbsp; **[Quickstart](#quickstart)** &nbsp;&nbsp; **[Browser extension](#browser-extension)** &nbsp;&nbsp; **[SSH](docs/SSH.md)** &nbsp;&nbsp; **[Security](docs/SECURITY.md)** &nbsp;&nbsp; **[Building](docs/BUILDING.md)** &nbsp;&nbsp; **[Roadmap](docs/ROADMAP.md)**
 
 </div>
 
@@ -149,6 +149,21 @@ The core owns the KDBX format, crypto, the edit model and the atomic save. It wr
 ## Roadmap
 
 The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and an Android app on the same core through Kotlin bindings. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
+
+## Documentation
+
+Everything lives in [`docs/`](docs/); there is no separate wiki.
+
+| Doc | What it covers |
+|---|---|
+| [Features](docs/FEATURES.md) | The complete feature list. |
+| [SSH keys and the SSH agent](docs/SSH.md) | How keys are stored and served to `ssh`, and how to set it up (including the `~/.ssh/config` backup). |
+| [Encryption and security](docs/SECURITY.md) | What protects a database, what does not, and how the settings compare with KeePassXC. |
+| [Building](docs/BUILDING.md) | Build and test the Mac app, the browser extension, and the Windows and Linux app. |
+| [Roadmap](docs/ROADMAP.md) | Ordered backlog; ticked items are shipped. |
+| [Not planned](docs/NOT_PLANNED.md) | Ideas parked on purpose. |
+| [Specs](docs/specs/) | Design specs: [MVP](docs/specs/2026-10-20-weakbox-mvp.md), [browser extension](docs/specs/2026-10-23-browser-extension.md), [desktop port](docs/specs/2026-10-31-desktop-port.md). |
+| [Plans](docs/superpowers/plans/) | Implementation plans of past features. |
 
 ## AI disclosure
 
