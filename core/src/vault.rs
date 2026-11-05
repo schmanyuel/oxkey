@@ -1873,6 +1873,8 @@ fn entry_summary(e: &EntryRef<'_>) -> EntrySummary {
         url: field(e, fields::URL),
         icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
         has_totp: crate::totp::has_totp(&custom_fields(e)),
+        has_passkey: e.get(crate::passkey::PRIVATE_KEY_PEM).is_some_and(|k| !k.trim().is_empty()),
+        has_ssh_key: e.attachment_by_name(ssh::SETTINGS_ATTACHMENT).is_some(),
     }
 }
 

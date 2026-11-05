@@ -65,6 +65,14 @@ export function allEntries<T extends Node<T>>(g: T, skipId?: string): T["entries
   return [...g.entries, ...g.children.flatMap((c) => allEntries(c, skipId))];
 }
 
+/** Automatic sections next to "All Entries": every non-bin entry that has a passkey or an SSH key. */
+export const SMART = {
+  passkeys: { title: "Passkeys", icon: "key", has: (e: { has_passkey: boolean; has_ssh_key: boolean }) => e.has_passkey },
+  sshkeys: { title: "SSH Keys", icon: "server", has: (e: { has_passkey: boolean; has_ssh_key: boolean }) => e.has_ssh_key },
+} as const;
+export type SmartId = keyof typeof SMART;
+export const isSmart = (id: string): id is SmartId => id in SMART;
+
 export function groupIds<T extends Node<T>>(g: T): Set<string> {
   const ids = new Set([g.id]);
   g.children.forEach((c) => groupIds(c).forEach((i) => ids.add(i)));

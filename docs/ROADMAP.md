@@ -71,6 +71,7 @@ directly; no biometrics in the first version.
 - [x] Browser extension bridge (named pipe, host registration, pairing; untested on real Windows)
 - [x] Import, audit, installer (NSIS, per user, bundles `oxkey-native-host.exe`; unsigned, untested on real Windows)
 - [x] Linux build (`.deb`/`.rpm`, pairing secrets in Secret Service, browser manifests per browser; built in CI, untested on a real Linux desktop; no global shortcut or idle lock on Wayland)
+- [x] Desktop sidebar: automatic Passkeys and SSH Keys sections next to All Entries (shown when the database has any; `EntrySummary.has_passkey`/`has_ssh_key`). Not yet in the Mac sidebar
 
 ## Browser
 

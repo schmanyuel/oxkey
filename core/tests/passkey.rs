@@ -255,6 +255,9 @@ fn created_passkey_is_saved_and_signs_in() {
     assert_eq!(&made.attestation_object[..4], &[0xa3, 0x63, b'f', b'm']);
     assert_eq!(made.credential_id.len(), 22);
 
+    let flags = |v: &Vault| v.root().entries.iter().filter(|e| e.has_passkey).count();
+    assert_eq!(flags(&v), 1);
+
     // saved as an entry, found again after a save and reopen, and it signs in
     v.save().unwrap();
     let v = Vault::open(path, Some(PASSWORD.into()), None).unwrap();

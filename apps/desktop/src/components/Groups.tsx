@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, Edited, EntryIcon as Ic, GroupNode } from "../api";
-import { allEntries, findBin, findGroup, groupColorIndex, groupIds, groupSymbol } from "../logic";
+import { allEntries, findBin, SMART, findGroup, groupColorIndex, groupIds, groupSymbol } from "../logic";
 import { IconButton } from "./Buttons";
 import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
@@ -9,14 +9,18 @@ import { IconPicker } from "./IconPicker";
 type Mode = { kind: "new" | "rename" | "delete" } | null;
 export type Edit = <T>(p: Promise<Edited<T>>) => Promise<T | undefined>;
 
-interface Row { id: string; name: string; level: number; kind: "all" | "group" | "bin" | "header"; count?: number; icon?: Ic }
+interface Row { id: string; name: string; level: number; kind: "all" | "smart" | "group" | "bin" | "header"; count?: number; icon?: Ic }
 
 /** KeePass default folder icons (0 key, 48 and 49 folder) fall back to the name-based glyph. */
 const chosen = (i?: Ic) => i && !("Builtin" in i && [0, 48, 49].includes(i.Builtin.index));
 
 function rows(root: GroupNode, bin: GroupNode | null): Row[] {
+  const live = allEntries(root, bin?.id);
   const out: Row[] = [
-    { id: "all", name: "All Entries", level: 1, kind: "all", count: allEntries(root, bin?.id).length },
+    { id: "all", name: "All Entries", level: 1, kind: "all", count: live.length },
+    ...(Object.entries(SMART) as [keyof typeof SMART, (typeof SMART)[keyof typeof SMART]][])
+      .map(([id, m]): Row => ({ id, name: m.title, level: 1, kind: "smart", count: live.filter((e) => m.has(e)).length }))
+      .filter((r) => r.count),
     // like the Mac sidebar, the root is not a row: its name heads its children
     { id: root.id, name: root.name, level: 1, kind: "header" },
   ];
@@ -156,7 +160,7 @@ export function Groups(p: {
                 ? <EntryIcon icon={r.icon} title={r.name} size="small" />
                 : r.kind === "group"
                 ? <span class={`gicon g-${groupColorIndex(r.name)}`}><Icon name={groupSymbol(r.name)} /></span>
-                : <span class={`gicon${r.kind === "all" ? " accent" : ""}`}><Icon name={r.kind === "all" ? "stack" : "bin"} /></span>}
+                : <span class={`gicon${r.kind === "bin" ? "" : " accent"}`}><Icon name={r.kind === "all" ? "stack" : r.kind === "smart" ? SMART[r.id as keyof typeof SMART].icon : "bin"} /></span>}
               {sel && mode?.kind === "rename" ? nameInput("Group name") : <span class="name">{r.name}</span>}
               {r.count !== undefined && <span class="count muted" aria-label={`${r.count} entries`}>{r.count}</span>}
             </li>

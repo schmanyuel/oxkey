@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, CopyTarget, CsvTable, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
 import { Audit } from "./Audit";
 import { Import } from "./Import";
-import { allEntries, Draft, findBin, findGroup, groupIds, groupPaths } from "../logic";
+import { allEntries, Draft, isSmart, SMART, findBin, findGroup, groupIds, groupPaths } from "../logic";
 import { IconButton } from "./Buttons";
 import { Database, saveCopyDialog } from "./Database";
 import { Detail, DetailEmpty } from "./Detail";
@@ -45,17 +45,18 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
 
   const bin = findBin(tree, binId);
   const binSet = useMemo(() => (bin ? groupIds(bin) : new Set<string>()), [tree, binId]);
-  const group = groupId === "all" ? null : findGroup(tree, groupId);
+  const group = groupId === "all" || isSmart(groupId) ? null : findGroup(tree, groupId);
 
   const q = query.trim();
   const items: EntrySummary[] = q
     ? results ?? []
     : groupId === "all" ? allEntries(tree, bin?.id)
+    : isSmart(groupId) ? allEntries(tree, bin?.id).filter((e) => SMART[groupId].has(e))
     : !group ? []
     : group.id === bin?.id ? allEntries(group)
     : group.entries;
-  const title = q ? "Search results" : groupId === "all" ? "All Entries" : group?.name ?? "";
-  const emptyKind: EmptyKind = q ? "search" : groupId === "all" ? "database" : group?.id === bin?.id ? "bin" : "group";
+  const title = q ? "Search results" : groupId === "all" ? "All Entries" : isSmart(groupId) ? SMART[groupId].title : group?.name ?? "";
+  const emptyKind: EmptyKind = q ? "search" : groupId === "all" ? "database" : isSmart(groupId) ? "smart" : group?.id === bin?.id ? "bin" : "group";
 
   function notify(text: string, error = false) {
     setNotice({ text, error });
@@ -272,7 +273,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
   useEffect(() => { api.recycleBinId().then(setBinId).catch(() => {}); }, [tree]);
 
   // A deleted group falls back to All Entries.
-  useEffect(() => { if (groupId !== "all" && !group) setGroupId("all"); }, [tree]);
+  useEffect(() => { if (groupId !== "all" && !isSmart(groupId) && !group) setGroupId("all"); }, [tree]);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   // Global keyboard shortcuts; the ref keeps the handler pointed at the latest closures.

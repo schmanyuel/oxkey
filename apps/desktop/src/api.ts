@@ -10,6 +10,8 @@ export interface EntrySummary {
   url: string;
   icon: EntryIcon;
   has_totp: boolean;
+  has_passkey: boolean;
+  has_ssh_key: boolean;
 }
 
 export interface GroupNode {

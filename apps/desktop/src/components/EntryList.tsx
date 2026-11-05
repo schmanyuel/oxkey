@@ -4,13 +4,14 @@ import { EntrySummary } from "../api";
 import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
 
-export type EmptyKind = "search" | "database" | "group" | "bin";
+export type EmptyKind = "search" | "database" | "group" | "bin" | "smart";
 
 function Empty({ kind, query, onNew }: { kind: EmptyKind; query: string; onNew: () => void }) {
   const text = {
     search: [`No Results for “${query}”`, "Check the spelling or try a new search."],
     database: ["This Group Is Empty", "This database has no entries yet. Everything you change is saved to the file automatically."],
     group: ["This Group Is Empty", "Add an entry here, or pick another group on the left."],
+    smart: ["Nothing Here Yet", "Passkeys and SSH keys saved in this database appear here automatically."],
     bin: ["The Recycle Bin Is Empty", "Deleted entries and groups wait here until you restore them or empty the bin."],
   }[kind];
   return (

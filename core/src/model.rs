@@ -22,6 +22,10 @@ pub struct EntrySummary {
     pub icon: EntryIcon,
     /// The custom fields hold TOTP settings that parse.
     pub has_totp: bool,
+    /// The entry holds a passkey (a KeePassXC private key field).
+    pub has_passkey: bool,
+    /// The entry has an SSH key (`KeeAgent.settings` attachment).
+    pub has_ssh_key: bool,
 }
 
 /// An entry as a suggestion for the system's AutoFill: where and as whom it logs in. No password.

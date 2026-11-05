@@ -41,7 +41,7 @@ export async function install() {
     e("e12", "bin", "Spotify (old)", "family@example.org", "sp-old-11", "https://spotify.com"),
   ];
 
-  const summary = (x: E) => ({ id: x.id, title: x.title, username: x.username, url: x.url, icon, has_totp: x.totp });
+  const summary = (x: E) => ({ id: x.id, title: x.title, username: x.username, url: x.url, icon, has_totp: x.totp, has_passkey: !!x.passkey, has_ssh_key: false });
   const node = (g: G): GroupNode => ({
     id: g.id, name: g.name, icon,
     children: groups.filter((c) => c.parent === g.id).map(node),
