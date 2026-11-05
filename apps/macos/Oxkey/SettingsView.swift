@@ -21,6 +21,8 @@ enum Preferences {
     static let browserIntegration = "browserIntegration"
     /// Bool: the browser extension may answer sites' passkey sign-in and creation; off hands them to the browser.
     static let browserPasskeys = "browserPasskeys"
+    /// Bool: the SSH agent socket (`~/.ssh/oxkey-agent.sock`) serves the keys of the open database. Off by default.
+    static let sshAgent = "sshAgent"
     /// String: path of the database opened or created last, chosen again at launch.
     static let lastDatabase = "lastDatabase"
     /// Int: days after typing the master password until Touch ID asks for it again; 0 = never.
@@ -32,7 +34,7 @@ enum Preferences {
         defaults.register(defaults: [
             autoSave: true, autoLockMinutes: 5, lockOnSleep: true, quickSearch: true, downloadIcons: true,
             passwordPromptDays: 7,
-            browserIntegration: false, browserPasskeys: true,
+            browserIntegration: false, browserPasskeys: true, sshAgent: false,
             quickSearchKeyCode: Int(Shortcut.standard.keyCode),
             quickSearchModifiers: Int(Shortcut.standard.modifiers),
         ])
@@ -51,8 +53,10 @@ struct SettingsView: View {
     @AppStorage(Preferences.quickSearchModifiers) private var modifiers = Int(Shortcut.standard.modifiers)
     @AppStorage(Preferences.browserIntegration) private var browserIntegration = false
     @AppStorage(Preferences.browserPasskeys) private var browserPasskeys = true
+    @AppStorage(Preferences.sshAgent) private var sshAgentOn = false
     @Environment(QuickSearch.self) private var quickSearch
     @Environment(BrowserService.self) private var browser
+    @Environment(SSHAgentService.self) private var sshAgent
     @Environment(VaultSession.self) private var session
     @Environment(\.openWindow) private var openWindow
 
@@ -114,6 +118,26 @@ struct SettingsView: View {
                 Text("Touch ID")
             } footer: {
                 note("Even with Touch ID, so you do not forget it. Touch ID works again after you enter it.")
+            }
+            Section {
+                Toggle("SSH agent", isOn: $sshAgentOn)
+                if sshAgentOn {
+                    LabeledContent("Socket") {
+                        Text("~/.ssh/oxkey-agent.sock").textSelection(.enabled)
+                    }
+                    Button("Copy ssh config") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(
+                            "Host *\n  IdentityAgent ~/.ssh/oxkey-agent.sock\n", forType: .string)
+                    }
+                    if let error = sshAgent.error {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                }
+            } header: {
+                Text("SSH")
+            } footer: {
+                note("Offers the keys of entries that have a KeeAgent.settings attachment (as KeePassXC writes it) while a database is unlocked. Add the copied lines to ~/.ssh/config, or set SSH_AUTH_SOCK to the socket. Keys with a confirm constraint ask for Touch ID on every use.")
             }
             Section {
                 LabeledContent("Cipher, memory and unlock time") {

@@ -112,6 +112,8 @@ final class VaultSession {
     /// Lock/open/quit/close requested while a save was running: done once it finished.
     @ObservationIgnored private var afterSave: PendingAction?
     @ObservationIgnored private var vault: Vault?
+    /// The open vault for the SSH agent; nil while locked.
+    var agentVault: Vault? { vault }
     /// Decoded custom icons by id; read on every row draw, so not observed. Dropped on lock.
     @ObservationIgnored private(set) var iconCache: [String: NSImage] = [:]
     /// Bumped by every unlock and lock; a finished open or save whose token is stale is discarded.

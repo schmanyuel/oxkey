@@ -6,6 +6,7 @@ struct OxkeyApp: App {
     @State private var session: VaultSession
     @State private var quickSearch: QuickSearch
     @State private var browser: BrowserService
+    @State private var sshAgent: SSHAgentService
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
@@ -13,6 +14,7 @@ struct OxkeyApp: App {
         _session = State(initialValue: session)
         _quickSearch = State(initialValue: QuickSearch(session: session))
         _browser = State(initialValue: BrowserService(session: session))
+        _sshAgent = State(initialValue: SSHAgentService(session: session))
     }
 
     var body: some Scene {
@@ -92,7 +94,7 @@ struct OxkeyApp: App {
         }
         .windowResizability(.contentSize)
 
-        Settings { SettingsView().environment(quickSearch).environment(browser).environment(session) }
+        Settings { SettingsView().environment(quickSearch).environment(browser).environment(sshAgent).environment(session) }
     }
 }
 
