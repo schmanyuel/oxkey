@@ -15,6 +15,19 @@ use arboard::Clipboard;
 /// a second copy of the secret around.
 static LAST_COPY: Mutex<Option<u64>> = Mutex::new(None);
 
+/// X11 and Wayland serve the clipboard from the process that owns it: dropping the `Clipboard`
+/// right after `set_text` empties it again (the copy button "worked" but pasted nothing). So one
+/// instance lives as long as the app.
+static CLIPBOARD: Mutex<Option<Clipboard>> = Mutex::new(None);
+
+fn with_clipboard<T>(f: impl FnOnce(&mut Clipboard) -> Result<T, arboard::Error>) -> Result<T, String> {
+    let mut held = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
+    if held.is_none() {
+        *held = Some(Clipboard::new().map_err(|e| e.to_string())?);
+    }
+    held.as_mut().map_or(Err("no clipboard".into()), |c| f(c).map_err(|e| e.to_string()))
+}
+
 fn hash(text: &str) -> u64 {
     let mut h = DefaultHasher::new();
     text.hash(&mut h);
@@ -25,21 +38,13 @@ fn hash(text: &str) -> u64 {
 /// has those (Windows), and clears it after `clear_after_secs` (0 = never) unless something else was
 /// copied meanwhile.
 pub fn copy_sensitive(text: &str, clear_after_secs: u64) -> Result<(), String> {
-    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
     #[cfg(windows)]
-    {
+    with_clipboard(|c| {
         use arboard::SetExtWindows;
-        clipboard
-            .set()
-            .exclude_from_history()
-            .exclude_from_cloud()
-            .text(text.to_owned())
-            .map_err(|e| e.to_string())?;
-    }
+        c.set().exclude_from_history().exclude_from_cloud().text(text.to_owned())
+    })?;
     #[cfg(not(windows))]
-    clipboard
-        .set_text(text.to_owned())
-        .map_err(|e| e.to_string())?;
+    with_clipboard(|c| c.set_text(text.to_owned()))?;
 
     let mine = hash(text);
     *LAST_COPY.lock().unwrap_or_else(|e| e.into_inner()) = Some(mine);
@@ -60,11 +65,12 @@ pub fn clear_if_ours(expected: Option<u64>) {
     if expected.is_some_and(|e| e != mine) {
         return;
     }
-    if let Ok(mut clipboard) = Clipboard::new() {
-        if clipboard.get_text().is_ok_and(|t| hash(&t) == mine) {
-            let _ = clipboard.clear();
+    let _ = with_clipboard(|c| {
+        if c.get_text().is_ok_and(|t| hash(&t) == mine) {
+            c.clear()?;
         }
-    }
+        Ok(())
+    });
     *last = None;
 }
 
