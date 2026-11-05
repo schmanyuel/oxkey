@@ -52,6 +52,100 @@ struct Location {
     attachment_name: String,
 }
 
+/// An entry's SSH key for the key list. No key material.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshKeyInfo {
+    pub entry_id: String,
+    pub title: String,
+    /// `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ssh-rsa`, ...
+    pub algorithm: String,
+    /// `SHA256:...`
+    pub fingerprint: String,
+    /// One line for `authorized_keys`.
+    pub public_key: String,
+    /// The key has a passphrase (the entry's password).
+    pub encrypted: bool,
+    /// The agent offers it.
+    pub allow_use: bool,
+    /// Every use asks the user.
+    pub confirm: bool,
+}
+
+/// The entry's key and its settings from `KeeAgent.settings` and the attachment it names.
+fn read(attachment: impl Fn(&str) -> Option<Vec<u8>>) -> Option<(Settings, PrivateKey)> {
+    let xml = String::from_utf8(attachment(SETTINGS_ATTACHMENT)?).ok()?;
+    let settings: Settings = quick_xml::de::from_str(xml.trim_start_matches('\u{feff}')).ok()?;
+    let key = PrivateKey::from_openssh(attachment(&settings.location.attachment_name)?).ok()?;
+    Some((settings, key))
+}
+
+/// The key list row of an entry, `None` if it has no usable key.
+pub(crate) fn info(
+    entry_id: String,
+    title: String,
+    attachment: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Option<SshKeyInfo> {
+    let (settings, key) = read(attachment)?;
+    Some(SshKeyInfo {
+        entry_id,
+        title,
+        algorithm: key.algorithm().as_str().to_string(),
+        fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+        public_key: key.public_key().to_openssh().ok()?,
+        encrypted: key.is_encrypted(),
+        allow_use: settings.allow_use_of_ssh_key,
+        confirm: settings.use_confirm_constraint,
+    })
+}
+
+/// What `add_ssh_key` stores: the attachment name for the key and the settings XML.
+pub(crate) struct NewKey {
+    pub name: &'static str,
+    pub settings: Vec<u8>,
+}
+
+/// Checks `data` is an OpenSSH private key the agent can use with `password` as its passphrase.
+/// The message is meant for the user.
+pub(crate) fn validate(data: &[u8], password: &str, confirm: bool) -> Result<NewKey, String> {
+    let key = PrivateKey::from_openssh(data).map_err(|_| {
+        "This is not an OpenSSH private key. Choose the private key file (for example id_ed25519, not id_ed25519.pub). Keys in the old PEM format are not supported: ssh-keygen -p -f <copy of the key> rewrites one in the OpenSSH format."
+            .to_string()
+    })?;
+    if key.is_encrypted() {
+        if password.is_empty() {
+            return Err("This key has a passphrase. Enter it as the entry's password first, the agent uses it to unlock the key.".into());
+        }
+        key.decrypt(password)
+            .map_err(|_| "The entry's password is not this key's passphrase.".to_string())?;
+    }
+    let name = match key.algorithm() {
+        ssh_key::Algorithm::Ed25519 => "id_ed25519",
+        ssh_key::Algorithm::Ecdsa { .. } => "id_ecdsa",
+        ssh_key::Algorithm::Rsa { .. } => "id_rsa",
+        other => return Err(format!("The agent does not support {} keys.", other.as_str())),
+    };
+    Ok(NewKey { name, settings: settings_xml(name, true, confirm) })
+}
+
+/// KeeAgent's settings file for a key stored as the attachment `name`.
+pub(crate) fn settings_xml(name: &str, allow_use: bool, confirm: bool) -> Vec<u8> {
+    format!(
+        "<?xml version=\"1.0\"?>\n<EntrySettings>\n  <AllowUseOfSshKey>{allow_use}</AllowUseOfSshKey>\n  \
+         <AddAtDatabaseOpen>true</AddAtDatabaseOpen>\n  <RemoveAtDatabaseClose>true</RemoveAtDatabaseClose>\n  \
+         <UseConfirmConstraint>{confirm}</UseConfirmConstraint>\n  <Location>\n    \
+         <SelectedType>attachment</SelectedType>\n    <AttachmentName>{name}</AttachmentName>\n    \
+         <SaveAttachmentToTempFile>false</SaveAttachmentToTempFile>\n  </Location>\n</EntrySettings>\n"
+    )
+    .into_bytes()
+}
+
+/// The attachment that holds the key, from the entry's settings.
+pub(crate) fn key_attachment_name(settings: &[u8]) -> Option<String> {
+    let xml = String::from_utf8(settings.to_vec()).ok()?;
+    let s: Settings = quick_xml::de::from_str(xml.trim_start_matches('\u{feff}')).ok()?;
+    Some(s.location.attachment_name).filter(|n| !n.is_empty())
+}
+
 impl AgentKey {
     /// The key of an entry from its settings XML and a way to read an attachment by name.
     /// `None` without usable settings, with use of the key not allowed, or without a parsable key.
@@ -60,12 +154,8 @@ impl AgentKey {
         password: String,
         attachment: impl Fn(&str) -> Option<Vec<u8>>,
     ) -> Option<Self> {
-        let xml = String::from_utf8(attachment(SETTINGS_ATTACHMENT)?).ok()?;
-        let settings: Settings = quick_xml::de::from_str(xml.trim_start_matches('\u{feff}')).ok()?;
-        if !settings.allow_use_of_ssh_key {
-            return None;
-        }
-        let key = PrivateKey::from_openssh(attachment(&settings.location.attachment_name)?).ok()?;
+        let (settings, key) = read(attachment)?;
+        settings.allow_use_of_ssh_key.then_some(())?;
         Some(Self { title, password, confirm: settings.use_confirm_constraint, key })
     }
 

@@ -30,7 +30,7 @@ use crate::{
     },
     passkey::{self, is_passkey_field, new_passkey, passkey, sign_assertion},
     save::{file_sha256, write_atomically},
-    ssh::{self, AgentKey, SshAgentReply},
+    ssh::{self, AgentKey, SshAgentReply, SshKeyInfo},
 };
 
 struct State {
@@ -548,6 +548,93 @@ impl Vault {
             ));
         });
         ssh::handle(&keys, &request, approved)
+    }
+
+    /// The SSH keys of the entries outside the recycle bin (an OpenSSH key attachment named by
+    /// `KeeAgent.settings`), also the ones the agent does not offer. Tree order.
+    pub fn ssh_keys(&self) -> Vec<SshKeyInfo> {
+        let mut keys = Vec::new();
+        self.visit_entries(|e| {
+            let attachment = |name: &str| e.attachment_by_name(name).map(|a| a.get().clone());
+            keys.extend(ssh::info(e.id().uuid().to_string(), field(e, fields::TITLE), attachment));
+        });
+        keys
+    }
+
+    /// Stores `key` (an OpenSSH private key file) on the entry the way KeePassXC does: the key as
+    /// an attachment and `KeeAgent.settings` next to it, replacing a key the entry already has.
+    /// `confirm`: every use asks the user. A key with a passphrase needs it as the entry's
+    /// password. `InvalidOperation` carries the reason for the user if the key cannot be used.
+    pub fn add_ssh_key(
+        &self,
+        entry_id: String,
+        key: Vec<u8>,
+        confirm: bool,
+    ) -> Result<SshKeyInfo, VaultError> {
+        {
+            let mut st = self.lock();
+            let eid = parse_entry_id(&entry_id)?;
+            let e = live_entry(&st.db, eid).ok_or(VaultError::NotFound { id: entry_id.clone() })?;
+            let new = ssh::validate(&key, &field(&e, fields::PASSWORD), confirm)
+                .map_err(|message| VaultError::InvalidOperation { message })?;
+            let old = e
+                .attachment_by_name(ssh::SETTINGS_ATTACHMENT)
+                .and_then(|a| ssh::key_attachment_name(a.get()));
+            snapshot_into_history(&mut st.db, eid);
+            for name in old.iter().map(String::as_str).chain([new.name, ssh::SETTINGS_ATTACHMENT]) {
+                detach_attachment(&mut st.db, eid, name);
+            }
+            let mut e = st.db.entry_mut(eid).expect("entry checked above");
+            e.add_attachment(new.name.to_string(), Value::protected(key));
+            e.add_attachment(ssh::SETTINGS_ATTACHMENT.to_string(), Value::protected(new.settings));
+            st.db.remove_unused_attachments();
+            st.touch();
+        }
+        self.ssh_keys()
+            .into_iter()
+            .find(|k| k.entry_id == entry_id)
+            .ok_or(VaultError::NotFound { id: entry_id })
+    }
+
+    /// Changes whether the agent offers the entry's key and whether every use asks the user.
+    pub fn set_ssh_key_options(
+        &self,
+        entry_id: String,
+        allow_use: bool,
+        confirm: bool,
+    ) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        let e = live_entry(&st.db, eid).ok_or(VaultError::NotFound { id: entry_id.clone() })?;
+        let name = e
+            .attachment_by_name(ssh::SETTINGS_ATTACHMENT)
+            .and_then(|a| ssh::key_attachment_name(a.get()))
+            .ok_or(VaultError::NotFound { id: entry_id })?;
+        snapshot_into_history(&mut st.db, eid);
+        detach_attachment(&mut st.db, eid, ssh::SETTINGS_ATTACHMENT);
+        st.db.entry_mut(eid).expect("entry checked above").add_attachment(
+            ssh::SETTINGS_ATTACHMENT.to_string(),
+            Value::protected(ssh::settings_xml(&name, allow_use, confirm)),
+        );
+        st.db.remove_unused_attachments();
+        st.touch();
+        Ok(())
+    }
+
+    /// Removes the entry's SSH key and its settings. They stay in the entry's history.
+    pub fn remove_ssh_key(&self, entry_id: String) -> Result<(), VaultError> {
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        let e = live_entry(&st.db, eid).ok_or(VaultError::NotFound { id: entry_id.clone() })?;
+        let name = e
+            .attachment_by_name(ssh::SETTINGS_ATTACHMENT)
+            .and_then(|a| ssh::key_attachment_name(a.get()))
+            .ok_or(VaultError::NotFound { id: entry_id })?;
+        snapshot_into_history(&mut st.db, eid);
+        detach_attachment(&mut st.db, eid, &name);
+        detach_attachment(&mut st.db, eid, ssh::SETTINGS_ATTACHMENT);
+        st.touch();
+        Ok(())
     }
 
     /// What to ask after a login form on `url` was submitted with `username` and `password`.
