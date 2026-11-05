@@ -30,6 +30,7 @@ use crate::{
     },
     passkey::{self, is_passkey_field, new_passkey, passkey, sign_assertion},
     save::{file_sha256, write_atomically},
+    ssh::{self, AgentKey, SshAgentReply},
 };
 
 struct State {
@@ -531,6 +532,22 @@ impl Vault {
             public_key: new.public_key,
             attestation_object: new.attestation_object,
         })
+    }
+
+    /// Answers one SSH agent message (without the length prefix) with the keys of the entries
+    /// outside the recycle bin that have `KeeAgent.settings` allowing use. A sign request for a key
+    /// with a confirm constraint returns `Confirm` until it is repeated with `approved`.
+    pub fn ssh_agent_handle(&self, request: Vec<u8>, approved: bool) -> SshAgentReply {
+        let mut keys = Vec::new();
+        self.visit_entries(|e| {
+            let attachment = |name: &str| e.attachment_by_name(name).map(|a| a.get().clone());
+            keys.extend(AgentKey::from_entry(
+                field(e, fields::TITLE),
+                field(e, fields::PASSWORD),
+                attachment,
+            ));
+        });
+        ssh::handle(&keys, &request, approved)
     }
 
     /// What to ask after a login form on `url` was submitted with `username` and `password`.

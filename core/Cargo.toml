@@ -30,3 +30,6 @@ base64 = "0.22"
 idna = "1"  # IDN hosts to punycode (MIT/Apache-2.0)
 idna_adapter = "~1.1"  # unicode-rs backend (MIT/Apache); 1.2 switches to icu4x (Unicode-3.0 license)
 zxcvbn = "3"
+ssh-key = { version = "0.6.7", features = ["ed25519", "p256", "rsa", "encryption", "std"] }
+signature = "2"
+rsa = "0.9"

@@ -14,6 +14,7 @@ mod onepux;
 mod passkey;
 mod psono;
 mod save;
+mod ssh;
 mod totp;
 mod vault;
 mod zip;
@@ -30,7 +31,14 @@ pub use model::{
     EntrySummary, GroupNode, HistoryVersion, Kdf, LoginCheck, LoginDraft, LoginSaved, Passkey,
     PasskeyAssertion, PasskeyCreated, PasskeyMatch,
 };
+pub use ssh::SshAgentReply;
 pub use totp::{is_totp_field, set_totp, totp, TotpCode};
 pub use vault::{measure_iterations, Vault};
+
+/// The agent's answer when it refuses a request, e.g. the user declined a confirmation.
+#[uniffi::export]
+pub fn ssh_agent_failure() -> Vec<u8> {
+    ssh::failure()
+}
 
 uniffi::setup_scaffolding!();
