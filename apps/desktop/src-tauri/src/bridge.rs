@@ -185,7 +185,10 @@ impl<R: Runtime> Bridge<R> {
                 let mut secret = [0u8; 32];
                 getrandom::fill(&mut secret).map_err(|_| "invalid")?;
                 let id = uuid::Uuid::new_v4().to_string().to_uppercase();
-                self.store.put(&id, browser, &secret).map_err(|_| "invalid")?;
+                self.store.put(&id, browser, &secret).map_err(|e| {
+                    eprintln!("pairing: cannot store the secret: {e}");
+                    "keyring"
+                })?;
                 return Ok(json!({ "pairing_id": id, "secret": B64.encode(secret) }));
             }
             _ => {}

@@ -268,7 +268,9 @@ async function refresh() {
   showStatus(state, database);
   $('code').hidden = !(pairing?.code && !pairing.done && !pairing.error);
   $('code').textContent = `Pairing code: ${pairing?.code}`;
-  if (pairing?.error) $('status').textContent = `Pairing failed: ${pairing.error}`;
+  if (pairing?.error) $('status').textContent = pairing.error === 'keyring'
+    ? 'Pairing failed: Oxkey cannot reach a keyring. Start one (GNOME Keyring, KWallet, KeePassXC Secret Service) and try again.'
+    : `Pairing failed: ${pairing.error}`;
   $('pair').hidden = state !== 'unpaired';
   // Keep polling while a pairing is waiting for the Mac app.
   if (pairing && !pairing.done && !pairing.error) setTimeout(refresh, 1000);
