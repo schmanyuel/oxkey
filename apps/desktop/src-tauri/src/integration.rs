@@ -78,11 +78,13 @@ pub fn register(data_dir: &Path, on: bool) -> Result<(), String> {
 
 /// Linux browsers read `NativeMessagingHosts/<name>.json` from their own config folder. Only
 /// browsers that are installed (their folder exists) get a manifest; switching off removes it.
-const LINUX_BROWSERS: [(&str, bool); 7] = [
+/// `.mozilla` is always written: a Snap Firefox has no such folder, yet its portal reads manifests there.
+const LINUX_BROWSERS: [(&str, bool); 8] = [
     (".config/google-chrome", true),
     (".config/chromium", true),
     (".config/BraveSoftware/Brave-Browser", true),
     (".config/microsoft-edge", true),
+    (".config/net.imput.helium", true),
     (".mozilla", false),
     (".librewolf", false),
     (".config/librewolf", false), // newer LibreWolf follows XDG
@@ -96,7 +98,7 @@ fn write_linux_manifests(home: &Path, host: &Path, on: bool) -> Result<(), Strin
         let file = dir.join(format!("{HOST_NAME}.json"));
         if !on {
             let _ = fs::remove_file(&file);
-        } else if base.is_dir() {
+        } else if base.is_dir() || folder == ".mozilla" {
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             fs::write(&file, manifest(host, chromium)).map_err(|e| e.to_string())?;
         }
@@ -136,19 +138,20 @@ mod tests {
     fn linux_manifests_go_to_installed_browsers_only_and_come_off_again() {
         let home = tempfile::tempdir().unwrap();
         fs::create_dir_all(home.path().join(".config/chromium")).unwrap();
-        fs::create_dir_all(home.path().join(".mozilla")).unwrap();
+        fs::create_dir_all(home.path().join(".config/net.imput.helium")).unwrap();
         fs::create_dir_all(home.path().join(".librewolf")).unwrap();
         fs::create_dir_all(home.path().join(".config/librewolf")).unwrap();
         let host = Path::new("/usr/bin/oxkey-native-host");
         write_linux_manifests(home.path(), host, true).unwrap();
         let chromium = home.path().join(".config/chromium/NativeMessagingHosts/dev.oxkey.browser.json");
-        let firefox = home.path().join(".mozilla/native-messaging-hosts/dev.oxkey.browser.json");
+        let firefox = home.path().join(".mozilla/native-messaging-hosts/dev.oxkey.browser.json"); // no .mozilla before: still written
+        let helium = home.path().join(".config/net.imput.helium/NativeMessagingHosts/dev.oxkey.browser.json");
         let librewolf = home.path().join(".librewolf/native-messaging-hosts/dev.oxkey.browser.json");
         let librewolf_xdg = home.path().join(".config/librewolf/native-messaging-hosts/dev.oxkey.browser.json");
-        assert!(chromium.is_file() && firefox.is_file() && librewolf.is_file() && librewolf_xdg.is_file());
+        assert!(chromium.is_file() && firefox.is_file() && librewolf.is_file() && librewolf_xdg.is_file() && helium.is_file());
         assert!(!home.path().join(".config/google-chrome").exists());
         write_linux_manifests(home.path(), host, false).unwrap();
-        assert!(!chromium.exists() && !firefox.exists() && !librewolf.exists() && !librewolf_xdg.exists());
+        assert!(!chromium.exists() && !firefox.exists() && !librewolf.exists() && !librewolf_xdg.exists() && !helium.exists());
     }
 
     #[test]
