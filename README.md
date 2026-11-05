@@ -157,4 +157,4 @@ compatibility tests. It has not had an independent security audit.
 
 ## License
 
-[GPL-3.0](LICENSE), Copyright (c) 2026 schmanyuel. Dependencies are MIT, Apache-2.0 or BSD licensed, plus MPL-2.0 for the unmodified UniFFI. Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which the app also ships (app menu > Third-Party Notices). The passphrase generator uses the [EFF large wordlist](https://www.eff.org/dice) (CC BY 3.0, Electronic Frontier Foundation), embedded unmodified as `core/src/eff_large_wordlist.txt`.
+[GPL-3.0](LICENSE), Copyright (c) 2026 schmanyuel. Dependencies are MIT, Apache-2.0 or BSD licensed, plus MPL-2.0 for the unmodified UniFFI and the desktop app's unmodified transitive dependencies, and ISC for the desktop app's QR decoder (`rqrr`). Their license texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which the app also ships (app menu > Third-Party Notices). The passphrase generator uses the [EFF large wordlist](https://www.eff.org/dice) (CC BY 3.0, Electronic Frontier Foundation), embedded unmodified as `core/src/eff_large_wordlist.txt`.
