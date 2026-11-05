@@ -53,6 +53,8 @@ struct SettingsView: View {
     @AppStorage(Preferences.browserPasskeys) private var browserPasskeys = true
     @Environment(QuickSearch.self) private var quickSearch
     @Environment(BrowserService.self) private var browser
+    @Environment(VaultSession.self) private var session
+    @Environment(\.openWindow) private var openWindow
 
     private var shortcut: Shortcut {
         Shortcut(keyCode: UInt32(clamping: keyCode), modifiers: UInt32(clamping: modifiers))
@@ -115,12 +117,19 @@ struct SettingsView: View {
             }
             Section {
                 LabeledContent("Cipher, memory and unlock time") {
-                    Text("File \u{203A} Encryption\u{2026}").foregroundStyle(.secondary)
+                    Button("Encryption\u{2026}") {
+                        session.showsEncryption = true
+                        openWindow(id: "main")  // the sheet belongs to the main window
+                        NSApp.activate()
+                    }
+                    .disabled(session.state != .unlocked || session.isSaving || session.editor != nil)
                 }
             } header: {
                 Text("Database encryption")
             } footer: {
-                note("Set per database, in the open database's File menu.")
+                note(session.state == .unlocked
+                    ? "Applies to the open database. Also in the File menu."
+                    : "Unlock a database first. Set per database.")
             }
         }
         .formStyle(.grouped)

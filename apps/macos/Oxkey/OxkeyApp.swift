@@ -92,7 +92,7 @@ struct OxkeyApp: App {
         }
         .windowResizability(.contentSize)
 
-        Settings { SettingsView().environment(quickSearch).environment(browser) }
+        Settings { SettingsView().environment(quickSearch).environment(browser).environment(session) }
     }
 }
 
