@@ -1,0 +1,40 @@
+# Maintainer: Oxkey
+# Builds the desktop app from this checkout:  cd packaging/arch && makepkg -si
+pkgname=oxkey
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='KeePass (KDBX) password manager'
+arch=(x86_64 aarch64)
+url='https://github.com/schmanyuel/oxkey'
+license=(MIT)
+depends=(webkit2gtk-4.1 gtk3 libayatana-appindicator dbus openssl)
+optdepends=('gnome-keyring: Secret Service for browser pairing (or kwallet / keepassxc)')
+makedepends=(rust nodejs npm pkgconf)
+options=(!lto)
+
+_root="$startdir/../.."
+
+build() {
+  cd "$_root/apps/desktop"
+  npm ci
+  # --no-bundle: only the binaries; beforeBuildCommand (tauri.linux.conf.json) also builds oxkey-native-host
+  npx tauri build --no-bundle
+}
+
+package() {
+  cd "$_root"
+  install -Dm755 target/release/oxkey-desktop "$pkgdir/usr/bin/oxkey-desktop"
+  install -Dm755 target/release/oxkey-native-host "$pkgdir/usr/bin/oxkey-native-host"
+  install -Dm644 apps/desktop/src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/oxkey-desktop.png"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/oxkey.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Oxkey
+Comment=KeePass password manager
+Exec=oxkey-desktop
+Icon=oxkey-desktop
+Categories=Utility;Security;
+Terminal=false
+DESKTOP
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

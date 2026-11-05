@@ -72,6 +72,8 @@ cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/rel
 sudo apt install ./target/release/bundle/deb/*.deb
 ```
 
+On Arch, CachyOS and Manjaro: `cd packaging/arch && makepkg -si`.
+
 On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
 
 ## Browser extension
