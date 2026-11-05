@@ -66,6 +66,8 @@ struct OxkeyApp: App {
                     .disabled(session.state != .unlocked || session.editor != nil || session.iconProgress != nil)
                 Button("Audit Passwords…") { session.beginAudit() }
                     .disabled(session.state != .unlocked || session.editor != nil)
+                Button("SSH Keys…") { session.showsSSHKeys = true }
+                    .disabled(session.state != .unlocked || session.editor != nil)
                 Button("Save") { Task { await session.saveRequested() } }
                     .keyboardShortcut("s")
                     .disabled(!session.isDirty || session.isSaving)

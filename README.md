@@ -41,7 +41,7 @@ Oxkey opens, edits and saves standard `.kdbx` files, so the same database keeps 
 | **Unlock** | Password, key file or both. Create a key file and add, change or remove the master key of an existing database (File > Change Master Key…). Touch ID per database, auto-lock on idle, sleep and screen lock. |
 | **Find** | Search across title, username, URL, notes and tags. Quick Search from any app with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd>. |
 | **Fill** | One-time codes (TOTP, Steam Guard), passkeys, a password generator with character sets or Diceware. The clipboard clears after 30 seconds. |
-| **SSH agent** | Optional (Settings > Security): offers the SSH keys stored in entries the way KeePassXC and KeeAgent store them, at `~/.ssh/oxkey-agent.sock`, while a database is unlocked. Ed25519, ECDSA and RSA; a key can ask for Touch ID on every use. |
+| **SSH agent** | Optional: add keys in SSH Keys… (File menu) and offer the SSH keys stored in entries the way KeePassXC and KeeAgent store them, at `~/.ssh/oxkey-agent.sock`, while a database is unlocked. Ed25519, ECDSA and RSA; a key can ask for Touch ID on every use. |
 | **Keep** | Attachments, entry history with restore, a KeePass-compatible Recycle Bin, custom fields, icons and favicons. |
 | **Import** | Chrome, Edge, Firefox, Safari, Bitwarden, 1Password (CSV and 1PUX), KeePassXC, KeePass 2 XML, Psono. You review the column mapping before anything is written. |
 | **Audit** | Weak and reused passwords. The Have I Been Pwned check sends only the first 5 characters of each SHA-1 hash, and only when you press the button. |

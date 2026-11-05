@@ -129,6 +129,11 @@ private struct AttachmentsSection: View {
             HStack {
                 Text("Attachments").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
+                Button { session.addingSSHKey = AddSSHKeyRequest(entryId: entryId) } label: {
+                    Label("Add SSH Key…", systemImage: "key.horizontal")
+                }
+                .buttonStyle(.borderless)
+                .help("Store an SSH private key on this entry so ssh can use it through Oxkey")
                 Button { importing = true } label: { Label("Add…", systemImage: "plus") }
                     .buttonStyle(.borderless)
                     .help("Attach files (or drop them here)")

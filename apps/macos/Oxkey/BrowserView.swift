@@ -654,6 +654,8 @@ struct BrowserView: View {
         }
         .sheet(item: $session.editor) { EntryEditorView(request: $0).sheetAppearance() }
         .sheet(isPresented: $session.showsAudit) { AuditView().sheetAppearance() }
+        .sheet(isPresented: $session.showsSSHKeys) { SSHKeysView().sheetAppearance() }
+        .sheet(item: $session.addingSSHKey) { AddSSHKeyView(request: $0).sheetAppearance() }
         .sheet(isPresented: $session.showsCredentials) { CredentialsView().sheetAppearance() }
         .sheet(isPresented: $session.showsEncryption) { EncryptionView().sheetAppearance() }
         .alert(groupDialog?.title ?? "", isPresented: $showGroupDialog) {

@@ -46,8 +46,9 @@ All items below are committed follow-ups, roughly in order.
 - [ ] YubiKey challenge-response
 - [x] SSH agent (KeeAgent-compatible): keys from entries with a `KeeAgent.settings` attachment and an OpenSSH
   key attachment (Ed25519, ECDSA P-256, RSA; encrypted keys open with the entry password), socket
-  `~/.ssh/oxkey-agent.sock` while unlocked, Touch ID for keys with the confirm constraint. Not yet: adding a
-  key from the editor, PEM-format keys, loading keys into another agent
+  `~/.ssh/oxkey-agent.sock` while unlocked, Touch ID for keys with the confirm constraint. Add a key
+  from File > SSH Keys… or an entry's Attachments area, which lists, switches and removes keys. Not yet: PEM-format
+  keys, loading keys into another agent
 - [x] Database audit (weak, reused, HIBP k-anonymity)
 - [x] Unlock animation: a short transition from the unlock screen into the vault instead of a hard cut
 - [x] Ask for the master password again from time to time even with Touch ID (e.g. every 7 days,

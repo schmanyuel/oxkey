@@ -295,6 +295,9 @@ final class VaultSession {
         iconOffer = nil
         iconSummary = nil
         showsAudit = false
+        showsSSHKeys = false
+        addingSSHKey = nil
+        sshKeys = []
         showsCredentials = false
         showsEncryption = false
         auditReport = nil
@@ -403,6 +406,30 @@ final class VaultSession {
         openMainWindow()
     }
 
+    // MARK: SSH keys
+
+    /// The SSH keys sheet is showing.
+    var showsSSHKeys = false
+    /// Entries that hold an SSH key; refreshed with the tree.
+    private(set) var sshKeys: [SshKeyInfo] = []
+    /// An "Add SSH key" sheet for this entry (nil entry id: the user picks one) is showing.
+    var addingSSHKey: AddSSHKeyRequest?
+
+    /// Stores the key file on the entry. `VaultError.InvalidOperation` says why a file is refused.
+    func addSSHKey(entryId: String, file: URL, confirm: Bool) throws {
+        let key = try Data(contentsOf: file)
+        try mutate { _ = try $0.addSshKey(entryId: entryId, key: key, confirm: confirm) }
+    }
+
+    func setSSHKeyOptions(entryId: String, allowUse: Bool, confirm: Bool) throws {
+        try mutate { try $0.setSshKeyOptions(entryId: entryId, allowUse: allowUse, confirm: confirm) }
+    }
+
+    /// The key stays in the entry's history.
+    func removeSSHKey(entryId: String) throws {
+        try mutate { try $0.removeSshKey(entryId: entryId) }
+    }
+
     // MARK: Audit
 
     /// The audit sheet is showing.
@@ -465,6 +492,7 @@ final class VaultSession {
     // MARK: Reading
 
     func reloadTree() {
+        sshKeys = vault?.sshKeys() ?? []
         root = vault?.root()
         recycleBinId = vault?.recycleBinId()
     }
