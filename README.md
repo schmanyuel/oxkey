@@ -12,7 +12,7 @@
 ![Rust core](https://img.shields.io/badge/core-Rust-1C1C21?style=flat-square&logo=rust&logoColor=white)
 ![KDBX 3.1 and 4](https://img.shields.io/badge/KDBX-3.1%20%7C%204-1C1C21?style=flat-square)
 
-**[Features](docs/FEATURES.md)** &nbsp;&nbsp; **[Quickstart](#quickstart)** &nbsp;&nbsp; **[Browser extension](#browser-extension)** &nbsp;&nbsp; **[Building](docs/BUILDING.md)** &nbsp;&nbsp; **[Roadmap](docs/ROADMAP.md)**
+**[Features](docs/FEATURES.md)** &nbsp;&nbsp; **[Quickstart](#quickstart)** &nbsp;&nbsp; **[Browser extension](#browser-extension)** &nbsp;&nbsp; **[Security](docs/SECURITY.md)** &nbsp;&nbsp; **[Building](docs/BUILDING.md)** &nbsp;&nbsp; **[Roadmap](docs/ROADMAP.md)**
 
 </div>
 

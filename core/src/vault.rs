@@ -1245,18 +1245,54 @@ impl Vault {
 }
 
 /// Settings for new databases. The keepass crate's default KDF (Argon2d, 1 MiB) is far too weak,
-/// so use Argon2id with 64 MiB like KeePassXC.
-// ponytail: fixed 40 iterations (~0.5 s on Apple Silicon) instead of KeePassXC's 1-second
-// benchmark; add a benchmark if unlocks feel too fast or too slow on real hardware.
+/// so use Argon2id with 64 MiB like KeePassXC and tune the iterations to this machine.
 fn new_database_config() -> DatabaseConfig {
     let mut config = DatabaseConfig::default();
     config.kdf_config = KdfConfig::Argon2id {
-        iterations: 40,
-        memory: 64 * 1024 * 1024,
-        parallelism: 4,
+        iterations: calibrate_iterations(),
+        memory: KDF_MEMORY,
+        parallelism: KDF_PARALLELISM,
         version: argon2::Version::Version13,
     };
     config
+}
+
+const KDF_MEMORY: u64 = 64 * 1024 * 1024;
+const KDF_PARALLELISM: u32 = 4;
+const KDF_TARGET: std::time::Duration = std::time::Duration::from_secs(1);
+// Floor: a fast machine must not end up with a weak KDF. Ceiling: a slow one must not make
+// unlocking on faster devices pointless, or the database unusable on a phone.
+const KDF_MIN_ITERATIONS: u64 = 10;
+const KDF_MAX_ITERATIONS: u64 = 200;
+
+/// Iterations that make one Argon2id run take about `KDF_TARGET` here, like KeePassXC's
+/// benchmark. Two timed runs give the cost per iteration; a single run would also count the
+/// one-off setup (allocating 64 MiB, starting threads) and undershoot.
+fn calibrate_iterations() -> u64 {
+    let time = |iterations: u32| {
+        let config = argon2::Config {
+            variant: argon2::Variant::Argon2id,
+            version: argon2::Version::Version13,
+            mem_cost: (KDF_MEMORY / 1024) as u32,
+            time_cost: iterations,
+            lanes: KDF_PARALLELISM,
+            thread_mode: argon2::ThreadMode::Parallel, // same as the keepass crate
+            ..argon2::Config::default()
+        };
+        let start = std::time::Instant::now();
+        argon2::hash_raw(b"oxkey-benchmark", b"oxkey-benchmark-salt", &config)
+            .map(|_| start.elapsed())
+            .ok()
+    };
+    match (time(1), time(5)) {
+        (Some(one), Some(five)) => iterations_for(five.saturating_sub(one) / 4),
+        _ => KDF_MIN_ITERATIONS,
+    }
+}
+
+fn iterations_for(per_iteration: std::time::Duration) -> u64 {
+    let n = KDF_TARGET.as_nanos() / per_iteration.as_nanos().max(1);
+    n.clamp(KDF_MIN_ITERATIONS as u128, KDF_MAX_ITERATIONS as u128) as u64
 }
 
 fn parse(bytes: &[u8], key: DatabaseKey) -> Result<Database, DatabaseOpenError> {
@@ -1711,6 +1747,15 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iterations_scale_to_the_target_and_stay_clamped() {
+        let ms = std::time::Duration::from_millis;
+        assert_eq!(iterations_for(ms(25)), 40); // 1 s / 25 ms
+        assert_eq!(iterations_for(ms(1)), KDF_MAX_ITERATIONS); // very fast machine
+        assert_eq!(iterations_for(ms(500)), KDF_MIN_ITERATIONS); // very slow machine
+        assert_eq!(iterations_for(std::time::Duration::ZERO), KDF_MAX_ITERATIONS);
+    }
 
     fn open() -> Arc<Vault> {
         Vault::open(

@@ -41,7 +41,8 @@ fn create_writes_empty_kdbx4_that_reopens() {
     .unwrap();
     assert!(matches!(
         db.config.kdf_config,
-        KdfConfig::Argon2id { memory, .. } if memory == 64 * 1024 * 1024
+        KdfConfig::Argon2id { memory, iterations, parallelism, .. }
+            if memory == 64 * 1024 * 1024 && parallelism == 4 && (10..=200).contains(&iterations)
     ));
 
     // the new vault saves like an opened one
