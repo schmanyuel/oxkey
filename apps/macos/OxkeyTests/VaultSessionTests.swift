@@ -161,6 +161,32 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNotNil(refused)
     }
 
+    func testChangeEncryptionRewritesTheFileAndSurvivesReopen() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Enc.kdbx")
+
+        let session = VaultSession(defaults: testDefaults())
+        await session.create(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.encryptionSettings()?.memoryMib, 64)
+
+        let wanted = EncryptionSettings(cipher: .chaCha20, kdf: .argon2id, iterations: 3, memoryMib: 16, parallelism: 2)
+        let error = await session.changeEncryption(wanted)
+        XCTAssertNil(error)
+        XCTAssertFalse(session.isDirty)
+
+        session.lock()
+        await session.unlock(fileURL: url, password: "weakbox-test", keyfileURL: nil)
+        XCTAssertEqual(session.state, .unlocked)
+        XCTAssertEqual(session.encryptionSettings(), wanted)
+
+        let refused = await session.changeEncryption(
+            EncryptionSettings(cipher: .aes256, kdf: .argon2id, iterations: 0, memoryMib: 16, parallelism: 2))
+        XCTAssertNotNil(refused)
+        XCTAssertEqual(session.encryptionSettings(), wanted)
+    }
+
     func testUnlockOpensAllEntries() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

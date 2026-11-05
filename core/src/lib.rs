@@ -26,11 +26,11 @@ pub use import::{
 };
 pub use keyfile::generate_keyfile;
 pub use model::{
-    AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
-    EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved, Passkey,
+    AttachmentInfo, Cipher, CredentialIdentity, CustomField, EncryptionSettings, EntryDetail, EntryDraft, EntryIcon,
+    EntrySummary, GroupNode, HistoryVersion, Kdf, LoginCheck, LoginDraft, LoginSaved, Passkey,
     PasskeyAssertion, PasskeyCreated, PasskeyMatch,
 };
 pub use totp::{is_totp_field, set_totp, totp, TotpCode};
-pub use vault::Vault;
+pub use vault::{measure_iterations, Vault};
 
 uniffi::setup_scaffolding!();

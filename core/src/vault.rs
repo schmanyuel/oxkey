@@ -6,7 +6,7 @@ use std::{
 };
 
 use keepass::{
-    config::{DatabaseConfig, DatabaseVersion, KdfConfig},
+    config::{DatabaseConfig, DatabaseVersion, KdfConfig, OuterCipherConfig},
     db::{
         fields, AttachmentId, CustomIconId, DatabaseOpenError, DatabaseSaveError, Entry, EntryId,
         EntryRef, GroupId, GroupRef, History, Icon, Times, Value,
@@ -24,8 +24,8 @@ use crate::{
     import::{import_rows, CsvTable, ImportResult},
     merge,
     model::{
-        AttachmentInfo, CredentialIdentity, CustomField, EntryDetail, EntryDraft, EntryIcon,
-        EntrySummary, GroupNode, HistoryVersion, LoginCheck, LoginDraft, LoginSaved,
+        AttachmentInfo, Cipher, CredentialIdentity, CustomField, EncryptionSettings, EntryDetail, EntryDraft, EntryIcon,
+        EntrySummary, GroupNode, HistoryVersion, Kdf, LoginCheck, LoginDraft, LoginSaved,
         PasskeyAssertion, PasskeyCreated, PasskeyMatch,
     },
     passkey::{self, is_passkey_field, new_passkey, passkey, sign_assertion},
@@ -233,6 +233,85 @@ impl Vault {
         let saved = self.save();
         if saved.is_err() {
             self.lock().key = old;
+        }
+        saved.map(|_| ())
+    }
+
+    /// How the database is encrypted now.
+    pub fn encryption_settings(&self) -> EncryptionSettings {
+        let config = self.lock().db.config.clone();
+        let cipher = match config.outer_cipher_config {
+            OuterCipherConfig::AES256 => Cipher::Aes256,
+            OuterCipherConfig::ChaCha20 => Cipher::ChaCha20,
+            _ => Cipher::Twofish,
+        };
+        let mib = |bytes: u64| (bytes / (1024 * 1024)) as u32;
+        match config.kdf_config {
+            KdfConfig::Aes { rounds } => EncryptionSettings {
+                cipher,
+                kdf: Kdf::Aes,
+                iterations: rounds,
+                memory_mib: 0,
+                parallelism: 0,
+            },
+            KdfConfig::Argon2 { iterations, memory, parallelism, .. } => EncryptionSettings {
+                cipher,
+                kdf: Kdf::Argon2d,
+                iterations,
+                memory_mib: mib(memory),
+                parallelism,
+            },
+            KdfConfig::Argon2id { iterations, memory, parallelism, .. } => EncryptionSettings {
+                cipher,
+                kdf: Kdf::Argon2id,
+                iterations,
+                memory_mib: mib(memory),
+                parallelism,
+            },
+            // the enum is non_exhaustive; no other KDF can be read today
+            _ => EncryptionSettings { cipher, kdf: Kdf::Aes, iterations: 0, memory_mib: 0, parallelism: 0 },
+        }
+    }
+
+    /// Re-encrypts the database with these settings and saves right away (pending edits are
+    /// saved with it). The KDF becomes Argon2id (a legacy AES-KDF or Argon2d database moves
+    /// over); the cipher must be AES-256 or ChaCha20. Limits: 8 to 1024 MiB, 1 to 1000
+    /// iterations, 1 to 16 lanes. KDBX 3.1 databases keep their format until upgraded.
+    /// On any error the old settings stay in effect.
+    pub fn set_encryption(&self, settings: EncryptionSettings) -> Result<(), VaultError> {
+        let invalid = |message: &str| VaultError::InvalidOperation { message: message.into() };
+        let outer = match settings.cipher {
+            Cipher::Aes256 => OuterCipherConfig::AES256,
+            Cipher::ChaCha20 => OuterCipherConfig::ChaCha20,
+            Cipher::Twofish => return Err(invalid("Twofish cannot be chosen")),
+        };
+        if !(8..=1024).contains(&settings.memory_mib)
+            || !(1..=1000).contains(&settings.iterations)
+            || !(1..=16).contains(&settings.parallelism)
+        {
+            return Err(invalid("encryption settings out of range"));
+        }
+        if self.needs_format_upgrade() {
+            return Err(invalid("KDBX 3.1 supports only AES-KDF; upgrade the database to KDBX 4 first"));
+        }
+        let kdf = KdfConfig::Argon2id {
+            iterations: settings.iterations,
+            memory: u64::from(settings.memory_mib) * 1024 * 1024,
+            parallelism: settings.parallelism,
+            version: argon2::Version::Version13,
+        };
+        let old = {
+            let mut st = self.lock();
+            (
+                std::mem::replace(&mut st.db.config.outer_cipher_config, outer),
+                std::mem::replace(&mut st.db.config.kdf_config, kdf),
+            )
+        };
+        let saved = self.save();
+        if saved.is_err() {
+            let mut st = self.lock();
+            st.db.config.outer_cipher_config = old.0;
+            st.db.config.kdf_config = old.1;
         }
         saved.map(|_| ())
     }
@@ -1249,7 +1328,7 @@ impl Vault {
 fn new_database_config() -> DatabaseConfig {
     let mut config = DatabaseConfig::default();
     config.kdf_config = KdfConfig::Argon2id {
-        iterations: calibrate_iterations(),
+        iterations: calibrate_iterations(KDF_MEMORY, KDF_PARALLELISM, KDF_TARGET),
         memory: KDF_MEMORY,
         parallelism: KDF_PARALLELISM,
         version: argon2::Version::Version13,
@@ -1265,17 +1344,18 @@ const KDF_TARGET: std::time::Duration = std::time::Duration::from_secs(1);
 const KDF_MIN_ITERATIONS: u64 = 10;
 const KDF_MAX_ITERATIONS: u64 = 200;
 
-/// Iterations that make one Argon2id run take about `KDF_TARGET` here, like KeePassXC's
-/// benchmark. Two timed runs give the cost per iteration; a single run would also count the
-/// one-off setup (allocating 64 MiB, starting threads) and undershoot.
-fn calibrate_iterations() -> u64 {
+/// Iterations that make one Argon2id run with this memory and these lanes take about `target`
+/// on this machine, like KeePassXC's benchmark. Two timed runs give the cost per iteration; a
+/// single run would also count the one-off setup (allocating the memory, starting threads) and
+/// undershoot.
+fn calibrate_iterations(memory: u64, lanes: u32, target: std::time::Duration) -> u64 {
     let time = |iterations: u32| {
         let config = argon2::Config {
             variant: argon2::Variant::Argon2id,
             version: argon2::Version::Version13,
-            mem_cost: (KDF_MEMORY / 1024) as u32,
+            mem_cost: (memory / 1024) as u32,
             time_cost: iterations,
-            lanes: KDF_PARALLELISM,
+            lanes,
             thread_mode: argon2::ThreadMode::Parallel, // same as the keepass crate
             ..argon2::Config::default()
         };
@@ -1285,14 +1365,26 @@ fn calibrate_iterations() -> u64 {
             .ok()
     };
     match (time(1), time(5)) {
-        (Some(one), Some(five)) => iterations_for(five.saturating_sub(one) / 4),
+        (Some(one), Some(five)) => iterations_for(five.saturating_sub(one) / 4, target),
         _ => KDF_MIN_ITERATIONS,
     }
 }
 
-fn iterations_for(per_iteration: std::time::Duration) -> u64 {
-    let n = KDF_TARGET.as_nanos() / per_iteration.as_nanos().max(1);
+fn iterations_for(per_iteration: std::time::Duration, target: std::time::Duration) -> u64 {
+    let n = target.as_nanos() / per_iteration.as_nanos().max(1);
     n.clamp(KDF_MIN_ITERATIONS as u128, KDF_MAX_ITERATIONS as u128) as u64
+}
+
+/// Times Argon2id on this machine and returns the iteration count that makes one unlock with
+/// `memory_mib` and `parallelism` take about `target_ms` (limited to 10 to 200). Runs about
+/// 6 iterations' worth of work, so it takes a fraction of a second; call it off the main thread.
+#[uniffi::export]
+pub fn measure_iterations(memory_mib: u32, parallelism: u32, target_ms: u32) -> u64 {
+    calibrate_iterations(
+        u64::from(memory_mib.clamp(8, 1024)) * 1024 * 1024,
+        parallelism.clamp(1, 16),
+        std::time::Duration::from_millis(u64::from(target_ms)),
+    )
 }
 
 fn parse(bytes: &[u8], key: DatabaseKey) -> Result<Database, DatabaseOpenError> {
@@ -1751,10 +1843,13 @@ mod tests {
     #[test]
     fn iterations_scale_to_the_target_and_stay_clamped() {
         let ms = std::time::Duration::from_millis;
-        assert_eq!(iterations_for(ms(25)), 40); // 1 s / 25 ms
-        assert_eq!(iterations_for(ms(1)), KDF_MAX_ITERATIONS); // very fast machine
-        assert_eq!(iterations_for(ms(500)), KDF_MIN_ITERATIONS); // very slow machine
-        assert_eq!(iterations_for(std::time::Duration::ZERO), KDF_MAX_ITERATIONS);
+        let one_s = KDF_TARGET;
+        assert_eq!(iterations_for(ms(25), one_s), 40); // the default, 1 s / 25 ms
+        assert_eq!(iterations_for(ms(25), ms(1500)), 60); // a longer target
+        assert_eq!(iterations_for(ms(25), ms(500)), 20); // a shorter one
+        assert_eq!(iterations_for(ms(1), one_s), KDF_MAX_ITERATIONS); // very fast machine
+        assert_eq!(iterations_for(ms(500), one_s), KDF_MIN_ITERATIONS); // very slow machine
+        assert_eq!(iterations_for(std::time::Duration::ZERO, one_s), KDF_MAX_ITERATIONS);
     }
 
     fn open() -> Arc<Vault> {

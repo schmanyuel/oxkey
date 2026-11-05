@@ -202,3 +202,30 @@ pub struct EntryDraft {
     #[uniffi(default = None)]
     pub tags: Option<Vec<String>>,
 }
+
+/// The cipher that encrypts the database file. Twofish can be read but not chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Cipher {
+    Aes256,
+    ChaCha20,
+    Twofish,
+}
+
+/// The function that turns the master key into the encryption key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Kdf {
+    /// Legacy; `iterations` are AES rounds, `memory_mib` and `parallelism` are 0.
+    Aes,
+    Argon2d,
+    Argon2id,
+}
+
+/// How the open database is encrypted (see docs/SECURITY.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct EncryptionSettings {
+    pub cipher: Cipher,
+    pub kdf: Kdf,
+    pub iterations: u64,
+    pub memory_mib: u32,
+    pub parallelism: u32,
+}

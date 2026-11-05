@@ -59,42 +59,76 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        TabView {
+            general.tabItem { Label("General", systemImage: "gearshape") }
+            security.tabItem { Label("Security", systemImage: "lock.shield") }
+            quickSearchTab.tabItem { Label("Quick Search", systemImage: "magnifyingglass") }
+            browserTab.tabItem { Label("Browser", systemImage: "globe") }
+        }
+        .onAppear { browser.refreshPaired() }
+        .frame(width: 500)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+    }
+
+    private var general: some View {
         Form {
             Section {
                 Toggle("Save changes automatically", isOn: $autoSave)
             } footer: {
-                Text("KDBX 3.1 databases are saved by hand, because the first save upgrades them to KDBX 4.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                note("KDBX 3.1 databases are saved by hand, because the first save upgrades them to KDBX 4.")
             }
             Section {
                 Toggle("Download website icons automatically", isOn: $downloadIcons)
             } footer: {
-                Text("When you save an entry that has a URL and the default icon, Oxkey contacts that website and uses its favicon as the entry's icon.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                note("When you save an entry that has a URL and the default icon, Oxkey contacts that website and uses its favicon as the entry's icon.")
             }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var security: some View {
+        Form {
             Section {
                 Picker("Lock after inactivity", selection: $autoLockMinutes) {
                     Text("Never").tag(0)
                     ForEach([1, 2, 5, 10, 15, 30, 60], id: \.self) { Text("\($0) min").tag($0) }
                 }
                 Toggle("Lock when the Mac sleeps or the screen locks", isOn: $lockOnSleep)
+            } header: {
+                Text("Locking")
             } footer: {
-                Text("Unsaved changes are saved before locking when automatic saving is on. An open entry editor is closed without saving.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                note("Unsaved changes are saved before locking when automatic saving is on. An open entry editor is closed without saving.")
             }
             Section {
                 Picker("Ask for the master password again", selection: $passwordPromptDays) {
                     Text("Never").tag(0)
                     ForEach([7, 14, 30], id: \.self) { Text("Every \($0) days").tag($0) }
                 }
+            } header: {
+                Text("Touch ID")
             } footer: {
-                Text("Even with Touch ID, so you do not forget it. Touch ID works again after you enter it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                note("Even with Touch ID, so you do not forget it. Touch ID works again after you enter it.")
             }
+            Section {
+                LabeledContent("Cipher, memory and unlock time") {
+                    Text("File \u{203A} Encryption\u{2026}").foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Database encryption")
+            } footer: {
+                note("Set per database, in the open database's File menu.")
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var quickSearchTab: some View {
+        Form {
             Section {
                 Toggle("Open Quick Search from any app", isOn: $quickSearchOn)
                 LabeledContent("Shortcut") {
@@ -117,10 +151,24 @@ struct SettingsView: View {
                 }
                 .font(.caption)
             }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var browserTab: some View {
+        Form {
             Section {
                 Toggle("Browser integration", isOn: $browserIntegration)
                 Toggle("Use passkeys from Oxkey", isOn: $browserPasskeys)
                     .disabled(!browserIntegration)
+            } footer: {
+                note("Lets the Oxkey extension fill and save logins and sign in with passkeys (with passkeys off, sites get the browser's own dialog). The extension is installed separately; each browser is paired once.")
+            }
+            Section {
+                if browser.paired.isEmpty {
+                    Text("No browser paired yet").foregroundStyle(.secondary)
+                }
                 ForEach(browser.paired) { paired in
                     LabeledContent {
                         Button("Remove") { browser.removePairing(id: paired.id) }
@@ -130,17 +178,13 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Browser")
+                Text("Paired browsers")
             } footer: {
-                Text("Lets the Oxkey extension in Brave, Helium, Chrome, Chromium, Vivaldi, Arc, Edge and Firefox fill and save logins and sign in with passkeys (with passkeys off, sites get the browser's own dialog). The extension is installed separately; each browser is paired once.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                note("Works with Brave, Helium, Chrome, Chromium, Vivaldi, Arc, Edge and Firefox.")
             }
         }
-        .onAppear { browser.refreshPaired() }
         .formStyle(.grouped)
-        .frame(width: 440)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -294,6 +294,7 @@ final class VaultSession {
         iconSummary = nil
         showsAudit = false
         showsCredentials = false
+        showsEncryption = false
         auditReport = nil
         breachCounts = nil
         vault = nil
@@ -983,6 +984,35 @@ final class VaultSession {
                 actionError = "The master key changed, but Touch ID could not be updated and was turned off: \(error.localizedDescription)"
             }
         }
+        return nil
+    }
+
+    /// The encryption sheet is showing.
+    var showsEncryption = false
+
+    /// How the open database is encrypted; nil while locked.
+    func encryptionSettings() -> EncryptionSettings? { vault?.encryptionSettings() }
+
+    /// True if the database is still KDBX 3.1, which has no Argon2 (save it once to upgrade).
+    var needsFormatUpgrade: Bool { vault?.needsFormatUpgrade() == true }
+
+    /// Re-encrypts the database with these settings and saves right away (the KDF runs off the
+    /// main actor). Returns an error message for the sheet, nil on success; on failure the old
+    /// settings stay in effect.
+    func changeEncryption(_ settings: EncryptionSettings) async -> String? {
+        guard let vault, !isSaving else { return nil }
+        isSaving = true
+        let token = attempt
+        defer { if token == attempt { isSaving = false } }
+        do {
+            try await Task.detached { try vault.setEncryption(settings: settings) }.value
+        } catch {
+            return Self.message(for: error)
+        }
+        guard token == attempt else { return nil }
+        isDirty = vault.isDirty()
+        lastSaved = .now
+        shareWithAutoFill()
         return nil
     }
 

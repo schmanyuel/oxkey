@@ -6,7 +6,7 @@ How Oxkey protects a database file, what it does not protect against, and how th
 
 - A database is a KDBX 4 file encrypted with AES-256. Password fields get a second layer, ChaCha20.
 - The AES key is not stored anywhere. It is derived from your master password (and key file, if any) every time you unlock.
-- That derivation uses Argon2id with 64 MiB of memory and 4 lanes. When it creates a database, Oxkey times your machine and picks the iteration count that makes one unlock take about one second.
+- That derivation uses Argon2id with 64 MiB of memory and 4 lanes. When it creates a database, Oxkey times your machine and picks the iteration count that makes one unlock take about one second. You can choose another unlock time per database in Encryption.
 - Nobody breaks AES-256. An attacker with your file has to guess your master password, and Argon2id makes each guess expensive. Your password is the weak point, not the cipher.
 
 ## From password to plaintext
@@ -40,7 +40,7 @@ Each block depends on earlier ones in an order the attacker cannot predict, so t
 
 ### The benchmark
 
-When you create a database, Oxkey runs Argon2id twice with the real memory and lane settings, once with 1 iteration and once with 5. The difference gives the time per iteration. A single run would undershoot because it also counts setup work (allocating 64 MiB, starting threads). Oxkey then sets iterations to one second divided by the time per iteration, limited to 10 to 200.
+When you create a database, Oxkey runs Argon2id twice with the real memory and lane settings, once with 1 iteration and once with 5. The difference gives the time per iteration. A single run would undershoot because it also counts setup work (allocating 64 MiB, starting threads). Oxkey then sets iterations to the target time (1 s) divided by the time per iteration, limited to 10 to 200.
 
 - The floor of 10 keeps a very fast machine from ending up with a weak KDF.
 - The ceiling of 200 keeps a database created on a very fast machine usable on a slow one, such as a phone.
@@ -57,16 +57,16 @@ Saving runs the KDF again, so each save takes about as long as an unlock. Auto-s
 | Outer cipher | AES-256 | AES-256 by default, ChaCha20 and Twofish selectable |
 | KDF | Argon2id | Argon2d or Argon2id, AES-KDF for old files |
 | Memory | 64 MiB | adjustable |
-| Iterations | measured for about 1 s | measured for about 1 s by default, adjustable |
-| Change settings later | not yet | yes |
+| Iterations | measured for about 1 s, adjustable | measured for about 1 s by default, adjustable |
+| Change settings later | yes (File > Encryption) | yes |
 
 Each opens the other's files. Oxkey keeps the cipher and KDF of any file it opens, so a KeePassXC database stays at its own settings. A KDBX 3.1 file stays 3.1 until you accept the upgrade to 4.
 
-On similar hardware the cost per guess is about the same. Oxkey has no settings screen for the KDF yet.
+On similar hardware the cost per guess is about the same.
 
 ## What this protects against
 
-- **Someone gets the file** (stolen laptop, leaked cloud backup, a sync server). They need your master password and key file. With a long random password, guessing is out of reach. With a short or common one, a one-second KDF only slows them down.
+- **Someone gets the file** (stolen laptop, leaked cloud backup, a sync server). They need your master password and key file. With a long random password, guessing is out of reach. With a short or common one, the KDF only slows them down.
 - **Someone edits the file.** HMACs on the header and every block detect it.
 
 ## What it does not protect against

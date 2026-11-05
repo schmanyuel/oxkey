@@ -187,3 +187,50 @@ fn change_credentials_adds_and_removes_keyfile() {
     v.save().unwrap();
     Vault::open(p, Some("new-pw".into()), None).unwrap();
 }
+
+#[test]
+fn set_encryption_rewrites_the_file_and_checks_limits() {
+    use oxkey_core::{Cipher, EncryptionSettings, Kdf};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Enc.kdbx");
+    let p = path.to_str().unwrap().to_string();
+    let v = Vault::create(p.clone(), PASSWORD.into(), None).unwrap();
+    let before = v.encryption_settings();
+    assert_eq!((before.cipher, before.kdf, before.memory_mib), (Cipher::Aes256, Kdf::Argon2id, 64));
+
+    let wanted = EncryptionSettings {
+        cipher: Cipher::ChaCha20,
+        kdf: Kdf::Argon2id,
+        iterations: 3,
+        memory_mib: 16,
+        parallelism: 2,
+    };
+    v.set_encryption(wanted).unwrap();
+    assert_eq!(v.encryption_settings(), wanted);
+    assert!(!v.is_dirty());
+
+    // what is on disk is what was asked for, and it still opens with the same password
+    let reopened = Vault::open(p, Some(PASSWORD.into()), None).unwrap();
+    assert_eq!(reopened.encryption_settings(), wanted);
+
+    // out of range or unsupported: refused, old settings stay
+    for bad in [
+        EncryptionSettings { memory_mib: 4, ..wanted },
+        EncryptionSettings { memory_mib: 2048, ..wanted },
+        EncryptionSettings { iterations: 0, ..wanted },
+        EncryptionSettings { parallelism: 0, ..wanted },
+        EncryptionSettings { cipher: Cipher::Twofish, ..wanted },
+    ] {
+        assert!(matches!(v.set_encryption(bad), Err(VaultError::InvalidOperation { .. })));
+    }
+    assert_eq!(v.encryption_settings(), wanted);
+}
+
+#[test]
+fn measure_iterations_stays_in_range_and_shrinks_with_the_target() {
+    let slow = oxkey_core::measure_iterations(16, 2, 400);
+    let fast = oxkey_core::measure_iterations(16, 2, 100);
+    assert!((10..=200).contains(&slow) && (10..=200).contains(&fast));
+    assert!(fast <= slow);
+}

@@ -3,7 +3,7 @@
 The full feature list of the Oxkey Mac app and its browser extension. The [README](../README.md) has the short version.
 
 - Open KDBX 3.1 and 4.x databases with a password, a key file, or both.
-- Create a new KDBX 4 database (Argon2id, 64 MiB) with a password and an optional existing key file. Oxkey times the Mac when it creates the database and sets the Argon2 iterations so one unlock takes about a second ([how the encryption works](SECURITY.md)).
+- Create a new KDBX 4 database (Argon2id, 64 MiB) with a password and an optional existing key file. Oxkey times the Mac when it creates the database and sets the Argon2 iterations so one unlock takes about a second ([how the encryption works](SECURITY.md)). File > Encryption… changes the cipher, memory and unlock time of an open database.
 - Browse groups and entries; copy username and password. Unlocking opens "All Entries" (every entry outside the Recycle Bin, sorted by title, each with its group) with no entry selected: the right pane shows an idle screen with the app icon, the entry count and quick actions (new entry, new group, search, password generator, lock). The sidebar shows how many entries each group holds. The window title names the group shown; search results name the group of each entry.
 - Oxkey orange (from the app icon and the browser extension) is the accent colour for selection, buttons and focus while the system accent colour is Multicolor; any other system accent colour wins.
 - Search entries by title, username, URL, notes and tags (all words must match; passwords are not searched).
