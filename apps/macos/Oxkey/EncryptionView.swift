@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import OxkeyKit
 
@@ -110,9 +111,9 @@ struct EncryptionView: View {
         }
         .padding(20)
         .frame(width: 480)
-        // the main window forces a dark look; without this the sheet's own window can turn light
-        // while the text stays white
-        .preferredColorScheme(.dark)
+        // The main window forces a dark colorScheme, but a sheet is its own window and follows the
+        // system look. Give the content that same look, or light mode shows white text on white.
+        .environment(\.colorScheme, NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light)
         .interactiveDismissDisabled(isWorking)
         .onAppear(perform: load)
         .task(id: Measure(memoryMib: memoryMib, unlockMs: unlockMs)) { await measure() }
