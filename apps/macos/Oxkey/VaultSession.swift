@@ -59,6 +59,14 @@ final class VaultSession {
     private(set) var recycleBinId: String?
     /// Selection tag of the sidebar's "All Entries" row; no group has this id.
     static let allEntriesId = "oxkey.all-entries"
+    /// Automatic sidebar sections next to "All Entries"; their tags are not group ids either.
+    enum Section: String, CaseIterable {
+        case passkeys = "oxkey.passkeys", sshKeys = "oxkey.ssh-keys"
+        var title: String { self == .passkeys ? "Passkeys" : "SSH Keys" }
+        var symbol: String { self == .passkeys ? "person.badge.key" : "terminal" }
+        func contains(_ e: EntrySummary) -> Bool { self == .passkeys ? e.hasPasskey : e.hasSshKey }
+    }
+    static func isSection(_ id: String?) -> Bool { id.flatMap(Section.init(rawValue:)) != nil }
     var selectedGroupId: String? {
         didSet {
             guard selectedGroupId != oldValue else { return }
@@ -513,6 +521,7 @@ final class VaultSession {
     var visibleEntries: [EntrySummary] {
         if isSearching { return searchResults }
         if selectedGroupId == Self.allEntriesId { return allEntries }
+        if let section = selectedGroupId.flatMap(Section.init(rawValue:)) { return allEntries.filter(section.contains) }
         return selectedGroupId.flatMap { root?.find($0) }?.entries ?? []
     }
 
@@ -526,7 +535,8 @@ final class VaultSession {
         group.id == recycleBinId ? [] : group.entries + group.children.flatMap(entries(in:))
     }
 
-    var showsAllEntries: Bool { !isSearching && selectedGroupId == Self.allEntriesId }
+    /// The list spans several groups (All Entries or an automatic section): rows name their group.
+    var showsAllEntries: Bool { !isSearching && (selectedGroupId == Self.allEntriesId || Self.isSection(selectedGroupId)) }
 
     /// Entries matching all words of `query`; empty for a blank query or a locked database.
     func search(_ query: String) -> [EntrySummary] {
@@ -865,7 +875,7 @@ final class VaultSession {
     /// Keeps the group selection inside the tree: a deleted group falls back to All Entries. A deleted
     /// or moved entry is deselected by `updateSearch`, which also covers the group's entry list.
     private func reconcileSelection() {
-        guard let root, selectedGroupId != Self.allEntriesId,
+        guard let root, selectedGroupId != Self.allEntriesId, !Self.isSection(selectedGroupId),
               selectedGroupId.flatMap({ root.find($0) }) == nil else { return }
         let searching = searchText
         selectedGroupId = Self.allEntriesId
@@ -873,7 +883,7 @@ final class VaultSession {
     }
 
     func beginNewEntry() {
-        guard state == .unlocked, editor == nil, let group = selectedGroupId.flatMap({ $0 == Self.allEntriesId ? nil : $0 }) ?? root?.id else { return }
+        guard state == .unlocked, editor == nil, let group = selectedGroupId.flatMap({ $0 == Self.allEntriesId || Self.isSection($0) ? nil : $0 }) ?? root?.id else { return }
         editor = EditorRequest(groupId: group, entry: nil)
     }
 

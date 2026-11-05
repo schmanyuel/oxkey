@@ -486,6 +486,18 @@ struct BrowserView: View {
                 }
                 .sidebarRow(selected: selectedId == VaultSession.allEntriesId, count: session.allEntries.count)
                 .tag(VaultSession.allEntriesId)
+                ForEach(VaultSession.Section.allCases, id: \.rawValue) { section in
+                    let count = session.allEntries.filter(section.contains).count
+                    if count > 0 {
+                        Label {
+                            Text(section.title)
+                        } icon: {
+                            Image(systemName: section.symbol).foregroundStyle(Color.accentColor)
+                        }
+                        .sidebarRow(selected: selectedId == section.rawValue, count: count)
+                        .tag(section.rawValue)
+                    }
+                }
                 // the root is not a row: its name heads its children
                 Section {
                     // the recycle bin closes the list
@@ -716,6 +728,7 @@ struct BrowserView: View {
     /// Window title: what the entry list shows.
     private var title: String {
         if session.isSearching { return "Search Results" }
+        if let section = session.selectedGroupId.flatMap(VaultSession.Section.init(rawValue:)) { return section.title }
         if session.showsAllEntries { return "All Entries" }
         return session.selectedGroupId.flatMap { session.root?.find($0)?.name } ?? databaseName
     }

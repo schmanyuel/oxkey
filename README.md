@@ -41,6 +41,7 @@ Oxkey opens, edits and saves standard `.kdbx` files, so the same database keeps 
 | **Unlock** | Password, key file or both. Create a key file and add, change or remove the master key of an existing database (File > Change Master Key…). Touch ID per database, auto-lock on idle, sleep and screen lock. |
 | **Find** | Search across title, username, URL, notes and tags. Quick Search from any app with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd>. |
 | **Fill** | One-time codes (TOTP, Steam Guard), passkeys, a password generator with character sets or Diceware. The clipboard clears after 30 seconds. |
+| **Sections** | The sidebar lists Passkeys and SSH Keys in their own automatic sections next to All Entries, once the database has any. |
 | **SSH agent** | Optional: add keys in SSH Keys… (File menu) and offer the SSH keys stored in entries the way KeePassXC and KeeAgent store them, at `~/.ssh/oxkey-agent.sock`, while a database is unlocked. Ed25519, ECDSA and RSA; a key can ask for Touch ID on every use. |
 | **Keep** | Attachments, entry history with restore, a KeePass-compatible Recycle Bin, custom fields, icons and favicons. |
 | **Import** | Chrome, Edge, Firefox, Safari, Bitwarden, 1Password (CSV and 1PUX), KeePassXC, KeePass 2 XML, Psono. You review the column mapping before anything is written. |

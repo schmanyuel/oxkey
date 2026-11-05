@@ -234,6 +234,18 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertEqual(session.selectedGroupId, VaultSession.allEntriesId)
     }
 
+    func testAutomaticSectionsStaySelectedAndNewEntriesGoToRoot() async throws {
+        let session = await unlocked(try tempCopy())
+        let root = try XCTUnwrap(session.root)
+        session.selectedGroupId = VaultSession.Section.sshKeys.rawValue
+        XCTAssertTrue(session.visibleEntries.isEmpty)
+        _ = try session.saveEntry(groupId: root.id, draft: EntryDraft(
+            id: nil, title: "Edit", username: "", password: "", url: "", notes: ""))
+        XCTAssertEqual(session.selectedGroupId, VaultSession.Section.sshKeys.rawValue)
+        session.beginNewEntry()
+        XCTAssertEqual(session.editor?.groupId, root.id)
+    }
+
     func testDeletedGroupFallsBackToAllEntries() async throws {
         let session = await unlocked(try tempCopy())
         let group = try session.createGroup(parentId: try XCTUnwrap(session.root?.id), name: "Temp")
