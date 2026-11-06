@@ -112,6 +112,9 @@ server only stores encrypted `.kdbx` files and wrapped keys. Decryption only hap
 - [ ] **Core for WASM:** build `core` for `wasm32-unknown-unknown` with `wasm-bindgen`
   (`getrandom` needs its WASM feature; file I/O behind `cfg`). Check early that it compiles.
   Argon2 is slower in WASM but usable.
+  Spike result: compiles for `wasm32-unknown-unknown` (crate `core-wasm`, `make wasm`), 11 Node tests
+  (open KDBX 3/4, errors, URL matching, TOTP); open about 0.5 s at 64 MiB Argon2id. Edit/save paths,
+  `Instant`/chrono `now()` and a browser run are still untested.
 - [ ] **Server (`server/`, Rust + `axum`, Docker image):**
   - Stores encrypted `.kdbx` blobs only, never keys or plaintext
   - `GET /api/vaults/{id}` returns the bytes plus `ETag`
