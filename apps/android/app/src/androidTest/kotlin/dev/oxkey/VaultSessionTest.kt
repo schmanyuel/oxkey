@@ -1,0 +1,128 @@
+package dev.oxkey
+
+import android.content.Context
+import android.net.Uri
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.oxkey.session.DatabaseStore
+import dev.oxkey.session.SessionState
+import dev.oxkey.session.VaultSession
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class VaultSessionTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context: Context = instrumentation.targetContext
+    private lateinit var store: DatabaseStore
+
+    @Before
+    fun setUp() {
+        context.getSharedPreferences("oxkey-database", Context.MODE_PRIVATE).edit().clear().commit()
+        store = DatabaseStore(context)
+    }
+
+    private fun copy(asset: String): Uri {
+        val file = File(context.cacheDir, asset)
+        instrumentation.context.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
+        return Uri.fromFile(file)
+    }
+
+    private fun session(): VaultSession {
+        var s: VaultSession? = null
+        instrumentation.runOnMainSync { s = VaultSession(store) }
+        return s!!
+    }
+
+    private fun VaultSession.onMain(block: VaultSession.() -> Unit) = instrumentation.runOnMainSync { block() }
+
+    private fun VaultSession.awaitSettled(): SessionState = runBlocking {
+        withTimeout(20_000) { state.first { it !is SessionState.Unlocking } }
+    }
+
+    @Test
+    fun unlockWithPasswordShowsTree() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("weakbox-test") }
+        val state = s.awaitSettled()
+        assertTrue(state is SessionState.Unlocked)
+        assertTrue((state as SessionState.Unlocked).root.children.any { it.name == "Email" })
+    }
+
+    @Test
+    fun databaseNameIsFileNameWithoutExtension() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")) }
+        assertEquals("kdbx4-password", s.databaseName.value)
+    }
+
+    @Test
+    fun wrongPasswordKeepsLockedWithMessage() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("nope") }
+        assertEquals(SessionState.Locked, s.awaitSettled())
+        assertEquals("Wrong password or key file", s.errorMessage.value)
+    }
+
+    @Test
+    fun garbageShowsInvalidFile() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("garbage.kdbx")); unlock("weakbox-test") }
+        assertEquals(SessionState.Locked, s.awaitSettled())
+        assertEquals("Not a valid KeePass database", s.errorMessage.value)
+    }
+
+    @Test
+    fun keyFileDatabaseUnlocksWithKeyFile() {
+        val s = session()
+        s.onMain {
+            chooseDatabase(copy("kdbx4-keyfile.kdbx"))
+            chooseKeyFile(copy("test.keyx"))
+            unlock("weakbox-test")
+        }
+        assertTrue(s.awaitSettled() is SessionState.Unlocked)
+    }
+
+    @Test
+    fun missingKeyFileIsWrongCredentials() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("kdbx4-keyfile.kdbx")); unlock("weakbox-test") }
+        assertEquals(SessionState.Locked, s.awaitSettled())
+        assertEquals("Wrong password or key file", s.errorMessage.value)
+    }
+
+    @Test
+    fun lockClearsState() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("weakbox-test") }
+        val id = (s.awaitSettled() as SessionState.Unlocked).root.children.first().entries
+            .ifEmpty { listOf() }.firstOrNull()?.id ?: s.search("Bank").first().id
+        s.onMain { lock() }
+        assertEquals(SessionState.Locked, s.state.value)
+        assertNull(s.entry(id))
+        assertTrue(s.search("Bank").isEmpty())
+    }
+
+    @Test
+    fun staleUnlockIsDiscarded() {
+        val s = session()
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("weakbox-test"); lock() }
+        Thread.sleep(3_000)
+        assertEquals(SessionState.Locked, s.state.value)
+        assertTrue(s.search("Bank").isEmpty())
+    }
+
+    @Test
+    fun revokedUriIsForgotten() {
+        val uri = copy("kdbx4-password.kdbx")
+        store.remember(uri)
+        assertEquals(uri, store.lastUri())
+        File(uri.path!!).delete()
+        assertNull(store.lastUri())
+    }
+}
