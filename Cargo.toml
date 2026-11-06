@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "uniffi-bindgen", "apps/desktop/src-tauri", "apps/desktop/native-host"]
+members = ["core", "core-wasm", "uniffi-bindgen", "apps/desktop/src-tauri", "apps/desktop/native-host"]
 # The desktop app needs system webview libraries; plain `cargo build/test` (Linux CI) skips it.
 default-members = ["core", "uniffi-bindgen"]
 
