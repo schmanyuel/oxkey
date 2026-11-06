@@ -3,6 +3,7 @@ package dev.oxkey.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,15 +18,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +57,15 @@ private sealed interface Destination {
  * with a search field above. Navigation state lives here, so it is gone once the vault locks.
  */
 @Composable
-fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenEntry: (String) -> Unit) {
+fun BrowseScreen(
+    session: VaultSession,
+    unlocked: SessionState.Unlocked,
+    onOpenEntry: (String) -> Unit,
+    onNewEntry: (groupId: String) -> Unit = {},
+    onAllowEditing: () -> Unit = {},
+) {
+    val canEdit by session.canEdit.collectAsState()
+    val saveError by session.saveError.collectAsState()
     var stack by remember { mutableStateOf(emptyList<Destination>()) }
     var query by remember { mutableStateOf("") }
     val searching = query.isNotBlank()
@@ -63,6 +76,7 @@ fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenE
     val current = stack.lastOrNull()
     val currentGroup = (current as? Destination.Group)?.let { findGroup(root, it.id) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         if (current != null && !searching) {
@@ -90,6 +104,15 @@ fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenE
             shape = RoundedCornerShape(14.dp),
         )
         Spacer(Modifier.height(8.dp))
+        if (!canEdit) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Read-only.", style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAllowEditing) { Text("Choose the file again to edit", color = Palette.accent) }
+            }
+        }
+        saveError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+        }
 
         LazyColumn(Modifier.fillMaxSize()) {
             when {
@@ -121,6 +144,15 @@ fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenE
                 }
             }
         }
+    }
+    if (canEdit) {
+        FloatingActionButton(
+            onClick = { onNewEntry(currentGroup?.id ?: root.id) },
+            modifier = Modifier.align(Alignment.BottomEnd).systemBarsPadding().padding(16.dp),
+            containerColor = Palette.accent,
+            contentColor = Palette.horizonBase,
+        ) { Icon(Icons.Filled.Add, contentDescription = "New entry") }
+    }
     }
 }
 

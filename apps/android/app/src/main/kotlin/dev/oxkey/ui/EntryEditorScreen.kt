@@ -1,0 +1,140 @@
+package dev.oxkey.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import dev.oxkey.session.VaultSession
+import dev.oxkey.session.message
+import dev.oxkey.ui.theme.Palette
+import uniffi.oxkey_core.EntryDraft
+
+/**
+ * Edits an entry ([entryId]) or creates one in [groupId] ([entryId] null). Custom fields, tags,
+ * attachments and history are left as they are. [onDone] gets the saved entry's id, or null when
+ * the user left without saving.
+ */
+@Composable
+fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, onDone: (String?) -> Unit) {
+    BackHandler { onDone(null) }
+    val existing = remember(entryId) { entryId?.let(session::entry) }
+    var title by remember { mutableStateOf(existing?.title.orEmpty()) }
+    var username by remember { mutableStateOf(existing?.username.orEmpty()) }
+    var password by remember { mutableStateOf(existing?.password.orEmpty()) }
+    var url by remember { mutableStateOf(existing?.url.orEmpty()) }
+    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+    var revealed by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun save() {
+        try {
+            val draft = EntryDraft(
+                id = entryId, title = title, username = username, password = password, url = url, notes = notes,
+                customFields = null, tags = null,
+            )
+            onDone(session.saveEntry(groupId, draft))
+        } catch (e: Exception) {
+            error = message(e)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onDone(null) }) {
+                Icon(Icons.Filled.Close, contentDescription = "Cancel", tint = Palette.onSurface)
+            }
+            Text(
+                if (entryId == null) "New entry" else "Edit entry",
+                style = MaterialTheme.typography.titleMedium,
+                color = Palette.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = ::save) { Text("Save", color = Palette.accent) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field("Title", title, "title") { title = it }
+            Field("Username", username, "username") { username = it }
+            Field(
+                "Password", password, "password",
+                visual = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+                trailing = {
+                    IconButton(onClick = { revealed = !revealed }) {
+                        Icon(
+                            if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (revealed) "Hide password" else "Reveal password",
+                            tint = Palette.onSurfaceMuted,
+                        )
+                    }
+                },
+            ) { password = it }
+            Field("URL", url, "url", keyboardType = KeyboardType.Uri) { url = it }
+            Field("Notes", notes, "notes", singleLine = false) { notes = it }
+        }
+        error?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    tag: String,
+    singleLine: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    visual: VisualTransformation = VisualTransformation.None,
+    trailing: @Composable (() -> Unit)? = null,
+    onChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        label = { Text(label) },
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 3,
+        shape = RoundedCornerShape(14.dp),
+        visualTransformation = visual,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        trailingIcon = trailing,
+    )
+}

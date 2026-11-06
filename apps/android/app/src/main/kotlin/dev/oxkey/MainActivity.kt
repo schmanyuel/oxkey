@@ -28,6 +28,7 @@ import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.BrowseScreen
 import dev.oxkey.ui.EntryDetailScreen
+import dev.oxkey.ui.EntryEditorScreen
 import dev.oxkey.ui.HorizonBackground
 import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
@@ -40,6 +41,12 @@ private class OpenDocumentForEditing : ActivityResultContracts.OpenDocument() {
         super.createIntent(context, input).addFlags(
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
         )
+}
+
+private sealed interface Screen {
+    data object Browse : Screen
+    data class Detail(val id: String) : Screen
+    data class Editor(val groupId: String, val entryId: String?) : Screen
 }
 
 class MainActivity : FragmentActivity() {
@@ -86,12 +93,29 @@ class MainActivity : FragmentActivity() {
                     when (state) {
                         is SessionState.Unlocked -> {
                             // state kept here goes with the vault: locking leaves this branch
-                            var openEntry by remember { mutableStateOf<String?>(null) }
-                            val id = openEntry
-                            if (id == null) {
-                                BrowseScreen(session, state as SessionState.Unlocked, onOpenEntry = { openEntry = it })
-                            } else {
-                                EntryDetailScreen(session, id, clipboard, onBack = { openEntry = null })
+                            var screen by remember { mutableStateOf<Screen>(Screen.Browse) }
+                            when (val shown = screen) {
+                                Screen.Browse -> BrowseScreen(
+                                    session,
+                                    state as SessionState.Unlocked,
+                                    onOpenEntry = { screen = Screen.Detail(it) },
+                                    onNewEntry = { screen = Screen.Editor(it, null) },
+                                    onAllowEditing = { pickDatabase.launch(arrayOf("*/*")) },
+                                )
+                                is Screen.Detail -> EntryDetailScreen(
+                                    session,
+                                    shown.id,
+                                    clipboard,
+                                    onBack = { screen = Screen.Browse },
+                                    onEdit = { screen = Screen.Editor(session.entry(shown.id)?.groupId.orEmpty(), shown.id) },
+                                )
+                                is Screen.Editor -> EntryEditorScreen(session, shown.groupId, shown.entryId) { saved ->
+                                    screen = when {
+                                        saved != null -> Screen.Detail(saved)
+                                        shown.entryId != null -> Screen.Detail(shown.entryId)
+                                        else -> Screen.Browse
+                                    }
+                                }
                             }
                         }
                         else -> UnlockScreen(

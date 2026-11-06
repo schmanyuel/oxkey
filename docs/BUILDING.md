@@ -85,7 +85,7 @@ cd apps/android && ./gradlew testDebugUnitTest # JVM tests (group symbols, colou
 cd apps/android && ./gradlew connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-Use the JDK from Android Studio (`JAVA_HOME=".../Android Studio.app/Contents/jbr/Contents/Home"`); the Gradle wrapper is checked in. The device tests read the core's fixtures (`core/tests/fixtures/`, password `weakbox-test`) as assets. The generated bindings (`app/src/main/kotlin/uniffi/`) and the `.so` files (`app/src/main/jniLibs/`) are gitignored. `core/uniffi.toml` renames the error field `message` to `detail` for Kotlin, because it clashes with `Throwable.message`. The app has no network permission and sets `FLAG_SECURE`, so screenshots and the recents thumbnail are blocked; to look at it, use the phone.
+Use the JDK from Android Studio (`JAVA_HOME=".../Android Studio.app/Contents/jbr/Contents/Home"`); the Gradle wrapper is checked in. The device tests read the core's fixtures (`core/tests/fixtures/`, password `weakbox-test`) as assets. The generated bindings (`app/src/main/kotlin/uniffi/`) and the `.so` files (`app/src/main/jniLibs/`) are gitignored. `core/uniffi.toml` renames the error field `message` to `detail` for Kotlin, because it clashes with `Throwable.message`. Saving back into a picked file goes through `FileSaver` (hash check, private backup in `filesDir/backups/`, read-back); the tests use plain file URIs. The app has no network permission and sets `FLAG_SECURE`, so screenshots and the recents thumbnail are blocked; to look at it, use the phone.
 
 ## Tests
 
@@ -118,7 +118,7 @@ apps/macos/
   Oxkey/              SwiftUI app
   OxkeyKit/           Swift package around the XCFramework
   OxkeyTests/         App tests
-apps/android/         Jetpack Compose app (Gradle), view-only
+apps/android/         Jetpack Compose app (Gradle)
 docs/                 MVP spec and roadmap
 ```
 

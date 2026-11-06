@@ -18,14 +18,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -46,7 +51,16 @@ import uniffi.oxkey_core.totp
 
 /** One entry: its fields with reveal and copy, and the current TOTP code with a countdown. */
 @Composable
-fun EntryDetailScreen(session: VaultSession, entryId: String, cleaner: ClipboardCleaner, onBack: () -> Unit) {
+fun EntryDetailScreen(
+    session: VaultSession,
+    entryId: String,
+    cleaner: ClipboardCleaner,
+    onBack: () -> Unit,
+    onEdit: () -> Unit = {},
+    onDeleted: () -> Unit = onBack,
+) {
+    val canEdit by session.canEdit.collectAsState()
+    var confirmDelete by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
     val detail = remember(entryId) { session.entry(entryId) }
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -54,6 +68,31 @@ fun EntryDetailScreen(session: VaultSession, entryId: String, cleaner: Clipboard
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Palette.onSurface)
             }
+            if (canEdit) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = Palette.onSurface)
+                }
+                IconButton(onClick = { confirmDelete = true }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Palette.onSurface)
+                }
+            }
+        }
+        if (confirmDelete) {
+            val permanent = session.deletesPermanently(entryId)
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(if (permanent) "Delete permanently?" else "Move to the recycle bin?") },
+                text = { if (permanent) Text("This cannot be undone.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        session.deleteEntry(entryId)
+                        onDeleted()
+                    }) { Text(if (permanent) "Delete" else "Move") }
+                },
+                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            )
         }
         if (detail == null) {
             Text("The item no longer exists.", color = Palette.onSurfaceMuted, modifier = Modifier.padding(16.dp))

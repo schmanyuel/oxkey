@@ -155,9 +155,10 @@ Security notes:
 
 - [x] Build `core` for Android with `cargo-ndk` (arm64-v8a, armeabi-v7a, x86_64): `scripts/build-android-core.sh`, `make android`
 - [x] UniFFI Kotlin bindings (generated into the app module; an AAR only once a second consumer needs one)
-- [ ] Jetpack Compose app: unlock, browse, edit, save (via Storage Access Framework). Done: unlock (password, key file),
-  browse, search, entry details, copy and TOTP, auto-lock, in the Mac look (`apps/android`, view-only, no network
-  permission). Missing: edit and save (needs the generation token of the bytes API below)
+- [x] Jetpack Compose app: unlock, browse, search, entry details, copy and TOTP, auto-lock, edit, create and delete
+  entries with autosave (`apps/android`). Saves guard the picked file: hash check, private backup, read-back
+- [ ] Android: groups (create, rename, delete, move), custom fields, password generator, attachments, history
+- [ ] Android: merge when the file changed elsewhere (today a save refuses with "The file changed outside Oxkey")
 - [x] Android biometric unlock (fingerprint via Keystore key, databases without a key file)
 - [ ] Android Autofill service
 

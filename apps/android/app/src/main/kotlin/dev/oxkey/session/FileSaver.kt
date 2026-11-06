@@ -15,12 +15,12 @@ fun sha256(bytes: ByteArray): String =
  * atomically, so every write is guarded: it refuses if the file changed since Oxkey last saw it,
  * keeps a private copy of the previous version, and reads the result back to check it.
  */
-class FileSaver(private val context: Context) {
+open class FileSaver(private val context: Context) {
     /** The file on disk is not what Oxkey last read or wrote; saving would lose that change. */
     class Conflict : IOException("The file changed outside Oxkey. Reopen it.")
 
     /** Plain files are always writable; a picked document needs the write grant. */
-    fun canWrite(uri: Uri): Boolean =
+    open fun canWrite(uri: Uri): Boolean =
         uri.scheme == "file" ||
             context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
 

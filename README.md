@@ -80,7 +80,7 @@ On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windo
 
 ## Android
 
-A first, view-only Android app in `apps/android` (Jetpack Compose) wears the Mac app's look: the dark Horizont unlock screen, the same group symbols and colours, All Entries with counts, search, and entry details with reveal, copy (cleared after 30 s) and one-time codes. It opens a `.kdbx` through the system file picker, unlocks with the master password, key file or, after the first unlock, a fingerprint, and locks itself 30 s after it leaves the screen or when the screen turns off. It cannot edit or save yet and has no network permission. Build it with `make android` (Android SDK, NDK, `cargo-ndk`; see [Building](docs/BUILDING.md#android)).
+A native Android app in `apps/android` (Jetpack Compose) wears the Mac app's look: the dark Horizont unlock screen, the same group symbols and colours, All Entries with counts, search, and entry details with reveal, copy (cleared after 30 s) and one-time codes. It opens a `.kdbx` through the system file picker and unlocks with the master password, a key file or, after the first unlock, a fingerprint. You can edit, create and delete entries; changes save automatically. Android cannot replace a picked file atomically, so every save first checks that the file is unchanged since Oxkey last saw it (otherwise it refuses and says so), keeps a private copy of the previous version, and reads the result back, restoring the copy if it does not match. The vault locks itself 30 s after it leaves the screen or when the screen turns off, saving pending changes first. A file picked earlier with read access only stays read-only until you choose it again. Groups, custom fields and merging are not there yet, and the app has no network permission. Build it with `make android` (Android SDK, NDK, `cargo-ndk`; see [Building](docs/BUILDING.md#android)).
 
 ## Browser extension
 
@@ -152,7 +152,7 @@ The core owns the KDBX format, crypto, the edit model and the atomic save. It wr
 
 ## Roadmap
 
-The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and editing, saving and Autofill for the Android app. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
+The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and Autofill for the Android app. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
 
 ## Documentation
 
@@ -166,7 +166,7 @@ Everything lives in [`docs/`](docs/); there is no separate wiki.
 | [Building](docs/BUILDING.md) | Build and test the Mac app, the browser extension, and the Windows and Linux app. |
 | [Roadmap](docs/ROADMAP.md) | Ordered backlog; ticked items are shipped. |
 | [Not planned](docs/NOT_PLANNED.md) | Ideas parked on purpose. |
-| [Specs](docs/specs/) | Design specs: [MVP](docs/specs/2026-10-20-weakbox-mvp.md), [browser extension](docs/specs/2026-10-23-browser-extension.md), [desktop port](docs/specs/2026-10-31-desktop-port.md), [Android app](docs/superpowers/specs/2026-11-06-android-app-design.md). |
+| [Specs](docs/specs/) | Design specs: [MVP](docs/specs/2026-10-20-weakbox-mvp.md), [browser extension](docs/specs/2026-10-23-browser-extension.md), [desktop port](docs/specs/2026-10-31-desktop-port.md), [Android app](docs/superpowers/specs/2026-11-06-android-app-design.md), [Android edit and save](docs/superpowers/plans/2026-11-06-android-edit-save.md). |
 | [Plans](docs/superpowers/plans/) | Implementation plans of past features. |
 
 ## AI disclosure

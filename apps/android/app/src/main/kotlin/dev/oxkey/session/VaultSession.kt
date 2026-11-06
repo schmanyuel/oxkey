@@ -166,6 +166,9 @@ class VaultSession(
         return id
     }
 
+    /** True when deleting [id] cannot be undone: it is in the recycle bin already, or there is none. */
+    fun deletesPermanently(id: String): Boolean = vault?.deletesPermanently(id) ?: false
+
     /** Moves the entry to the recycle bin, or deletes it for good when it is in there. */
     fun deleteEntry(id: String) {
         val v = vault ?: throw IllegalStateException("The vault is locked")
