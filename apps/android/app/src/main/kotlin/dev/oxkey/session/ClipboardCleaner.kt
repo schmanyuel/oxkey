@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
-import android.os.SystemClock
 
 /**
  * Copies secrets flagged as sensitive (hidden from clipboard previews) and clears them after
@@ -16,26 +15,17 @@ class ClipboardCleaner(context: Context, private val timeoutMillis: Long = 30_00
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
-    private var ignoreChangesUntil = 0L
-    private var changedByOthers = false
 
-    // Apps in the background may not read the clipboard, but they are told when it changes.
-    private val listener = ClipboardManager.OnPrimaryClipChangedListener {
-        // our own copy is reported too, maybe more than once, and a moment late
-        if (SystemClock.uptimeMillis() > ignoreChangesUntil) changedByOthers = true
-    }
-
-    init {
-        clipboard.addPrimaryClipChangedListener(listener)
-    }
+    // Every clip carries the time it was created. An app in the background may not read the
+    // clipboard's text, but it may read this, so it tells our clip from a later one.
+    private var ourClipTimestamp: Long? = null
 
     fun copySensitive(label: String, text: String) {
         pending?.let(handler::removeCallbacks)
-        changedByOthers = false
-        ignoreChangesUntil = SystemClock.uptimeMillis() + OWN_CHANGE_WINDOW_MILLIS
         val clip = ClipData.newPlainText(label, text)
         clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
         clipboard.setPrimaryClip(clip)
+        ourClipTimestamp = clipboard.primaryClipDescription?.timestamp
         val clear = Runnable { clearNow() }
         pending = clear
         handler.postDelayed(clear, timeoutMillis)
@@ -44,17 +34,15 @@ class ClipboardCleaner(context: Context, private val timeoutMillis: Long = 30_00
     /** Clears what this cleaner copied, if it is still on the clipboard. Used when the vault locks. */
     fun clearNow() {
         pending?.let(handler::removeCallbacks)
-        if (pending != null && !changedByOthers) clipboard.clearPrimaryClip()
+        val ours = ourClipTimestamp
+        if (pending != null && ours != null && clipboard.primaryClipDescription?.timestamp == ours) {
+            clipboard.clearPrimaryClip()
+        }
         pending = null
-    }
-
-    private companion object {
-        const val OWN_CHANGE_WINDOW_MILLIS = 100L
     }
 
     fun close() {
         pending?.let(handler::removeCallbacks)
         pending = null
-        clipboard.removePrimaryClipChangedListener(listener)
     }
 }
