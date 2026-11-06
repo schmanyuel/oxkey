@@ -107,8 +107,9 @@ server only stores encrypted `.kdbx` files and wrapped keys. Decryption only hap
 
 - [x] **Core as bytes API**: `Vault::open_bytes` / `Vault::export_bytes` (bytes plus edit generation),
   so clients without a file path (WASM, Android `content://`, server sync) use the same core.
-  `mark_saved(generation)` keeps `dirty` when an edit happened after the export. Not yet: creating
-  a database in WASM (`calibrate_iterations` uses `Instant::now()`, which panics on wasm32)
+  `mark_saved(generation)` keeps `dirty` when an edit happened after the export.
+  `Vault::create_bytes` makes a new database in memory (on wasm32 the KDF uses the minimum
+  iterations, because `Instant::now()` panics there)
 - [ ] **Core for WASM:** build `core` for `wasm32-unknown-unknown` with `wasm-bindgen`
   (`getrandom` needs its WASM feature; file I/O behind `cfg`). Check early that it compiles.
   Argon2 is slower in WASM but usable.

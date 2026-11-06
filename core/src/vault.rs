@@ -140,15 +140,8 @@ impl Vault {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Passwords".into());
 
-        let mut db = Database::with_config(new_database_config());
-        db.meta.database_name = Some(name.clone());
-        db.meta.generator = Some("Oxkey".into());
-        db.meta.history_max_items = Some(DEFAULT_HISTORY_ITEMS);
-        db.meta.history_max_size = Some(DEFAULT_HISTORY_SIZE);
-        db.root_mut().name = name;
-
         let mut st = State {
-            db,
+            db: empty_database(name),
             key,
             path: Some(path.clone()),
             file_hash: [0; 32],
@@ -160,6 +153,37 @@ impl Vault {
         st.file_hash = Sha256::digest(&bytes).into();
         Ok(Arc::new(Vault {
             state: Mutex::new(st),
+            save_lock: Mutex::new(()),
+        }))
+    }
+
+    /// Creates an empty KDBX 4 database in memory, for clients without a file path (WASM,
+    /// Android `content://`). It is dirty until the caller persisted `export_bytes()` and called
+    /// `mark_saved(generation)`. A password is required, the key file is the file's content.
+    #[uniffi::constructor]
+    pub fn create_bytes(
+        name: String,
+        password: String,
+        keyfile: Option<Vec<u8>>,
+    ) -> Result<Arc<Vault>, VaultError> {
+        if password.is_empty() {
+            return Err(VaultError::InvalidOperation {
+                message: "a new database needs a password".into(),
+            });
+        }
+        let mut key = DatabaseKey::new().with_password(&password);
+        if let Some(k) = &keyfile {
+            key = key.with_keyfile(&mut k.as_slice())?;
+        }
+        Ok(Arc::new(Vault {
+            state: Mutex::new(State {
+                db: empty_database(name),
+                key,
+                path: None,
+                file_hash: [0; 32],
+                dirty: true,
+                generation: 0,
+            }),
             save_lock: Mutex::new(()),
         }))
     }
@@ -1442,6 +1466,16 @@ impl Vault {
 
 /// Settings for new databases. The keepass crate's default KDF (Argon2d, 1 MiB) is far too weak,
 /// so use Argon2id with 64 MiB like KeePassXC and tune the iterations to this machine.
+fn empty_database(name: String) -> Database {
+    let mut db = Database::with_config(new_database_config());
+    db.meta.database_name = Some(name.clone());
+    db.meta.generator = Some("Oxkey".into());
+    db.meta.history_max_items = Some(DEFAULT_HISTORY_ITEMS);
+    db.meta.history_max_size = Some(DEFAULT_HISTORY_SIZE);
+    db.root_mut().name = name;
+    db
+}
+
 fn new_database_config() -> DatabaseConfig {
     let mut config = DatabaseConfig::default();
     config.kdf_config = KdfConfig::Argon2id {
@@ -1466,6 +1500,11 @@ const KDF_MAX_ITERATIONS: u64 = 200;
 /// single run would also count the one-off setup (allocating the memory, starting threads) and
 /// undershoot.
 fn calibrate_iterations(memory: u64, lanes: u32, target: std::time::Duration) -> u64 {
+    // `Instant::now()` panics on wasm32-unknown-unknown, so no timing there: the floor takes
+    // about 0.6 s at 64 MiB in Node.
+    if cfg!(target_arch = "wasm32") {
+        return KDF_MIN_ITERATIONS;
+    }
     let time = |iterations: u32| {
         let config = argon2::Config {
             variant: argon2::Variant::Argon2id,

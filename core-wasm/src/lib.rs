@@ -16,6 +16,16 @@ impl WasmVault {
         Vault::open_bytes(data, Some(password), None).map(WasmVault).map_err(js)
     }
 
+    /// New empty database in memory; persist `exportBytes()` yourself.
+    pub fn create(name: String, password: String) -> Result<WasmVault, JsValue> {
+        Vault::create_bytes(name, password, None).map(WasmVault).map_err(js)
+    }
+
+    #[wasm_bindgen(js_name = exportBytes)]
+    pub fn export_bytes(&self) -> Result<Vec<u8>, JsValue> {
+        self.0.to_bytes().map_err(js)
+    }
+
     pub fn tree(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.0.root()).map_err(js)
     }

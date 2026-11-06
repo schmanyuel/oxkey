@@ -96,3 +96,16 @@ test("totp without otp field is null; bad input throws string", () => {
   for (const t of [-1, NaN, Infinity]) assert.throws(() => totp_code("[]", t), (e) => typeof e === "string");
   assert.throws(() => totp_code("nope", 59), (e) => typeof e === "string");
 });
+
+test("create makes a database in wasm that exports and reopens", () => {
+  const v = WasmVault.create("Family", "weakbox-test");
+  assert.equal(JSON.parse(v.tree()).name, "Family");
+  const bytes = v.exportBytes();
+  assert.ok(bytes instanceof Uint8Array && bytes.length > 0);
+  const again = WasmVault.open(bytes, "weakbox-test");
+  assert.equal(JSON.parse(again.tree()).name, "Family");
+});
+
+test("create without a password throws a string", () => {
+  assert.throws(() => WasmVault.create("Family", ""), (e) => typeof e === "string");
+});

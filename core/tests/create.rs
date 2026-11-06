@@ -234,3 +234,25 @@ fn measure_iterations_stays_in_range_and_shrinks_with_the_target() {
     assert!((10..=200).contains(&slow) && (10..=200).contains(&fast));
     assert!(fast <= slow);
 }
+
+#[test]
+fn create_bytes_makes_a_pathless_dirty_vault_that_round_trips() {
+    let v = Vault::create_bytes("Family".into(), PASSWORD.into(), None).unwrap();
+    assert_eq!(v.root().name, "Family");
+    assert!(v.is_dirty(), "nothing is persisted yet");
+    assert!(matches!(v.save(), Err(VaultError::InvalidOperation { .. })), "no file to save to");
+
+    let out = v.export_bytes().unwrap();
+    v.mark_saved(out.generation);
+    assert!(!v.is_dirty());
+
+    let again = Vault::open_bytes(out.bytes, Some(PASSWORD.into()), None).unwrap();
+    assert_eq!(again.root().name, "Family");
+    assert!(!again.needs_format_upgrade());
+}
+
+#[test]
+fn create_bytes_needs_a_password() {
+    let err = Vault::create_bytes("Family".into(), String::new(), None).err().unwrap();
+    assert!(matches!(err, VaultError::InvalidOperation { .. }));
+}
