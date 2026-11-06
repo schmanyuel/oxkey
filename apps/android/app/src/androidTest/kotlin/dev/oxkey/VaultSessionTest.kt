@@ -125,4 +125,13 @@ class VaultSessionTest {
         File(uri.path!!).delete()
         assertNull(store.lastUri())
     }
+
+    @Test
+    fun failedUnlockCallsOnFailed() {
+        val s = session()
+        var failed = false
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("nope", onFailed = { failed = true }) }
+        s.awaitSettled()
+        assertTrue(failed)
+    }
 }

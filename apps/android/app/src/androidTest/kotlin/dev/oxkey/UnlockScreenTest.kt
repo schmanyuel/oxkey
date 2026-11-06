@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.oxkey.session.DatabaseStore
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
+import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
 import dev.oxkey.ui.theme.OxkeyTheme
 import org.junit.Assert.assertTrue
@@ -38,8 +39,10 @@ class UnlockScreenTest {
         }
     }
 
-    private fun show(biometric: (() -> Unit)? = null) = rule.setContent {
-        OxkeyTheme { UnlockScreen(session, onChooseDatabase = {}, onChooseKeyFile = {}, biometric = biometric) }
+    private fun show(biometric: (() -> Unit)? = null, offer: FingerprintOffer? = null) = rule.setContent {
+        OxkeyTheme {
+            UnlockScreen(session, onChooseDatabase = {}, onChooseKeyFile = {}, biometric = biometric, fingerprintOffer = offer)
+        }
     }
 
     @Test
@@ -92,5 +95,20 @@ class UnlockScreenTest {
     fun noNewDatabaseLink() {
         show()
         rule.onAllNodesWithText("New Database…").assertCountEquals(0)
+    }
+
+    @Test
+    fun noFingerprintOfferByDefault() {
+        show()
+        rule.onAllNodesWithText("Unlock with fingerprint next time").assertCountEquals(0)
+    }
+
+    @Test
+    fun fingerprintOfferIsShownAndReportsChange() {
+        var enabled = false
+        show(offer = FingerprintOffer(enabled = false, onChange = { enabled = it }))
+        rule.onNodeWithText("Unlock with fingerprint next time").assertExists()
+        rule.onNodeWithTag("fingerprint-offer").performClick()
+        assertTrue(enabled)
     }
 }

@@ -35,6 +35,10 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
 
     private var database: Uri? = null
     private var keyFile: Uri? = null
+
+    /** Identifies the chosen database for per-database secrets (the fingerprint item). */
+    val databaseKey: String? get() = database?.toString()
+    val hasKeyFile: Boolean get() = keyFile != null
     private var vault: Vault? = null
 
     /** Bumped by every unlock and lock: a result from an older attempt is dropped. */
@@ -57,7 +61,8 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
         _keyFileName.value = uri?.let(store::displayName)
     }
 
-    fun unlock(password: String) {
+    /** Runs [onUnlocked] or [onFailed] on the main thread once the attempt ended (not when it was cancelled). */
+    fun unlock(password: String, onFailed: () -> Unit = {}, onUnlocked: () -> Unit = {}) {
         val uri = database ?: return
         val key = keyFile
         val token = ++attempt
@@ -74,11 +79,17 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
             opened.onSuccess {
                 vault = it
                 _state.value = SessionState.Unlocked(it.root(), it.recycleBinId())
+                onUnlocked()
             }.onFailure {
                 _errorMessage.value = message(it)
                 _state.value = SessionState.Locked
+                onFailed()
             }
         }
+    }
+
+    fun showError(text: String) {
+        _errorMessage.value = text
     }
 
     fun lock() {

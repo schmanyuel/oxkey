@@ -9,17 +9,24 @@ import androidx.activity.viewModels
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.oxkey.session.BiometricVault
 import dev.oxkey.session.DatabaseStore
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.HorizonBackground
+import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
 import dev.oxkey.ui.theme.OxkeyTheme
 
 class MainActivity : FragmentActivity() {
+    private val biometricVault by lazy { BiometricVault(applicationContext) }
     private val session: VaultSession by viewModels {
         viewModelFactory { initializer { VaultSession(DatabaseStore(applicationContext)) } }
     }
@@ -37,6 +44,12 @@ class MainActivity : FragmentActivity() {
                 val pickKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
                     it?.let(session::chooseKeyFile)
                 }
+                var offerFingerprint by remember { mutableStateOf(false) }
+                var secretsChanged by remember { mutableIntStateOf(0) }
+                val key = session.databaseKey
+                val canUseFingerprint = biometricVault.isAvailable() && key != null && !session.hasKeyFile
+                // `secretsChanged` makes this read again after a secret was stored or dropped
+                val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key!!)
                 HorizonBackground(inVault = state is SessionState.Unlocked) {
                     when (state) {
                         is SessionState.Unlocked -> Text("Unlocked") // replaced by the browse screen
@@ -44,7 +57,37 @@ class MainActivity : FragmentActivity() {
                             session,
                             onChooseDatabase = { pickDatabase.launch(arrayOf("*/*")) },
                             onChooseKeyFile = { pickKeyFile.launch(arrayOf("*/*")) },
-                            biometric = null,
+                            biometric = if (fingerprintReady) {
+                                {
+                                    biometricVault.readSecret(key!!, this@MainActivity) { result ->
+                                        result.onSuccess {
+                                            // a stored password that no longer opens the database is dropped
+                                            session.unlock(it, onFailed = {
+                                                biometricVault.forget(key!!)
+                                                secretsChanged++
+                                            })
+                                        }.onFailure {
+                                            if (it is BiometricVault.Invalidated) {
+                                                secretsChanged++
+                                                session.showError(it.message.orEmpty())
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            fingerprintOffer = if (canUseFingerprint && !fingerprintReady) {
+                                FingerprintOffer(offerFingerprint) { offerFingerprint = it }
+                            } else {
+                                null
+                            },
+                            onUnlocked = { password ->
+                                if (offerFingerprint && canUseFingerprint) {
+                                    biometricVault.storeSecret(key!!, password, this@MainActivity) { secretsChanged++ }
+                                }
+                                offerFingerprint = false
+                            },
                         )
                     }
                 }

@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +62,9 @@ import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.theme.Palette
 import kotlin.math.roundToInt
 
+/** The "Unlock with fingerprint next time" switch under the password field. */
+data class FingerprintOffer(val enabled: Boolean, val onChange: (Boolean) -> Unit)
+
 /**
  * The unlock screen: one centred column, the biometric button as the main control (when
  * [biometric] is given), the master password field below it.
@@ -71,6 +75,8 @@ fun UnlockScreen(
     onChooseDatabase: () -> Unit,
     onChooseKeyFile: () -> Unit,
     biometric: (() -> Unit)?,
+    fingerprintOffer: FingerprintOffer? = null,
+    onUnlocked: (password: String) -> Unit = {},
 ) {
     val name by session.databaseName.collectAsState()
     val keyFileName by session.keyFileName.collectAsState()
@@ -81,7 +87,10 @@ fun UnlockScreen(
     val unlocking = state is SessionState.Unlocking
     val canUnlock = name != null && password.isNotEmpty() && !unlocking
     fun submit() {
-        if (canUnlock) session.unlock(password)
+        if (canUnlock) {
+            val entered = password
+            session.unlock(entered, onUnlocked = { onUnlocked(entered) })
+        }
     }
 
     // A wrong password shakes the field, unless system animations are off.
@@ -180,6 +189,21 @@ fun UnlockScreen(
             error?.let {
                 Spacer(Modifier.height(10.dp))
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            }
+            if (fingerprintOffer != null && keyFileName == null) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Unlock with fingerprint next time", style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted)
+                    Switch(
+                        checked = fingerprintOffer.enabled,
+                        onCheckedChange = fingerprintOffer.onChange,
+                        modifier = Modifier.testTag("fingerprint-offer"),
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
             if (keyFileName == null) {
