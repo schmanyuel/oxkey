@@ -51,3 +51,48 @@ test("realistic KDF open (Argon2id 64 MiB, 10 it, 4 lanes)", { skip: !existsSync
   WasmVault.open(data, "weakbox-test");
   console.log(`realistic open time: ${Math.round(performance.now() - t0)} ms`);
 });
+
+const bank = () => {
+  const v = WasmVault.open(fx("kdbx4-password.kdbx"), "weakbox-test");
+  const find = (g) => g.entries?.find((e) => e.title === "Bank Login") ?? (g.children ?? []).map(find).find(Boolean);
+  const s = find(JSON.parse(v.tree()));
+  return { v, s, d: JSON.parse(v.entry(s.id)) };
+};
+const titles = (v, url) => JSON.parse(v.entriesForUrl(url)).map((e) => e.title);
+
+test("entry(id) returns Bank Login detail like native open.rs", () => {
+  const { d } = bank();
+  assert.equal(d.username, "alice");
+  assert.equal(d.password, "bank-pass-3");
+  const pin = d.custom_fields.find((f) => f.key === "PIN");
+  assert.equal(pin.value, "4242");
+  assert.equal(pin.protected, true);
+});
+
+// Native tests (core/tests/autofill.rs) build entries at runtime; the wasm wrapper is read-only,
+// so the fixture's Bank Login URL is used. Same rules: host + parent domains, ports, scheme.
+test("entriesForUrl matches host and distinguishes ports", () => {
+  const { v, d } = bank();
+  const u = new URL(d.url.includes("://") ? d.url : `https://${d.url}`);
+  assert.deepEqual(titles(v, u.href), ["Bank Login"]);
+  assert.deepEqual(titles(v, `https://${u.hostname}:5005/`), []);
+  assert.deepEqual(titles(v, `ftp://${u.hostname}`), []);
+  assert.deepEqual(titles(v, ""), []);
+  assert.deepEqual(titles(v, "https://unrelated.invalid/"), []);
+});
+
+const { totp_code } = require("../../target/wasm/oxkey_core_wasm.js");
+const otp = (secret) => JSON.stringify([{ key: "otp", value: `otpauth://totp/x?secret=${secret}`, protected: true }]);
+
+test("totp matches RFC 6238 vector", () => {
+  const r = JSON.parse(totp_code(otp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"), 59));
+  assert.equal(r.code, "287082");
+  assert.equal(r.period, 30);
+  assert.equal(r.remaining, 1);
+});
+
+test("totp without otp field is null; bad input throws string", () => {
+  assert.equal(totp_code("[]", 59), "null");
+  for (const t of [-1, NaN, Infinity]) assert.throws(() => totp_code("[]", t), (e) => typeof e === "string");
+  assert.throws(() => totp_code("nope", 59), (e) => typeof e === "string");
+});
