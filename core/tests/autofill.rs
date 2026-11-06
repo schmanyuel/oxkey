@@ -302,7 +302,7 @@ fn save_login_updates_password_and_keeps_history() {
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].entry.password, "old");
 
-    v.mark_saved();
+    v.mark_saved(v.export_bytes().unwrap().generation);
     assert_eq!(
         v.save_login(draft).unwrap(),
         LoginSaved::Unchanged {

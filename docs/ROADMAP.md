@@ -105,10 +105,10 @@ vaults from the browser extension (and later every client), for several users wh
 vaults. Clients can also work against a local database as Strongbox does. Zero-knowledge: the
 server only stores encrypted `.kdbx` files and wrapped keys. Decryption only happens in clients.
 
-- [ ] **Core as bytes API** (planned in MVP Task 3): `Vault::open_bytes` / `Vault::to_bytes`, so
-  clients without a file path (WASM, Android `content://`, server sync) use the same core.
-  `mark_saved` needs a generation token (race between `to_bytes`, a new edit and `mark_saved`)
-  before WASM/Android rely on it
+- [x] **Core as bytes API**: `Vault::open_bytes` / `Vault::export_bytes` (bytes plus edit generation),
+  so clients without a file path (WASM, Android `content://`, server sync) use the same core.
+  `mark_saved(generation)` keeps `dirty` when an edit happened after the export. Not yet: creating
+  a database in WASM (`calibrate_iterations` uses `Instant::now()`, which panics on wasm32)
 - [ ] **Core for WASM:** build `core` for `wasm32-unknown-unknown` with `wasm-bindgen`
   (`getrandom` needs its WASM feature; file I/O behind `cfg`). Check early that it compiles.
   Argon2 is slower in WASM but usable.

@@ -393,13 +393,27 @@ fn save_keeps_file_permissions() {
 fn bytes_round_trip() {
     let v = Vault::open_bytes(fs::read(fixture()).unwrap(), Some(PASSWORD.into()), None).unwrap();
     v.create_group(v.root().id, "From bytes".into()).unwrap();
-    let out = v.to_bytes().unwrap();
+    let out = v.export_bytes().unwrap();
     assert!(v.is_dirty());
-    v.mark_saved();
+    v.mark_saved(out.generation);
     assert!(!v.is_dirty());
 
-    let again = Vault::open_bytes(out, Some(PASSWORD.into()), None).unwrap();
+    let again = Vault::open_bytes(out.bytes, Some(PASSWORD.into()), None).unwrap();
     assert!(again.root().children.iter().any(|c| c.name == "From bytes"));
+}
+
+#[test]
+fn mark_saved_keeps_dirty_when_an_edit_came_after_the_export() {
+    let v = Vault::open_bytes(fs::read(fixture()).unwrap(), Some(PASSWORD.into()), None).unwrap();
+    v.create_group(v.root().id, "First".into()).unwrap();
+    let out = v.export_bytes().unwrap();
+    v.create_group(v.root().id, "Second".into()).unwrap();
+    v.mark_saved(out.generation);
+    assert!(v.is_dirty(), "the second edit is not in the exported bytes");
+
+    let again = Vault::open_bytes(out.bytes, Some(PASSWORD.into()), None).unwrap();
+    let names: Vec<_> = again.root().children.iter().map(|c| c.name.clone()).collect();
+    assert!(names.contains(&"First".to_string()) && !names.contains(&"Second".to_string()));
 }
 
 #[test]

@@ -26,7 +26,7 @@ use crate::{
     model::{
         AttachmentInfo, Cipher, CredentialIdentity, CustomField, EncryptionSettings, EntryDetail, EntryDraft, EntryIcon,
         EntrySummary, GroupNode, HistoryVersion, Kdf, LoginCheck, LoginDraft, LoginSaved,
-        PasskeyAssertion, PasskeyCreated, PasskeyMatch,
+        PasskeyAssertion, PasskeyCreated, PasskeyMatch, VaultBytes,
     },
     passkey::{self, is_passkey_field, new_passkey, passkey, sign_assertion},
     save::{file_sha256, write_atomically},
@@ -165,7 +165,7 @@ impl Vault {
     }
 
     /// Opens a database from memory (browser extension, Android `content://`, server). Such a
-    /// vault has no path: persist `to_bytes()` yourself, then call `mark_saved()`.
+    /// vault has no path: persist `export_bytes()` yourself, then call `mark_saved(generation)`.
     #[uniffi::constructor]
     pub fn open_bytes(
         data: Vec<u8>,
@@ -202,9 +202,26 @@ impl Vault {
         st.touch();
     }
 
-    /// Clears `dirty` after the caller persisted `to_bytes()` itself.
-    pub fn mark_saved(&self) {
-        self.lock().dirty = false;
+    /// Like `to_bytes`, plus the edit generation the bytes contain. Persist `bytes`, then call
+    /// `mark_saved(generation)`.
+    pub fn export_bytes(&self) -> Result<VaultBytes, VaultError> {
+        let (db, key, generation) = {
+            let st = self.lock();
+            (st.db.clone(), st.key.clone(), st.generation)
+        };
+        Ok(VaultBytes {
+            bytes: serialize(&db, key)?,
+            generation,
+        })
+    }
+
+    /// Clears `dirty` after the caller persisted the bytes of `export_bytes()`, unless an edit
+    /// happened since: those edits are not in the persisted bytes.
+    pub fn mark_saved(&self, generation: u64) {
+        let mut st = self.lock();
+        if st.generation == generation {
+            st.dirty = false;
+        }
     }
 
     /// Replaces the vault's password and key file and saves right away, so the file on disk

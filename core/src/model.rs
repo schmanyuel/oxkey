@@ -128,6 +128,14 @@ pub struct EntryDetail {
     pub passkey: Option<Passkey>,
 }
 
+/// Serialized database plus the edit generation it contains; pass `generation` to
+/// `Vault::mark_saved` once the bytes are persisted.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct VaultBytes {
+    pub bytes: Vec<u8>,
+    pub generation: u64,
+}
+
 /// A passkey in KeePassXC's format. Credential ID and user handle are base64url, as stored.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct Passkey {

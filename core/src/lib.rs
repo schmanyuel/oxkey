@@ -29,7 +29,7 @@ pub use keyfile::generate_keyfile;
 pub use model::{
     AttachmentInfo, Cipher, CredentialIdentity, CustomField, EncryptionSettings, EntryDetail, EntryDraft, EntryIcon,
     EntrySummary, GroupNode, HistoryVersion, Kdf, LoginCheck, LoginDraft, LoginSaved, Passkey,
-    PasskeyAssertion, PasskeyCreated, PasskeyMatch,
+    PasskeyAssertion, PasskeyCreated, PasskeyMatch, VaultBytes,
 };
 pub use ssh::{SshAgentReply, SshKeyInfo};
 pub use totp::{is_totp_field, set_totp, totp, TotpCode};
