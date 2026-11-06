@@ -37,8 +37,11 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
     private var keyFile: Uri? = null
 
     /** Identifies the chosen database for per-database secrets (the fingerprint item). */
-    val databaseKey: String? get() = database?.toString()
-    val hasKeyFile: Boolean get() = keyFile != null
+    private val _databaseKey = MutableStateFlow<String?>(null)
+    val databaseKey: StateFlow<String?> = _databaseKey
+
+    private val _hasKeyFile = MutableStateFlow(false)
+    val hasKeyFile: StateFlow<Boolean> = _hasKeyFile
     private var vault: Vault? = null
 
     /** Bumped by every unlock and lock: a result from an older attempt is dropped. */
@@ -49,20 +52,24 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
     }
 
     fun chooseDatabase(uri: Uri) {
+        cancelUnlock()
         store.remember(uri)
         select(uri)
         keyFile = null
+        _hasKeyFile.value = false
         _keyFileName.value = null
         _errorMessage.value = null
     }
 
     fun chooseKeyFile(uri: Uri?) {
+        cancelUnlock()
         keyFile = uri
+        _hasKeyFile.value = uri != null
         _keyFileName.value = uri?.let(store::displayName)
     }
 
     /** Runs [onUnlocked] or [onFailed] on the main thread once the attempt ended (not when it was cancelled). */
-    fun unlock(password: String, onFailed: () -> Unit = {}, onUnlocked: () -> Unit = {}) {
+    fun unlock(password: String, onFailed: (Throwable) -> Unit = {}, onUnlocked: () -> Unit = {}) {
         val uri = database ?: return
         val key = keyFile
         val token = ++attempt
@@ -83,7 +90,7 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
             }.onFailure {
                 _errorMessage.value = message(it)
                 _state.value = SessionState.Locked
-                onFailed()
+                onFailed(it)
             }
         }
     }
@@ -111,8 +118,15 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
         vault?.close()
     }
 
+    /** A password typed for the previous choice must not open (or be stored for) the new one. */
+    private fun cancelUnlock() {
+        attempt++
+        if (_state.value is SessionState.Unlocking) _state.value = SessionState.Locked
+    }
+
     private fun select(uri: Uri) {
         database = uri
+        _databaseKey.value = uri.toString()
         _databaseName.value = store.displayName(uri)
     }
 }

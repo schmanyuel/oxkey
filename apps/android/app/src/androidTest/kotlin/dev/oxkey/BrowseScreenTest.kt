@@ -23,6 +23,7 @@ class BrowseScreenTest {
 
     private lateinit var session: VaultSession
     private val opened = mutableListOf<String>()
+    private lateinit var shown: androidx.compose.runtime.MutableState<SessionState.Unlocked>
 
     @Before
     fun setUp() {
@@ -34,9 +35,10 @@ class BrowseScreenTest {
             session.unlock("weakbox-test")
         }
         rule.waitUntil(20_000) { session.state.value is SessionState.Unlocked }
+        shown = androidx.compose.runtime.mutableStateOf(session.state.value as SessionState.Unlocked)
         rule.setContent {
             OxkeyTheme {
-                BrowseScreen(session, session.state.value as SessionState.Unlocked, onOpenEntry = { opened += it })
+                BrowseScreen(session, shown.value, onOpenEntry = { opened += it })
             }
         }
     }
@@ -85,5 +87,21 @@ class BrowseScreenTest {
         rule.onNodeWithText("Banking").performClick()
         rule.onNodeWithText("Cards").performClick()
         rule.onAllNodesWithTag("entry-row").assertCountEquals(1)
+    }
+
+    @Test
+    fun duplicateEntryIdsDoNotCrash() {
+        // importers and merges can leave two entries with the same UUID
+        val twin = uniffi.oxkey_core.EntrySummary(
+            id = "same", title = "Twin", username = "", url = "", icon = uniffi.oxkey_core.EntryIcon.Builtin(0u),
+            hasTotp = false, hasPasskey = false, hasSshKey = false,
+        )
+        val root = uniffi.oxkey_core.GroupNode(
+            id = "r", name = "Dupes", icon = uniffi.oxkey_core.EntryIcon.Builtin(48u), children = emptyList(),
+            entries = listOf(twin, twin),
+        )
+        rule.runOnUiThread { shown.value = SessionState.Unlocked(root, null) }
+        rule.onNodeWithText("All Entries").performClick()
+        rule.onAllNodesWithTag("entry-row").assertCountEquals(2)
     }
 }

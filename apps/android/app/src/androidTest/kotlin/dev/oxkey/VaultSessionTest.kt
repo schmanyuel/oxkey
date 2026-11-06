@@ -130,8 +130,35 @@ class VaultSessionTest {
     fun failedUnlockCallsOnFailed() {
         val s = session()
         var failed = false
-        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("nope", onFailed = { failed = true }) }
+        var error: Throwable? = null
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")); unlock("nope", onFailed = { failed = true; error = it }) }
         s.awaitSettled()
         assertTrue(failed)
+        assertTrue(error is uniffi.oxkey_core.VaultException.WrongCredentials)
+    }
+
+    @Test
+    fun choosingAnotherDatabaseCancelsAnUnlockInFlight() {
+        val s = session()
+        s.onMain {
+            chooseDatabase(copy("kdbx4-password.kdbx"))
+            unlock("weakbox-test")
+            chooseDatabase(copy("kdbx3.kdbx"))
+        }
+        Thread.sleep(3_000)
+        assertEquals(SessionState.Locked, s.state.value)
+        assertEquals("kdbx3", s.databaseName.value)
+    }
+
+    @Test
+    fun databaseKeyAndKeyFileAreObservable() {
+        val s = session()
+        assertNull(s.databaseKey.value)
+        val db = copy("kdbx4-keyfile.kdbx")
+        s.onMain { chooseDatabase(db) }
+        assertEquals(db.toString(), s.databaseKey.value)
+        assertEquals(false, s.hasKeyFile.value)
+        s.onMain { chooseKeyFile(copy("test.keyx")) }
+        assertEquals(true, s.hasKeyFile.value)
     }
 }

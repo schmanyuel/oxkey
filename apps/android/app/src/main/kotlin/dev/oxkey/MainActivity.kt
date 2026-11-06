@@ -32,6 +32,7 @@ import dev.oxkey.ui.HorizonBackground
 import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
 import dev.oxkey.ui.theme.OxkeyTheme
+import uniffi.oxkey_core.VaultException
 
 class MainActivity : FragmentActivity() {
     private var screenOff: BroadcastReceiver? = null
@@ -68,10 +69,11 @@ class MainActivity : FragmentActivity() {
                 }
                 var offerFingerprint by remember { mutableStateOf(false) }
                 var secretsChanged by remember { mutableIntStateOf(0) }
-                val key = session.databaseKey
-                val canUseFingerprint = biometricVault.isAvailable() && key != null && !session.hasKeyFile
+                val key by session.databaseKey.collectAsState()
+                val hasKeyFile by session.hasKeyFile.collectAsState()
+                val canUseFingerprint = biometricVault.isAvailable() && key != null && !hasKeyFile
                 // `secretsChanged` makes this read again after a secret was stored or dropped
-                val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key!!)
+                val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key.orEmpty())
                 HorizonBackground(inVault = state is SessionState.Unlocked) {
                     when (state) {
                         is SessionState.Unlocked -> {
@@ -93,9 +95,11 @@ class MainActivity : FragmentActivity() {
                                     biometricVault.readSecret(key!!, this@MainActivity) { result ->
                                         result.onSuccess {
                                             // a stored password that no longer opens the database is dropped
-                                            session.unlock(it, onFailed = {
-                                                biometricVault.forget(key!!)
-                                                secretsChanged++
+                                            session.unlock(it, onFailed = { error ->
+                                                if (error is VaultException.WrongCredentials) {
+                                                    biometricVault.forget(key!!)
+                                                    secretsChanged++
+                                                }
                                             })
                                         }.onFailure {
                                             if (it is BiometricVault.Invalidated) {

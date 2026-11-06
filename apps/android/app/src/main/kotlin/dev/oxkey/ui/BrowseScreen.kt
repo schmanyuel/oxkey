@@ -56,6 +56,7 @@ fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenE
     var stack by remember { mutableStateOf(emptyList<Destination>()) }
     var query by remember { mutableStateOf("") }
     val searching = query.isNotBlank()
+    val results = remember(query) { if (query.isBlank()) emptyList() else session.search(query) }
     BackHandler(enabled = stack.isNotEmpty() && !searching) { stack = stack.dropLast(1) }
 
     val root = unlocked.root
@@ -92,7 +93,7 @@ fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenE
 
         LazyColumn(Modifier.fillMaxSize()) {
             when {
-                searching -> entryItems(session.search(query), session, onOpenEntry)
+                searching -> entryItems(results, session, onOpenEntry)
                 current == null -> {
                     item {
                         NavRow(Icons.Filled.Layers, Palette.accent, "All Entries", allEntries(root, unlocked.recycleBinId).size) {
@@ -107,13 +108,13 @@ fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenE
                             modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
                         )
                     }
-                    items(topLevelGroups(root, unlocked.recycleBinId), key = { it.id }) { row ->
+                    items(topLevelGroups(root, unlocked.recycleBinId)) { row ->
                         GroupRow(row.name, row.count, row.isRecycleBin) { stack = listOf(Destination.Group(row.id)) }
                     }
                 }
                 current is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry)
                 currentGroup != null -> {
-                    items(currentGroup.children, key = { it.id }) { child ->
+                    items(currentGroup.children) { child ->
                         GroupRow(child.name, entryCount(child), false) { stack = stack + Destination.Group(child.id) }
                     }
                     entryItems(currentGroup.entries, session, onOpenEntry)
@@ -128,7 +129,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
     session: VaultSession,
     onOpenEntry: (String) -> Unit,
 ) {
-    items(entries, key = { it.id }) { entry ->
+    // no keys: a database may hold two entries with the same UUID, and LazyColumn throws on that
+    items(entries) { entry ->
         Row(
             Modifier
                 .fillMaxWidth()

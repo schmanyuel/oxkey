@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class BiometricVault(private val context: Context) {
     /** The enrolled biometrics changed: the key is gone and the stored secrets were dropped. */
-    class Invalidated : Exception("Fingerprint changed. Enter your password.")
+    class Invalidated(message: String = "Fingerprint changed. Enter your password.") : Exception(message)
 
     /** The user dismissed the prompt or it failed; nothing to tell the user. */
     class Cancelled : Exception()
@@ -50,8 +50,18 @@ class BiometricVault(private val context: Context) {
     }
 
     fun storeSecret(uriKey: String, password: String, activity: FragmentActivity, onDone: (Result<Unit>) -> Unit) {
-        val cipher = runCatching { Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) } }
-            .getOrElse { return onDone(Result.failure(it)) }
+        fun encryptCipher() = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val cipher = try {
+            try {
+                encryptCipher()
+            } catch (e: KeyPermanentlyInvalidatedException) {
+                // a new fingerprint was enrolled: the old key is dead, start over with a fresh one
+                invalidateAll()
+                encryptCipher()
+            }
+        } catch (e: Exception) {
+            return onDone(Result.failure(e))
+        }
         prompt(activity, cipher, "Unlock with fingerprint next time") { result ->
             onDone(result.mapCatching { done ->
                 putCiphertext(uriKey, done.iv, done.doFinal(password.toByteArray(Charsets.UTF_8)))
@@ -72,7 +82,17 @@ class BiometricVault(private val context: Context) {
             return onDone(Result.failure(e))
         }
         prompt(activity, cipher, "Unlock Oxkey") { result ->
-            onDone(result.mapCatching { String(it.doFinal(data), Charsets.UTF_8) })
+            onDone(
+                result.mapCatching { cipher ->
+                    try {
+                        String(cipher.doFinal(data), Charsets.UTF_8)
+                    } catch (e: Exception) {
+                        // the stored secret cannot be opened any more; do not leave a dead button behind
+                        forget(uriKey)
+                        throw Invalidated("Fingerprint unlock failed. Enter your password.")
+                    }
+                },
+            )
         }
     }
 

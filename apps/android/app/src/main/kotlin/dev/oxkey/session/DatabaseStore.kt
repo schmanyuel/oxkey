@@ -7,6 +7,9 @@ import android.provider.OpenableColumns
 import androidx.core.content.edit
 import androidx.core.net.toUri
 
+/** The file was deleted or its access grant revoked, as opposed to a provider that failed for now. */
+fun isGone(error: Throwable): Boolean = error is java.io.FileNotFoundException || error is SecurityException
+
 /** Remembers the chosen database (a `content://` URI from the file picker) and reads its bytes. */
 class DatabaseStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("oxkey-database", Context.MODE_PRIVATE)
@@ -22,8 +25,13 @@ class DatabaseStore(private val context: Context) {
     /** The remembered database, or null when it is gone or the permission was revoked. */
     fun lastUri(): Uri? {
         val uri = prefs.getString(KEY, null)?.toUri() ?: return null
-        val readable = runCatching { context.contentResolver.openInputStream(uri)?.use { true } ?: false }
-            .getOrDefault(false)
+        val readable = try {
+            context.contentResolver.openInputStream(uri)?.use { true } ?: false
+        } catch (e: Exception) {
+            // an offline provider is no reason to forget the database
+            if (!isGone(e)) return uri
+            false
+        }
         if (!readable) prefs.edit { remove(KEY) }
         return uri.takeIf { readable }
     }
