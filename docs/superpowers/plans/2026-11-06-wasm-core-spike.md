@@ -107,7 +107,7 @@
 ## Findings (fill in during the spike)
 
 - getrandom: 0.2 needs `js`, 0.4 needs `wasm_js` plus `--cfg getrandom_backend="wasm_js"`. Compiles.
-- Open time: _TBD_
+- Open time (Node, kdbx4-password.kdbx, release build): ~39 ms. Open + tree work in wasm with no panic (Task 2).
 - Argon2 lanes / threads: _TBD_
 - `Times::now()` (chrono) on wasm: edit paths only; the read-only spike does not reach it. Needs chrono `wasmbind` before WASM edits.
 - `calibrate_iterations` uses `Instant::now()`: create-database only, not in this spike.
