@@ -9,7 +9,7 @@ APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
-.PHONY: build install test extension notices push cron
+.PHONY: build install test extension notices push cron wasm
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -63,3 +63,9 @@ cron: build
 
 push:
 	git push && git push github
+
+# needs: cargo install wasm-bindgen-cli --version 0.2.129
+wasm:
+	cargo build -p oxkey-core-wasm --target wasm32-unknown-unknown --release
+	wasm-bindgen --target nodejs --out-dir target/wasm target/wasm32-unknown-unknown/release/oxkey_core_wasm.wasm
+	node --test core-wasm/tests
