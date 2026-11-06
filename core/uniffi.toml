@@ -1,0 +1,5 @@
+# Kotlin's Throwable already has `message`; the generated error classes would not compile.
+[bindings.kotlin.rename]
+"VaultError.InvalidFile.message" = "detail"
+"VaultError.Io.message" = "detail"
+"VaultError.InvalidOperation.message" = "detail"

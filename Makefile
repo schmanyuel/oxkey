@@ -9,7 +9,7 @@ APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
-.PHONY: build install test extension notices push cron wasm
+.PHONY: build install test extension notices push cron wasm android
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -70,3 +70,8 @@ wasm:
 	wasm-bindgen --target nodejs --out-dir target/wasm target/wasm32-unknown-unknown/release/oxkey_core_wasm.wasm
 	mkdir -p target/wasm && cargo run -q -p oxkey-core-wasm --example gen_realistic -- target/wasm/realistic.kdbx
 	node --test core-wasm/tests
+
+# Android debug APK (core via cargo-ndk, then Gradle). Needs the Android SDK, NDK and a JDK 17+.
+android:
+	scripts/build-android-core.sh
+	cd apps/android && ./gradlew assembleDebug
