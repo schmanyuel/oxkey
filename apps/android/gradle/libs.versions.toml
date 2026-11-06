@@ -5,6 +5,7 @@ composeBom = "2026.09.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.0"
 biometric = "1.1.0"
+fragment = "1.9.1"
 jna = "5.19.1"
 testRunner = "1.7.0"
 testExt = "1.3.0"
@@ -20,6 +21,8 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
+# biometric 1.1.0 pulls in an old fragment whose FragmentActivity rejects the Activity Result API's request codes
+fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }

@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.process)
+    implementation(libs.fragment)
     implementation(libs.biometric)
 
     testImplementation("junit:junit:4.13.2")
