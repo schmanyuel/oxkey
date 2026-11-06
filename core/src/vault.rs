@@ -177,11 +177,7 @@ impl Vault {
 
     /// Serializes the database as KDBX 4. Does not touch `dirty`. Edits may continue meanwhile.
     pub fn to_bytes(&self) -> Result<Vec<u8>, VaultError> {
-        let (db, key) = {
-            let st = self.lock();
-            (st.db.clone(), st.key.clone())
-        };
-        serialize(&db, key)
+        self.export_bytes().map(|out| out.bytes)
     }
 
     /// True for KDBX 3.x (and older) databases: `save`/`to_bytes` refuse them until
@@ -349,7 +345,7 @@ impl Vault {
                 .path
                 .clone()
                 .ok_or_else(|| VaultError::InvalidOperation {
-                    message: "this vault was opened from bytes and has no file; use to_bytes()"
+                    message: "this vault was opened from bytes and has no file; use export_bytes()"
                         .into(),
                 })?;
             (
