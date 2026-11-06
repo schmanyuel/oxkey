@@ -1,0 +1,175 @@
+package dev.oxkey.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.oxkey.session.SessionState
+import dev.oxkey.session.VaultSession
+import dev.oxkey.ui.theme.Palette
+import uniffi.oxkey_core.EntrySummary
+
+private sealed interface Destination {
+    data object AllEntries : Destination
+    data class Group(val id: String) : Destination
+}
+
+/**
+ * Browsing an unlocked database: All Entries and the groups at the top, drilling into subgroups,
+ * with a search field above. Navigation state lives here, so it is gone once the vault locks.
+ */
+@Composable
+fun BrowseScreen(session: VaultSession, unlocked: SessionState.Unlocked, onOpenEntry: (String) -> Unit) {
+    var stack by remember { mutableStateOf(emptyList<Destination>()) }
+    var query by remember { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    BackHandler(enabled = stack.isNotEmpty() && !searching) { stack = stack.dropLast(1) }
+
+    val root = unlocked.root
+    val current = stack.lastOrNull()
+    val currentGroup = (current as? Destination.Group)?.let { findGroup(root, it.id) }
+
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
+        if (current != null && !searching) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { stack = stack.dropLast(1) }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Palette.onSurface)
+                }
+                Text(
+                    if (current is Destination.AllEntries) "All Entries" else currentGroup?.name.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Palette.onSurface,
+                )
+            }
+        } else {
+            Text(root.name, style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface, modifier = Modifier.padding(start = 4.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().testTag("search"),
+            placeholder = { Text("Search") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+
+        LazyColumn(Modifier.fillMaxSize()) {
+            when {
+                searching -> entryItems(session.search(query), session, onOpenEntry)
+                current == null -> {
+                    item {
+                        NavRow(Icons.Filled.Layers, Palette.accent, "All Entries", allEntries(root, unlocked.recycleBinId).size) {
+                            stack = listOf(Destination.AllEntries)
+                        }
+                    }
+                    item {
+                        Text(
+                            root.name.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.onSurfaceMuted,
+                            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(topLevelGroups(root, unlocked.recycleBinId), key = { it.id }) { row ->
+                        GroupRow(row.name, row.count, row.isRecycleBin) { stack = listOf(Destination.Group(row.id)) }
+                    }
+                }
+                current is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry)
+                currentGroup != null -> {
+                    items(currentGroup.children, key = { it.id }) { child ->
+                        GroupRow(child.name, entryCount(child), false) { stack = stack + Destination.Group(child.id) }
+                    }
+                    entryItems(currentGroup.entries, session, onOpenEntry)
+                }
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
+    entries: List<EntrySummary>,
+    session: VaultSession,
+    onOpenEntry: (String) -> Unit,
+) {
+    items(entries, key = { it.id }) { entry ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .testTag("entry-row")
+                .clickable { onOpenEntry(entry.id) }
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            EntryIconView(entry.icon, entry.title, session, 40.dp)
+            Column(Modifier.weight(1f)) {
+                Text(entry.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (entry.username.isNotBlank()) {
+                    Text(entry.username, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupRow(name: String, count: Int?, isRecycleBin: Boolean, onClick: () -> Unit) {
+    if (isRecycleBin) {
+        NavRow(Icons.Filled.Delete, Palette.onSurfaceMuted, name, null, onClick)
+    } else {
+        val tint = Palette.groupColors(dark = true)[groupColorIndex(name)]
+        NavRow(groupSymbol(name).icon, tint, name, count, onClick)
+    }
+}
+
+@Composable
+private fun NavRow(icon: ImageVector, tint: Color, title: String, count: Int?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, modifier = Modifier.weight(1f))
+        if (count != null) {
+            Text(count.toString(), style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted)
+        }
+    }
+}

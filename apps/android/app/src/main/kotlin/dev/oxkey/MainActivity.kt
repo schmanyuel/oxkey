@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,6 +19,7 @@ import dev.oxkey.session.BiometricVault
 import dev.oxkey.session.DatabaseStore
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
+import dev.oxkey.ui.BrowseScreen
 import dev.oxkey.ui.HorizonBackground
 import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
@@ -52,7 +52,7 @@ class MainActivity : FragmentActivity() {
                 val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key!!)
                 HorizonBackground(inVault = state is SessionState.Unlocked) {
                     when (state) {
-                        is SessionState.Unlocked -> Text("Unlocked") // replaced by the browse screen
+                        is SessionState.Unlocked -> BrowseScreen(session, state as SessionState.Unlocked, onOpenEntry = {})
                         else -> UnlockScreen(
                             session,
                             onChooseDatabase = { pickDatabase.launch(arrayOf("*/*")) },

@@ -102,6 +102,9 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
 
     fun entry(id: String): EntryDetail? = vault?.let { v -> runCatching { v.entry(id) }.getOrNull() }
 
+    /** The PNG bytes of a custom icon, or null. */
+    fun customIcon(id: String): ByteArray? = vault?.let { v -> runCatching { v.customIcon(id) }.getOrNull() }
+
     fun search(query: String): List<EntrySummary> = vault?.search(query).orEmpty()
 
     override fun onCleared() {
