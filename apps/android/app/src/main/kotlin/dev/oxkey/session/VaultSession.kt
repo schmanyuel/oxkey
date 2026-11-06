@@ -7,8 +7,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.oxkey_core.EntryDetail
+import uniffi.oxkey_core.EntryDraft
 import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.GroupNode
 import uniffi.oxkey_core.Vault
@@ -20,7 +23,10 @@ sealed interface SessionState {
 }
 
 /** The single owner of vault state. Android's view of the Mac app's `VaultSession`. */
-class VaultSession(private val store: DatabaseStore) : ViewModel() {
+class VaultSession(
+    private val store: DatabaseStore,
+    private val saver: FileSaver = FileSaver(store.context),
+) : ViewModel() {
     private val _state = MutableStateFlow<SessionState>(SessionState.Locked)
     val state: StateFlow<SessionState> = _state
 
@@ -33,16 +39,32 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
     private val _keyFileName = MutableStateFlow<String?>(null)
     val keyFileName: StateFlow<String?> = _keyFileName
 
-    private var database: Uri? = null
-    private var keyFile: Uri? = null
-
     /** Identifies the chosen database for per-database secrets (the fingerprint item). */
     private val _databaseKey = MutableStateFlow<String?>(null)
     val databaseKey: StateFlow<String?> = _databaseKey
 
     private val _hasKeyFile = MutableStateFlow(false)
     val hasKeyFile: StateFlow<Boolean> = _hasKeyFile
+
+    /** The open database may be changed: its file is writable. */
+    private val _canEdit = MutableStateFlow(false)
+    val canEdit: StateFlow<Boolean> = _canEdit
+
+    /** Edits that are not in the file yet. */
+    private val _unsaved = MutableStateFlow(false)
+    val unsaved: StateFlow<Boolean> = _unsaved
+
+    /** Why the last save failed, until one succeeds. */
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = _saveError
+
+    private var database: Uri? = null
+    private var keyFile: Uri? = null
     private var vault: Vault? = null
+
+    /** SHA-256 of the file as Oxkey last read or wrote it; a save refuses if the file differs. */
+    private var knownHash = ""
+    private val saveMutex = Mutex()
 
     /** Bumped by every unlock and lock: a result from an older attempt is dropped. */
     private var attempt = 0
@@ -77,15 +99,22 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
         _errorMessage.value = null
         viewModelScope.launch {
             val opened = withContext(Dispatchers.Default) {
-                runCatching { Vault.openBytes(store.read(uri), password, key?.let(store::read)) }
+                runCatching {
+                    val bytes = store.read(uri)
+                    Vault.openBytes(bytes, password, key?.let(store::read)) to sha256(bytes)
+                }
             }
             if (token != attempt) {
-                opened.getOrNull()?.close()
+                opened.getOrNull()?.first?.close()
                 return@launch
             }
-            opened.onSuccess {
-                vault = it
-                _state.value = SessionState.Unlocked(it.root(), it.recycleBinId())
+            opened.onSuccess { (opened, hash) ->
+                vault = opened
+                knownHash = hash
+                _canEdit.value = saver.canWrite(uri)
+                _unsaved.value = false
+                _saveError.value = null
+                _state.value = SessionState.Unlocked(opened.root(), opened.recycleBinId())
                 onUnlocked()
             }.onFailure {
                 _errorMessage.value = message(it)
@@ -99,12 +128,27 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
         _errorMessage.value = text
     }
 
+    /** Locks at once; changes not yet in the file are saved in the background first. */
     fun lock() {
         attempt++
-        vault?.close()
+        val closing = vault
         vault = null
         _state.value = SessionState.Locked
         _errorMessage.value = null
+        _canEdit.value = false
+        _unsaved.value = false
+        _saveError.value = null
+        val uri = database
+        if (closing == null || uri == null) return
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                saveNow(closing, uri)
+            } catch (e: Exception) {
+                _errorMessage.value = "Your last changes could not be saved: ${saveMessage(e)}"
+            } finally {
+                closing.close()
+            }
+        }
     }
 
     fun entry(id: String): EntryDetail? = vault?.let { v -> runCatching { v.entry(id) }.getOrNull() }
@@ -114,9 +158,51 @@ class VaultSession(private val store: DatabaseStore) : ViewModel() {
 
     fun search(query: String): List<EntrySummary> = vault?.search(query).orEmpty()
 
+    /** Creates ([EntryDraft.id] null) or changes an entry; returns its id. Saves in the background. */
+    fun saveEntry(groupId: String, draft: EntryDraft): String {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        val id = v.saveEntry(groupId, draft)
+        edited(v)
+        return id
+    }
+
+    /** Moves the entry to the recycle bin, or deletes it for good when it is in there. */
+    fun deleteEntry(id: String) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.deleteEntry(id)
+        edited(v)
+    }
+
     override fun onCleared() {
         vault?.close()
     }
+
+    private fun edited(v: Vault) {
+        _state.value = SessionState.Unlocked(v.root(), v.recycleBinId())
+        _unsaved.value = true
+        val uri = database ?: return
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                saveNow(v, uri)
+                _saveError.value = null
+            } catch (e: Exception) {
+                _saveError.value = saveMessage(e)
+            } finally {
+                _unsaved.value = runCatching { v.isDirty() }.getOrDefault(false)
+            }
+        }
+    }
+
+    /** One save at a time; edits made while it runs leave the vault dirty and are saved by the next one. */
+    private suspend fun saveNow(v: Vault, uri: Uri) = saveMutex.withLock {
+        if (!v.isDirty()) return
+        val exported = v.exportBytes()
+        knownHash = saver.write(uri, exported.bytes, knownHash)
+        v.markSaved(exported.generation)
+    }
+
+    private fun saveMessage(e: Exception): String =
+        if (e is FileSaver.Conflict) e.message.orEmpty() else "Could not save: ${e.localizedMessage ?: e.javaClass.simpleName}"
 
     /** A password typed for the previous choice must not open (or be stored for) the new one. */
     private fun cancelUnlock() {

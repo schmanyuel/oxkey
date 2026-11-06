@@ -11,14 +11,15 @@ import androidx.core.net.toUri
 fun isGone(error: Throwable): Boolean = error is java.io.FileNotFoundException || error is SecurityException
 
 /** Remembers the chosen database (a `content://` URI from the file picker) and reads its bytes. */
-class DatabaseStore(private val context: Context) {
+class DatabaseStore(internal val context: Context) {
     private val prefs = context.getSharedPreferences("oxkey-database", Context.MODE_PRIVATE)
 
-    /** Keeps read access across restarts (picker URIs only; plain file URIs have no grant to take). */
+    /** Keeps read and write access across restarts where the provider allows it (plain file URIs have no grant to take). */
     fun remember(uri: Uri) {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, read or write) }
+            .recoverCatching { context.contentResolver.takePersistableUriPermission(uri, read) }
         prefs.edit { putString(KEY, uri.toString()) }
     }
 

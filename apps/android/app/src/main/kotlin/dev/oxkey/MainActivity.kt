@@ -34,6 +34,14 @@ import dev.oxkey.ui.UnlockScreen
 import dev.oxkey.ui.theme.OxkeyTheme
 import uniffi.oxkey_core.VaultException
 
+/** The database picker also asks for write access, so changes can be saved back. */
+private class OpenDocumentForEditing : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).addFlags(
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+}
+
 class MainActivity : FragmentActivity() {
     private var screenOff: BroadcastReceiver? = null
     private val clipboard by lazy { ClipboardCleaner(applicationContext) }
@@ -61,7 +69,7 @@ class MainActivity : FragmentActivity() {
                 val state by session.state.collectAsState()
                 // a copied password does not outlive the unlocked vault
                 LaunchedEffect(state) { if (state is SessionState.Locked) clipboard.clearNow() }
-                val pickDatabase = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+                val pickDatabase = rememberLauncherForActivityResult(OpenDocumentForEditing()) {
                     it?.let(session::chooseDatabase)
                 }
                 val pickKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
