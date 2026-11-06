@@ -108,6 +108,7 @@
 
 - getrandom: 0.2 needs `js`, 0.4 needs `wasm_js` plus `--cfg getrandom_backend="wasm_js"`. Compiles.
 - Open time (Node, kdbx4-password.kdbx, release build): ~39 ms. Open + tree work in wasm with no panic (Task 2).
-- Argon2 lanes / threads: _TBD_
+- Argon2 lanes / threads: no panic. Fixtures (Argon2d, 1 MiB, 50 it, 4 lanes) and the realistic file (Argon2id, 64 MiB, 10 it, 4 lanes) open fine in wasm; no thread fix needed.
+- Realistic open time (Node, Argon2id 64 MiB, 10 it, 4 lanes, release): ~590 ms (vs ~39-62 ms for the 1 MiB fixture). Error paths (wrong password text equals native, garbage, KDBX 3.1, KDBX 4.0 KeePassXC) pass.
 - `Times::now()` (chrono) on wasm: edit paths only; the read-only spike does not reach it. Needs chrono `wasmbind` before WASM edits.
 - `calibrate_iterations` uses `Instant::now()`: create-database only, not in this spike.

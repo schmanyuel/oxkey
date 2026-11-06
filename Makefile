@@ -68,4 +68,5 @@ push:
 wasm:
 	cargo build -p oxkey-core-wasm --target wasm32-unknown-unknown --release
 	wasm-bindgen --target nodejs --out-dir target/wasm target/wasm32-unknown-unknown/release/oxkey_core_wasm.wasm
+	mkdir -p target/wasm && cargo run -q -p oxkey-core-wasm --example gen_realistic -- target/wasm/realistic.kdbx
 	node --test core-wasm/tests
