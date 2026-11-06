@@ -67,6 +67,26 @@ On a Mac, `scripts/build-linux-packages.sh` builds the same packages in an Ubunt
 
 **Tests.** `cargo test -p oxkey-desktop` after `npm run build` in `apps/desktop`, because the Tauri context embeds `apps/desktop/dist`.
 
+## Android
+
+The Android app in `apps/android` is a Gradle project (Jetpack Compose) around the same Rust core.
+
+Requirements: Android Studio (it brings the SDK, a JDK and the emulator), the NDK (SDK Manager, "NDK (Side by side)"), and
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+```
+
+```sh
+make android                                   # core for 3 ABIs + Kotlin bindings, then the debug APK
+scripts/build-android-core.sh                  # only the core and bindings
+cd apps/android && ./gradlew testDebugUnitTest # JVM tests (group symbols, colours, browse logic)
+cd apps/android && ./gradlew connectedDebugAndroidTest   # needs a device or emulator
+```
+
+Use the JDK from Android Studio (`JAVA_HOME=".../Android Studio.app/Contents/jbr/Contents/Home"`); the Gradle wrapper is checked in. The device tests read the core's fixtures (`core/tests/fixtures/`, password `weakbox-test`) as assets. The generated bindings (`app/src/main/kotlin/uniffi/`) and the `.so` files (`app/src/main/jniLibs/`) are gitignored. `core/uniffi.toml` renames the error field `message` to `detail` for Kotlin, because it clashes with `Throwable.message`. The app has no network permission and sets `FLAG_SECURE`, so screenshots and the recents thumbnail are blocked; to look at it, use the phone.
+
 ## Tests
 
 From the repo root:
@@ -92,12 +112,13 @@ The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tes
 ```
 core/                 Rust core (crate oxkey-core) and its tests and fixtures
 uniffi-bindgen/       Binding generator used by the build script
-scripts/              build-xcframework.sh, make-app-icon.swift/.sh (draws the AppIcon.icon layers)
+scripts/              build-xcframework.sh, build-android-core.sh, make-app-icon.swift/.sh (draws the AppIcon.icon layers)
 apps/macos/
   project.yml         XcodeGen spec for the app
   Oxkey/              SwiftUI app
   OxkeyKit/           Swift package around the XCFramework
   OxkeyTests/         App tests
+apps/android/         Jetpack Compose app (Gradle), view-only
 docs/                 MVP spec and roadmap
 ```
 

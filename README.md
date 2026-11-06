@@ -78,6 +78,10 @@ On Arch, CachyOS and Manjaro: `cd packaging/arch && makepkg -si`.
 
 On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
 
+## Android
+
+A first, view-only Android app in `apps/android` (Jetpack Compose) wears the Mac app's look: the dark Horizont unlock screen, the same group symbols and colours, All Entries with counts, search, and entry details with reveal, copy (cleared after 30 s) and one-time codes. It opens a `.kdbx` through the system file picker, unlocks with the master password, key file or, after the first unlock, a fingerprint, and locks itself 30 s after it leaves the screen or when the screen turns off. It cannot edit or save yet and has no network permission. Build it with `make android` (Android SDK, NDK, `cargo-ndk`; see [Building](docs/BUILDING.md#android)).
+
 ## Browser extension
 
 Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. The dropdown and the save card fade in and out, a fill is confirmed on the field icon and with a brief ring, and the save card shows "Saved to Oxkey" before it closes, and the toolbar popup slides in with staggered rows; Reduce motion turns all of it off. The extension never holds a copy of your database: it talks to the running Mac app over native messaging.
@@ -144,11 +148,11 @@ OxkeyKit               Swift package + XCFramework
 oxkey-core             Rust, core/   ->   keepass crate
 ```
 
-The core owns the KDBX format, crypto, the edit model and the atomic save. It wraps the MIT-licensed [`keepass`](https://crates.io/crates/keepass) crate, and UniFFI generates the Swift bindings today and Kotlin bindings for Android later. [docs/BUILDING.md](docs/BUILDING.md) has the build steps, the tests and the repository layout.
+The core owns the KDBX format, crypto, the edit model and the atomic save. It wraps the MIT-licensed [`keepass`](https://crates.io/crates/keepass) crate, and UniFFI generates the Swift and Kotlin (Android) bindings. [docs/BUILDING.md](docs/BUILDING.md) has the build steps, the tests and the repository layout.
 
 ## Roadmap
 
-The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and an Android app on the same core through Kotlin bindings. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
+The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and editing, saving and Autofill for the Android app. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
 
 ## Documentation
 
@@ -162,7 +166,7 @@ Everything lives in [`docs/`](docs/); there is no separate wiki.
 | [Building](docs/BUILDING.md) | Build and test the Mac app, the browser extension, and the Windows and Linux app. |
 | [Roadmap](docs/ROADMAP.md) | Ordered backlog; ticked items are shipped. |
 | [Not planned](docs/NOT_PLANNED.md) | Ideas parked on purpose. |
-| [Specs](docs/specs/) | Design specs: [MVP](docs/specs/2026-10-20-weakbox-mvp.md), [browser extension](docs/specs/2026-10-23-browser-extension.md), [desktop port](docs/specs/2026-10-31-desktop-port.md). |
+| [Specs](docs/specs/) | Design specs: [MVP](docs/specs/2026-10-20-weakbox-mvp.md), [browser extension](docs/specs/2026-10-23-browser-extension.md), [desktop port](docs/specs/2026-10-31-desktop-port.md), [Android app](docs/superpowers/specs/2026-11-06-android-app-design.md). |
 | [Plans](docs/superpowers/plans/) | Implementation plans of past features. |
 
 ## AI disclosure

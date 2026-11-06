@@ -1,5 +1,9 @@
 package dev.oxkey
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.oxkey.session.AutoLock
 import dev.oxkey.session.BiometricVault
 import dev.oxkey.session.ClipboardCleaner
 import dev.oxkey.session.DatabaseStore
@@ -28,19 +34,32 @@ import dev.oxkey.ui.UnlockScreen
 import dev.oxkey.ui.theme.OxkeyTheme
 
 class MainActivity : FragmentActivity() {
+    private var screenOff: BroadcastReceiver? = null
     private val clipboard by lazy { ClipboardCleaner(applicationContext) }
     private val biometricVault by lazy { BiometricVault(applicationContext) }
     private val session: VaultSession by viewModels {
         viewModelFactory { initializer { VaultSession(DatabaseStore(applicationContext)) } }
     }
 
+    override fun onDestroy() {
+        screenOff?.let(::unregisterReceiver)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // No screenshots, and a blank thumbnail in the recent apps.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        val autoLock = AutoLock(session)
+        screenOff = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = autoLock.onScreenOff()
+        }
+        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         setContent {
             OxkeyTheme {
                 val state by session.state.collectAsState()
+                // a copied password does not outlive the unlocked vault
+                LaunchedEffect(state) { if (state is SessionState.Locked) clipboard.clearNow() }
                 val pickDatabase = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
                     it?.let(session::chooseDatabase)
                 }
