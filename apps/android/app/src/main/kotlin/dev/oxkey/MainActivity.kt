@@ -16,16 +16,19 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.oxkey.session.BiometricVault
+import dev.oxkey.session.ClipboardCleaner
 import dev.oxkey.session.DatabaseStore
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.BrowseScreen
+import dev.oxkey.ui.EntryDetailScreen
 import dev.oxkey.ui.HorizonBackground
 import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
 import dev.oxkey.ui.theme.OxkeyTheme
 
 class MainActivity : FragmentActivity() {
+    private val clipboard by lazy { ClipboardCleaner(applicationContext) }
     private val biometricVault by lazy { BiometricVault(applicationContext) }
     private val session: VaultSession by viewModels {
         viewModelFactory { initializer { VaultSession(DatabaseStore(applicationContext)) } }
@@ -52,7 +55,16 @@ class MainActivity : FragmentActivity() {
                 val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key!!)
                 HorizonBackground(inVault = state is SessionState.Unlocked) {
                     when (state) {
-                        is SessionState.Unlocked -> BrowseScreen(session, state as SessionState.Unlocked, onOpenEntry = {})
+                        is SessionState.Unlocked -> {
+                            // state kept here goes with the vault: locking leaves this branch
+                            var openEntry by remember { mutableStateOf<String?>(null) }
+                            val id = openEntry
+                            if (id == null) {
+                                BrowseScreen(session, state as SessionState.Unlocked, onOpenEntry = { openEntry = it })
+                            } else {
+                                EntryDetailScreen(session, id, clipboard, onBack = { openEntry = null })
+                            }
+                        }
                         else -> UnlockScreen(
                             session,
                             onChooseDatabase = { pickDatabase.launch(arrayOf("*/*")) },

@@ -1,0 +1,144 @@
+package dev.oxkey.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import dev.oxkey.session.ClipboardCleaner
+import dev.oxkey.session.VaultSession
+import dev.oxkey.ui.theme.Palette
+import kotlinx.coroutines.delay
+import uniffi.oxkey_core.CustomField
+import uniffi.oxkey_core.TotpCode
+import uniffi.oxkey_core.isTotpField
+import uniffi.oxkey_core.totp
+
+/** One entry: its fields with reveal and copy, and the current TOTP code with a countdown. */
+@Composable
+fun EntryDetailScreen(session: VaultSession, entryId: String, cleaner: ClipboardCleaner, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val detail = remember(entryId) { session.entry(entryId) }
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Palette.onSurface)
+            }
+        }
+        if (detail == null) {
+            Text("The item no longer exists.", color = Palette.onSurfaceMuted, modifier = Modifier.padding(16.dp))
+            return@Column
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 4.dp)) {
+            EntryIconView(detail.icon, detail.title, session, 48.dp)
+            Text(detail.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface)
+        }
+        Spacer(Modifier.height(20.dp))
+
+        val customFields = detail.customFields.filterNot { isTotpField(it.key) }
+        val totpFields = detail.customFields.filter { isTotpField(it.key) }
+        Column(
+            Modifier.fillMaxWidth().background(Palette.card, RoundedCornerShape(16.dp)).padding(vertical = 4.dp),
+        ) {
+            if (detail.username.isNotEmpty()) FieldRow("Username", detail.username, secret = false, cleaner)
+            if (detail.password.isNotEmpty()) FieldRow("Password", detail.password, secret = true, cleaner)
+            if (totpFields.isNotEmpty()) TotpRow(totpFields, cleaner)
+            if (detail.url.isNotEmpty()) FieldRow("URL", detail.url, secret = false, cleaner)
+            customFields.forEach { FieldRow(it.key, it.value, secret = it.protected, cleaner) }
+            if (detail.notes.isNotEmpty()) FieldRow("Notes", detail.notes, secret = false, cleaner)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun FieldRow(label: String, value: String, secret: Boolean, cleaner: ClipboardCleaner) {
+    var revealed by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.onSurfaceMuted)
+            Text(
+                if (secret && !revealed) "••••••••" else value,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Palette.onSurface,
+            )
+        }
+        if (secret) {
+            IconButton(onClick = { revealed = !revealed }) {
+                Icon(
+                    if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = (if (revealed) "Hide " else "Reveal ") + label.lowercase(),
+                    tint = Palette.onSurfaceMuted,
+                )
+            }
+        }
+        IconButton(onClick = { cleaner.copySensitive(label, value) }) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy " + label.lowercase(), tint = Palette.onSurfaceMuted)
+        }
+    }
+}
+
+@Composable
+private fun TotpRow(fields: List<CustomField>, cleaner: ClipboardCleaner) {
+    val code by produceState<TotpCode?>(null, fields) {
+        while (true) {
+            value = runCatching { totp(fields, (System.currentTimeMillis() / 1000).toULong()) }.getOrNull()
+            delay(1000)
+        }
+    }
+    val current = code ?: return
+    val shown = if (current.code.length == 6) current.code.chunked(3).joinToString(" ") else current.code
+    val urgent = current.remaining <= 5u
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("One-time code", style = MaterialTheme.typography.labelMedium, color = Palette.onSurfaceMuted)
+            Text(shown, style = MaterialTheme.typography.headlineLarge, color = if (urgent) Palette.groupColors(true)[6] else Palette.accent)
+        }
+        CircularProgressIndicator(
+            progress = { current.remaining.toFloat() / current.period.toFloat() },
+            modifier = Modifier.size(28.dp),
+            color = if (urgent) Palette.groupColors(true)[6] else Palette.accent,
+            trackColor = Color.Transparent,
+            strokeWidth = 3.dp,
+        )
+        IconButton(onClick = { cleaner.copySensitive("One-time code", current.code) }) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy code", tint = Palette.onSurfaceMuted)
+        }
+    }
+}
