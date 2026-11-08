@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -247,6 +248,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
 ) {
     // no keys: a database may hold two entries with the same UUID, and LazyColumn throws on that
     items(entries) { entry ->
+        Column {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -263,6 +265,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
                     Text(entry.username, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        HorizontalDivider(Modifier.padding(start = 58.dp), color = Palette.hairline)
         }
     }
 }

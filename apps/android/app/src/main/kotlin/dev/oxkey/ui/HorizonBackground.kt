@@ -54,7 +54,7 @@ fun HorizonBackground(
                     radius = radius,
                 )
                 // bottom source: faint on the unlock screen, the main one in the vault
-                drawRect(glow(if (inVault) 0.30f else 0.10f, Offset(w * 0.5f, h * 1.1f), w * if (inVault) 0.75f else 0.6f))
+                drawRect(glow(if (inVault) 0.32f else 0.10f, Offset(w * 0.5f, h * 1.05f), w * if (inVault) 1.35f else 0.6f))
                 // top source, only while locked
                 if (!inVault) drawRect(glow(0.30f, Offset(w * (0.5f + offset), 0f), w * 0.6f))
             },

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -106,15 +107,32 @@ fun EntryDetailScreen(
 
         val customFields = detail.customFields.filterNot { isTotpField(it.key) }
         val totpFields = detail.customFields.filter { isTotpField(it.key) }
-        Column(
-            Modifier.fillMaxWidth().background(Palette.card, RoundedCornerShape(16.dp)).padding(vertical = 4.dp),
-        ) {
-            if (detail.username.isNotEmpty()) FieldRow("Username", detail.username, secret = false, cleaner)
-            if (detail.password.isNotEmpty()) FieldRow("Password", detail.password, secret = true, cleaner)
-            if (totpFields.isNotEmpty()) TotpRow(totpFields, cleaner)
-            if (detail.url.isNotEmpty()) FieldRow("URL", detail.url, secret = false, cleaner)
-            customFields.forEach { FieldRow(it.key, it.value, secret = it.protected, cleaner) }
-            if (detail.notes.isNotEmpty()) FieldRow("Notes", detail.notes, secret = false, cleaner)
+        val rows = buildList<@Composable () -> Unit> {
+            if (detail.username.isNotEmpty()) add { FieldRow("Username", detail.username, secret = false, cleaner) }
+            if (detail.password.isNotEmpty()) add { FieldRow("Password", detail.password, secret = true, cleaner) }
+            if (totpFields.isNotEmpty()) add { TotpRow(totpFields, cleaner) }
+            if (detail.url.isNotEmpty()) add { FieldRow("URL", detail.url, secret = false, cleaner) }
+            customFields.forEach { add { FieldRow(it.key, it.value, secret = it.protected, cleaner) } }
+            if (detail.notes.isNotEmpty()) add { FieldRow("Notes", detail.notes, secret = false, cleaner) }
+        }
+        Column(Modifier.fillMaxWidth().background(Palette.card, RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
+            rows.forEachIndexed { i, row ->
+                if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Palette.hairline)
+                row()
+            }
+        }
+        if (detail.attachments.isNotEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text("Attachments", style = MaterialTheme.typography.labelMedium, color = Palette.onSurfaceMuted, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            Column(Modifier.fillMaxWidth().background(Palette.card, RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
+                detail.attachments.forEachIndexed { i, a ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Palette.hairline)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.weight(1f))
+                        Text(readableSize(a.size), style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -180,4 +198,10 @@ private fun TotpRow(fields: List<CustomField>, cleaner: ClipboardCleaner) {
             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy code", tint = Palette.onSurfaceMuted)
         }
     }
+}
+
+private fun readableSize(bytes: ULong): String = when {
+    bytes < 1024uL -> "$bytes B"
+    bytes < 1024uL * 1024uL -> "${bytes / 1024uL} KB"
+    else -> "%.1f MB".format(bytes.toDouble() / (1024 * 1024))
 }
