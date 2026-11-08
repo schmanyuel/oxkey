@@ -158,7 +158,8 @@ Security notes:
 - [x] Jetpack Compose app: unlock, browse, search, entry details, copy and TOTP, auto-lock, edit, create and delete
   entries with autosave (`apps/android`). Saves guard the picked file: hash check, private backup, read-back
 - [x] Android: groups (create, rename, delete) and the password and passphrase generator in the entry editor
-- [ ] Android: moving groups (needs a core `move_group`), custom fields, attachments, history
+- [x] Android: custom fields in the editor (add, remove, protect) and the entry history (view and restore a version)
+- [ ] Android: moving groups (needs a core `move_group`), attachments
 - [ ] Android: merge when the file changed elsewhere (today a save refuses with "The file changed outside Oxkey")
 - [ ] Android and Mac sync (after the Android design is done): keep the `.kdbx` in a Nextcloud or Syncthing folder
   and pick it from the file picker. Needs the merge above, then a real test of saving into a Nextcloud-provided file

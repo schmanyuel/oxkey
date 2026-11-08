@@ -41,6 +41,7 @@ import dev.oxkey.ui.Motion
 import dev.oxkey.ui.SharedScopes
 import dev.oxkey.ui.EntryDetailScreen
 import dev.oxkey.ui.EntryEditorScreen
+import dev.oxkey.ui.EntryHistoryScreen
 import dev.oxkey.ui.HorizonBackground
 import dev.oxkey.ui.FingerprintOffer
 import dev.oxkey.ui.UnlockScreen
@@ -61,6 +62,7 @@ private sealed interface Screen {
 
     data object Browse : Screen { override val depth = 0 }
     data class Detail(val id: String) : Screen { override val depth = 1 }
+    data class History(val id: String) : Screen { override val depth = 2 }
     data class Editor(val groupId: String, val entryId: String?) : Screen { override val depth = 2 }
 }
 
@@ -167,6 +169,14 @@ class MainActivity : FragmentActivity() {
                                     clipboard,
                                     onBack = { screen = Screen.Browse },
                                     onEdit = { screen = Screen.Editor(session.entry(shown.id)?.groupId.orEmpty(), shown.id) },
+                                    onHistory = { screen = Screen.History(shown.id) },
+                                )
+                                is Screen.History -> EntryHistoryScreen(
+                                    session,
+                                    shown.id,
+                                    clipboard,
+                                    onBack = { screen = Screen.Detail(shown.id) },
+                                    onRestored = { screen = Screen.Detail(shown.id) },
                                 )
                                 is Screen.Editor -> EntryEditorScreen(session, shown.groupId, shown.entryId) { saved ->
                                     screen = when {

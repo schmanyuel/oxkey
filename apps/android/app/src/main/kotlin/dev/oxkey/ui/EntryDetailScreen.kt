@@ -58,12 +58,14 @@ fun EntryDetailScreen(
     cleaner: ClipboardCleaner,
     onBack: () -> Unit,
     onEdit: () -> Unit = {},
+    onHistory: () -> Unit = {},
     onDeleted: () -> Unit = onBack,
 ) {
     val canEdit by session.canEdit.collectAsState()
     var confirmDelete by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
     val detail = remember(entryId) { session.entry(entryId) }
+    val versions = remember(entryId) { session.history(entryId).size }
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -134,12 +136,16 @@ fun EntryDetailScreen(
                 }
             }
         }
+        if (versions > 0) {
+            Spacer(Modifier.height(24.dp))
+            TextButton(onClick = onHistory) { Text("History ($versions)", color = Palette.accent) }
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun FieldRow(label: String, value: String, secret: Boolean, cleaner: ClipboardCleaner) {
+internal fun FieldRow(label: String, value: String, secret: Boolean, cleaner: ClipboardCleaner) {
     var revealed by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),

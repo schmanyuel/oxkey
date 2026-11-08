@@ -14,6 +14,7 @@ import uniffi.oxkey_core.EntryDetail
 import uniffi.oxkey_core.EntryDraft
 import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.GroupNode
+import uniffi.oxkey_core.HistoryVersion
 import uniffi.oxkey_core.Vault
 
 sealed interface SessionState {
@@ -164,6 +165,16 @@ class VaultSession(
         val id = v.saveEntry(groupId, draft)
         edited(v)
         return id
+    }
+
+    /** The entry's older versions, oldest first. */
+    fun history(id: String): List<HistoryVersion> = vault?.let { v -> runCatching { v.entryHistory(id) }.getOrNull() }.orEmpty()
+
+    /** Makes history version [index] the current one; the current version goes into the history first. */
+    fun restoreVersion(id: String, index: UInt) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.restoreVersion(id, index)
+        edited(v)
     }
 
     /** True when deleting [id] cannot be undone: it is in the recycle bin already, or there is none. */
