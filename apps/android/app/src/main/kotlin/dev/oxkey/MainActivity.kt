@@ -3,6 +3,7 @@ package dev.oxkey
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.IntentFilter
 import android.os.Bundle
 import android.view.WindowManager
@@ -64,8 +65,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // No screenshots, and a blank thumbnail in the recent apps.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // No screenshots, and a blank thumbnail in the recent apps. Debug builds skip this so the
+        // design can be checked with `adb exec-out screencap`; a release build is never debuggable.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
         val autoLock = AutoLock(session)
         screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = autoLock.onScreenOff()
