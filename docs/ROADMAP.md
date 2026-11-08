@@ -182,3 +182,4 @@ Security notes:
 
 - [ ] iOS app (SwiftUI, same Swift package)
 - [ ] Cloud storage providers (WebDAV, SFTP) — iCloud Drive/Dropbox work via file system first
+- [ ] Desktop UI on [Rune](https://github.com/anomalyco/rune) instead of Tauri (native GPU renderer, AccessKit, `secure()` fields, `copy_secret`). Spike builds on macOS (unlock, list, copy) but the Debian build failed and screen readers (Orca, Narrator) are untested. Blockers: pre-release, git-rev dependency, no PRs upstream, licences outside the allowed list (MPL-2.0, Zlib, BSL-1.0, CC0)
