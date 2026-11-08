@@ -14,7 +14,10 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -116,8 +119,18 @@ class MainActivity : FragmentActivity() {
                 // `secretsChanged` makes this read again after a secret was stored or dropped
                 val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key.orEmpty())
                 HorizonBackground(inVault = state is SessionState.Unlocked) {
-                    when (state) {
-                        is SessionState.Unlocked -> {
+                    // Unlocking fades the lock screen out and lets the vault rise in. Locking is instant on
+                    // purpose: nothing from the vault may linger on screen.
+                    AnimatedContent(
+                        targetState = state is SessionState.Unlocked,
+                        transitionSpec = {
+                            if (targetState) Motion.unlock() else EnterTransition.None togetherWith ExitTransition.None
+                        },
+                        label = "lock",
+                    ) { vaultOpen ->
+                    when {
+                        vaultOpen -> {
+                            val unlocked = state as? SessionState.Unlocked ?: return@AnimatedContent
                             // state kept here goes with the vault: locking leaves this branch
                             var screen by remember { mutableStateOf<Screen>(Screen.Browse) }
                             val nav = remember { BrowseNav() }
@@ -142,7 +155,7 @@ class MainActivity : FragmentActivity() {
                               when (shown) {
                                 Screen.Browse -> BrowseScreen(
                                     session,
-                                    state as SessionState.Unlocked,
+                                    unlocked,
                                     onOpenEntry = { screen = Screen.Detail(it) },
                                     onNewEntry = { screen = Screen.Editor(it, null) },
                                     onAllowEditing = { pickDatabase.launch(arrayOf("*/*")) },
@@ -205,6 +218,7 @@ class MainActivity : FragmentActivity() {
                                 offerFingerprint = false
                             },
                         )
+                    }
                     }
                 }
             }

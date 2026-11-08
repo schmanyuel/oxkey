@@ -9,6 +9,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -47,6 +49,11 @@ object Motion {
 
     /** Back from an entry: the list comes back while the shared elements fly home. */
     fun close(): ContentTransform = fadeIn(tween(260, delayMillis = 120)).togetherWith(fadeOut(tween(160)))
+
+    /** Unlocking: the lock screen settles back and fades while the vault rises in. */
+    fun unlock(): ContentTransform =
+        (fadeIn(tween(420, delayMillis = 120)) + slideInVertically(tween(520, easing = Glide)) { it / 20 } + scaleIn(tween(520, easing = Glide), initialScale = 0.97f))
+            .togetherWith(fadeOut(tween(220)) + scaleOut(tween(260, easing = Accelerate), targetScale = 0.96f))
 
     /** The editor rises over the screen like a sheet and leaves downwards. */
     fun sheetIn(): ContentTransform =
