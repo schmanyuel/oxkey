@@ -9,7 +9,7 @@ APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
-.PHONY: build install test extension notices push cron wasm android
+.PHONY: build install test extension notices push cron wasm android android-install android-test
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -75,3 +75,16 @@ wasm:
 android:
 	scripts/build-android-core.sh
 	cd apps/android && ./gradlew assembleDebug
+
+# Android tooling: Android Studio's JDK and the default SDK path. Override on the command line,
+# e.g. `make android-install ANDROID_SERIAL=<adb serial>` when several devices are connected.
+export JAVA_HOME ?= /Applications/Android Studio.app/Contents/jbr/Contents/Home
+export ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+
+# Installs the debug build on the connected phone or emulator (run `make android` first after core changes).
+android-install:
+	cd apps/android && ./gradlew installDebug
+
+# Device tests on the connected phone or emulator.
+android-test:
+	cd apps/android && ./gradlew connectedDebugAndroidTest
