@@ -25,7 +25,7 @@ ssh uses the **first** value it reads for an option, so the block goes to the to
 
 ## Using it (user view)
 
-1. **Put a key in the database.** File > SSH Keys… > Add SSH Key… (or an entry's Attachments area), pick the private key file and an entry. Oxkey refuses public keys and keys whose passphrase is not the entry's password, and tells you why. Existing KeePassXC/KeeAgent entries work as they are.
+1. **Put a key in the database.** File > SSH Keys… > Add SSH Key… (or an entry's Attachments area), pick the private key file and an entry (search by title, user or URL). The SSH Keys list has a search field too. Oxkey refuses public keys and keys whose passphrase is not the entry's password, and tells you why. Existing KeePassXC/KeeAgent entries work as they are.
 2. **Switch the agent on.** In File > SSH Keys… or Settings > Security > SSH.
 3. **Connect ssh once.** Click **Add to ~/.ssh/config…**. Oxkey asks first, copies your current config to `config.oxkey-backup-<date>-<time>` next to it, then adds the block above at the top. Nothing else in the file changes, a symlinked config (dotfiles) is written through the link, permissions are kept, and clicking again changes nothing (or updates the block in place). If the file is not UTF-8 text, Oxkey stops without touching it. Prefer to do it yourself? **Copy** puts the two lines on the clipboard, or set `SSH_AUTH_SOCK` to the socket for one shell.
 4. **Use ssh as usual.** `ssh host`, `git pull`. While Oxkey is unlocked the keys are offered; with Touch ID on, a prompt names the key and fingerprint.

@@ -16,6 +16,7 @@ struct SSHKeysView: View {
     @AppStorage(Preferences.sshAgent) private var agentOn = false
     @State private var toRemove: SshKeyInfo?
     @State private var copied = false
+    @State private var search = ""
     /// Shown from this sheet: a sheet cannot open a second one from the window behind it.
     @State private var adding: AddSSHKeyRequest?
 
@@ -69,8 +70,17 @@ struct SSHKeysView: View {
                 Button("Add SSH Key\u{2026}") { adding = AddSSHKeyRequest() }
             }
         } else {
-            List(session.sshKeys, id: \.entryId) { row($0) }
+            List(shownKeys, id: \.entryId) { row($0) }
                 .scrollContentBackground(.hidden)
+                .searchable(text: $search, prompt: "Search title or fingerprint")
+                .overlay { if shownKeys.isEmpty { ContentUnavailableView.search(text: search) } }
+        }
+    }
+
+    private var shownKeys: [SshKeyInfo] {
+        guard !search.isEmpty else { return session.sshKeys }
+        return session.sshKeys.filter {
+            $0.title.localizedStandardContains(search) || $0.fingerprint.localizedCaseInsensitiveContains(search)
         }
     }
 
@@ -177,6 +187,13 @@ struct AddSSHKeyView: View {
     @State private var confirm = false
     @State private var importing = false
     @State private var error: String?
+    @State private var query = ""
+
+    private var matches: [EntrySummary] {
+        let all = session.allEntries
+        guard !query.isEmpty else { return all }
+        return all.filter { [$0.title, $0.username, $0.url].contains { $0.localizedStandardContains(query) } }
+    }
 
     init(request: AddSSHKeyRequest) {
         self.request = request
@@ -187,11 +204,23 @@ struct AddSSHKeyView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add SSH Key").font(.title2.weight(.semibold))
             Form {
-                Picker("Entry", selection: $entryId) {
-                    if entryId.isEmpty { Text("Choose an entry").tag("") }
-                    ForEach(session.allEntries, id: \.id) { Text($0.title).tag($0.id) }
+                if let preset = session.allEntries.first(where: { $0.id == request.entryId }) {
+                    LabeledContent("Entry") { Text(preset.title) }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("Entry", text: $query, prompt: Text("Search title, user or URL"))
+                        List(matches, id: \.id, selection: $entryId) { entry in
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(entry.title)
+                                if !entry.username.isEmpty {
+                                    Text(entry.username).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .tag(entry.id)
+                        }
+                        .frame(height: 140)
+                    }
                 }
-                .disabled(request.entryId != nil)
                 LabeledContent("Private key") {
                     Button(file?.lastPathComponent ?? "Choose File\u{2026}") { importing = true }
                 }
