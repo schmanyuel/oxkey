@@ -78,8 +78,18 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // No screenshots, and a blank thumbnail in the recent apps. Debug builds skip this so the
         // design can be checked with `adb exec-out screencap`; a release build is never debuggable.
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (!debuggable) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        } else if (savedInstanceState == null) {
+            // Debug builds only: `am start --es debug_db <path> --es debug_pw <password>` opens a database
+            // without the file picker, so screens can be checked on an emulator.
+            val path = intent.getStringExtra("debug_db")
+            val password = intent.getStringExtra("debug_pw")
+            if (path != null && password != null) {
+                session.chooseDatabase(android.net.Uri.fromFile(java.io.File(path)))
+                session.unlock(password)
+            }
         }
         val autoLock = AutoLock(session)
         screenOff = object : BroadcastReceiver() {
