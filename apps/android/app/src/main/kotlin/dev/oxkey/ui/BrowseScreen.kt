@@ -19,9 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +78,9 @@ fun BrowseScreen(
     val root = unlocked.root
     val current = stack.lastOrNull()
     val currentGroup = (current as? Destination.Group)?.let { findGroup(root, it.id) }
+    // what the group dialogs are about: a new group under a parent, a rename, or a delete
+    var dialog by remember { mutableStateOf<GroupDialog?>(null) }
+    val manageable = canEdit && currentGroup != null && currentGroup.id != unlocked.recycleBinId
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
@@ -88,10 +94,31 @@ fun BrowseScreen(
                     if (current is Destination.AllEntries) "All Entries" else currentGroup?.name.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
                     color = Palette.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
+                if (canEdit && currentGroup != null) {
+                    IconButton(onClick = { dialog = GroupDialog.Create(currentGroup.id) }) {
+                        Icon(Icons.Filled.CreateNewFolder, contentDescription = "New group", tint = Palette.onSurfaceMuted)
+                    }
+                }
+                if (manageable) {
+                    IconButton(onClick = { dialog = GroupDialog.Rename(currentGroup!!.id, currentGroup.name) }) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Rename group", tint = Palette.onSurfaceMuted)
+                    }
+                    IconButton(onClick = { dialog = GroupDialog.Delete(currentGroup!!.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete group", tint = Palette.onSurfaceMuted)
+                    }
+                }
             }
         } else {
-            Text(root.name, style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface, modifier = Modifier.padding(start = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(root.name, style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                if (canEdit && !searching) {
+                    IconButton(onClick = { dialog = GroupDialog.Create(root.id) }) {
+                        Icon(Icons.Filled.CreateNewFolder, contentDescription = "New group", tint = Palette.onSurfaceMuted)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -145,6 +172,9 @@ fun BrowseScreen(
             }
         }
     }
+    dialog?.let { d ->
+        GroupDialogs(session, d, onClose = { dialog = null }, onDeleted = { stack = stack.dropLast(1) })
+    }
     if (canEdit) {
         FloatingActionButton(
             onClick = { onNewEntry(currentGroup?.id ?: root.id) },
@@ -153,6 +183,60 @@ fun BrowseScreen(
             contentColor = Palette.horizonBase,
         ) { Icon(Icons.Filled.Add, contentDescription = "New entry") }
     }
+    }
+}
+
+private sealed interface GroupDialog {
+    data class Create(val parentId: String) : GroupDialog
+    data class Rename(val id: String, val name: String) : GroupDialog
+    data class Delete(val id: String) : GroupDialog
+}
+
+@Composable
+private fun GroupDialogs(session: VaultSession, dialog: GroupDialog, onClose: () -> Unit, onDeleted: () -> Unit) {
+    when (dialog) {
+        is GroupDialog.Delete -> {
+            val permanent = session.deletesPermanently(dialog.id)
+            AlertDialog(
+                onDismissRequest = onClose,
+                title = { Text(if (permanent) "Delete permanently?" else "Move to the recycle bin?") },
+                text = { Text(if (permanent) "The group and everything in it will be gone. This cannot be undone." else "The group moves with everything in it.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        session.deleteGroup(dialog.id)
+                        onClose()
+                        onDeleted()
+                    }) { Text(if (permanent) "Delete" else "Move") }
+                },
+                dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+            )
+        }
+        else -> {
+            val initial = (dialog as? GroupDialog.Rename)?.name.orEmpty()
+            var name by remember { mutableStateOf(initial) }
+            val creating = dialog is GroupDialog.Create
+            AlertDialog(
+                onDismissRequest = onClose,
+                title = { Text(if (creating) "New group" else "Rename group") },
+                text = {
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("group-name"), label = { Text("Name") },
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = name.isNotBlank(), onClick = {
+                        when (dialog) {
+                            is GroupDialog.Create -> session.createGroup(dialog.parentId, name.trim())
+                            is GroupDialog.Rename -> session.renameGroup(dialog.id, name.trim())
+                            else -> Unit
+                        }
+                        onClose()
+                    }) { Text(if (creating) "Create" else "Save") }
+                },
+                dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+            )
+        }
     }
 }
 

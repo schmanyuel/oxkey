@@ -176,6 +176,27 @@ class VaultSession(
         edited(v)
     }
 
+    /** Adds an empty group under [parentId]; returns its id. */
+    fun createGroup(parentId: String, name: String): String {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        val id = v.createGroup(parentId, name)
+        edited(v)
+        return id
+    }
+
+    fun renameGroup(id: String, name: String) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.renameGroup(id, name)
+        edited(v)
+    }
+
+    /** Moves the group with its content to the recycle bin, or deletes it for good when it is in there ([deletesPermanently]). */
+    fun deleteGroup(id: String) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.deleteGroup(id)
+        edited(v)
+    }
+
     override fun onCleared() {
         vault?.close()
     }

@@ -105,4 +105,38 @@ class SaveSessionTest {
         assertEquals("The file changed outside Oxkey. Reopen it.", session.saveError.value)
         assertTrue(file.readBytes().contentEquals(elsewhere))
     }
+
+    private fun fileGroups(): List<String> {
+        fun names(g: uniffi.oxkey_core.GroupNode): List<String> = listOf(g.name) + g.children.flatMap(::names)
+        return names(Vault.openBytes(file.readBytes(), "weakbox-test", null).root())
+    }
+
+    @Test
+    fun newGroupIsWrittenToTheFile() {
+        val root = (session.state.value as SessionState.Unlocked).root.id
+        var id = ""
+        onMain { id = session.createGroup(root, "Fresh Group") }
+        waitUntil { "Fresh Group" in fileGroups() }
+        assertTrue("Fresh Group" in fileGroups())
+        assertTrue((session.state.value as SessionState.Unlocked).root.children.any { it.id == id })
+    }
+
+    @Test
+    fun renamedGroupIsWrittenToTheFile() {
+        val group = (session.state.value as SessionState.Unlocked).root.children.first { it.name == "Email" }
+        onMain { session.renameGroup(group.id, "Mail Renamed") }
+        waitUntil { "Mail Renamed" in fileGroups() }
+        assertTrue("Mail Renamed" in fileGroups())
+        assertTrue("Email" !in fileGroups())
+    }
+
+    @Test
+    fun deletedGroupMovesToTheRecycleBin() {
+        val group = (session.state.value as SessionState.Unlocked).root.children.first { it.name == "Email" }
+        onMain { session.deleteGroup(group.id) }
+        waitUntil { !session.unsaved.value && Vault.openBytes(file.readBytes(), "weakbox-test", null).recycleBinId() != null }
+        val reopened = Vault.openBytes(file.readBytes(), "weakbox-test", null)
+        val bin = reopened.root().children.first { it.id == reopened.recycleBinId() }
+        assertTrue(bin.children.any { it.name == "Email" })
+    }
 }

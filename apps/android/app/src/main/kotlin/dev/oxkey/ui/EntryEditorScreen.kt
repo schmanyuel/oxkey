@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -57,6 +58,7 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
     var url by remember { mutableStateOf(existing?.url.orEmpty()) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
     var revealed by remember { mutableStateOf(false) }
+    var generating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun save() {
@@ -94,17 +96,28 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
                 "Password", password, "password",
                 visual = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
                 trailing = {
-                    IconButton(onClick = { revealed = !revealed }) {
-                        Icon(
-                            if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (revealed) "Hide password" else "Reveal password",
-                            tint = Palette.onSurfaceMuted,
-                        )
+                    Row {
+                        IconButton(onClick = { generating = true }) {
+                            Icon(Icons.Filled.AutoFixHigh, contentDescription = "Generate password", tint = Palette.accent)
+                        }
+                        IconButton(onClick = { revealed = !revealed }) {
+                            Icon(
+                                if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (revealed) "Hide password" else "Reveal password",
+                                tint = Palette.onSurfaceMuted,
+                            )
+                        }
                     }
                 },
             ) { password = it }
             Field("URL", url, "url", keyboardType = KeyboardType.Uri) { url = it }
             Field("Notes", notes, "notes", singleLine = false) { notes = it }
+        }
+        if (generating) {
+            PasswordGeneratorDialog(
+                onUse = { password = it; revealed = true; generating = false },
+                onDismiss = { generating = false },
+            )
         }
         error?.let {
             Spacer(Modifier.height(12.dp))

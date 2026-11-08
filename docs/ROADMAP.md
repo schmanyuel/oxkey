@@ -157,7 +157,8 @@ Security notes:
 - [x] UniFFI Kotlin bindings (generated into the app module; an AAR only once a second consumer needs one)
 - [x] Jetpack Compose app: unlock, browse, search, entry details, copy and TOTP, auto-lock, edit, create and delete
   entries with autosave (`apps/android`). Saves guard the picked file: hash check, private backup, read-back
-- [ ] Android: groups (create, rename, delete, move), custom fields, password generator, attachments, history
+- [x] Android: groups (create, rename, delete) and the password and passphrase generator in the entry editor
+- [ ] Android: moving groups (needs a core `move_group`), custom fields, attachments, history
 - [ ] Android: merge when the file changed elsewhere (today a save refuses with "The file changed outside Oxkey")
 - [x] Android biometric unlock (fingerprint via Keystore key, databases without a key file)
 - [ ] Android Autofill service
