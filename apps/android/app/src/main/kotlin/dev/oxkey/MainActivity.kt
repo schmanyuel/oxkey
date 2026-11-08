@@ -13,6 +13,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +53,12 @@ private class OpenDocumentForEditing : ActivityResultContracts.OpenDocument() {
 }
 
 private sealed interface Screen {
-    data object Browse : Screen
-    data class Detail(val id: String) : Screen
-    data class Editor(val groupId: String, val entryId: String?) : Screen
+    /** How deep the screen is in the stack; decides the direction of the slide. */
+    val depth: Int
+
+    data object Browse : Screen { override val depth = 0 }
+    data class Detail(val id: String) : Screen { override val depth = 1 }
+    data class Editor(val groupId: String, val entryId: String?) : Screen { override val depth = 2 }
 }
 
 class MainActivity : FragmentActivity() {
@@ -98,7 +109,18 @@ class MainActivity : FragmentActivity() {
                         is SessionState.Unlocked -> {
                             // state kept here goes with the vault: locking leaves this branch
                             var screen by remember { mutableStateOf<Screen>(Screen.Browse) }
-                            when (val shown = screen) {
+                            AnimatedContent(
+                                targetState = screen,
+                                transitionSpec = {
+                                    // deeper screens slide in from the right, going back slides them out again
+                                    val forward = targetState.depth > initialState.depth
+                                    val dir = if (forward) 1 else -1
+                                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 5 * dir } + fadeIn(tween(240, delayMillis = 60)))
+                                        .togetherWith(slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 8 * dir } + fadeOut(tween(160)))
+                                },
+                                label = "screen",
+                            ) { shown ->
+                              when (shown) {
                                 Screen.Browse -> BrowseScreen(
                                     session,
                                     state as SessionState.Unlocked,
@@ -120,6 +142,7 @@ class MainActivity : FragmentActivity() {
                                         else -> Screen.Browse
                                     }
                                 }
+                              }
                             }
                         }
                         else -> UnlockScreen(
