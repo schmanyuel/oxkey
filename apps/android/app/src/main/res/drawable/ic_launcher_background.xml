@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same gradient as the macOS icon (apps/macos/Oxkey/AppIcon.icon/icon.json). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="315" android:startColor="#FF9A4D" android:endColor="#D63A4A" />
+</shape>
