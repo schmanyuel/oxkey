@@ -402,6 +402,43 @@ fn bytes_round_trip() {
     assert!(again.root().children.iter().any(|c| c.name == "From bytes"));
 }
 
+fn bytes_vault() -> Arc<Vault> {
+    Vault::open_bytes(fs::read(fixture()).unwrap(), Some(PASSWORD.into()), None).unwrap()
+}
+
+#[test]
+fn merge_bytes_brings_in_changes_from_another_copy() {
+    let (ours, theirs) = (bytes_vault(), bytes_vault());
+    edit_password(&theirs, "Bank Login", "Bank Login", "from-theirs");
+    theirs.save_entry(theirs.root().id, draft("Theirs New")).unwrap();
+    ours.save_entry(ours.root().id, draft("Ours New")).unwrap();
+    let out = ours.export_bytes().unwrap();
+    ours.mark_saved(out.generation);
+
+    ours.merge_bytes(theirs.export_bytes().unwrap().bytes).unwrap();
+
+    assert!(ours.is_dirty(), "the merged vault differs from the file until it is written");
+    assert!(find_title(&ours.root(), "Theirs New").is_some());
+    assert!(find_title(&ours.root(), "Ours New").is_some());
+    let id = find_title(&ours.root(), "Bank Login").unwrap();
+    assert_eq!(ours.entry(id).unwrap().password, "from-theirs");
+}
+
+#[test]
+fn merge_bytes_refuses_a_file_under_another_key() {
+    let ours = bytes_vault();
+    let other = Vault::create_bytes("Other".into(), "another-password".into(), None).unwrap();
+    let err = ours.merge_bytes(other.export_bytes().unwrap().bytes).unwrap_err();
+    assert!(matches!(err, VaultError::ChangedOnDisk), "{err:?}");
+    assert!(!ours.is_dirty());
+}
+
+#[test]
+fn merge_bytes_refuses_garbage() {
+    let err = bytes_vault().merge_bytes(vec![1, 2, 3]).unwrap_err();
+    assert!(matches!(err, VaultError::ChangedOnDisk), "{err:?}");
+}
+
 #[test]
 fn mark_saved_keeps_dirty_when_an_edit_came_after_the_export() {
     let v = Vault::open_bytes(fs::read(fixture()).unwrap(), Some(PASSWORD.into()), None).unwrap();

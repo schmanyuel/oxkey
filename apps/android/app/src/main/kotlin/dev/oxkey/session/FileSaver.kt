@@ -50,7 +50,8 @@ open class FileSaver(private val context: Context) {
         }
     }
 
-    private fun read(uri: Uri): ByteArray =
+    /** The file as it is now. */
+    fun read(uri: Uri): ByteArray =
         context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot read $uri")
 
     private fun backupFile(uri: Uri) =

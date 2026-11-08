@@ -160,7 +160,7 @@ Security notes:
 - [x] Android: groups (create, rename, delete) and the password and passphrase generator in the entry editor
 - [x] Android: custom fields in the editor (add, remove, protect) and the entry history (view and restore a version)
 - [ ] Android: moving groups (needs a core `move_group`), attachments
-- [ ] Android: merge when the file changed elsewhere (today a save refuses with "The file changed outside Oxkey")
+- [x] Android: merge when the file changed elsewhere (`Vault::merge_bytes`; a file that cannot be merged safely still refuses with "The file changed outside Oxkey")
 - [ ] Android and Mac sync (after the Android design is done): keep the `.kdbx` in a Nextcloud or Syncthing folder
   and pick it from the file picker. Needs the merge above, then a real test of saving into a Nextcloud-provided file
   (only plain files are tested). The self-hosted sync server further up stays the longer-term option

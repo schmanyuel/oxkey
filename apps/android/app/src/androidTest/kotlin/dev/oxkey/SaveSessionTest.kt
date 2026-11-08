@@ -95,15 +95,49 @@ class SaveSessionTest {
     }
 
     @Test
-    fun aFileChangedElsewhereIsNotOverwritten() {
+    fun aFileThatCannotBeMergedIsNotOverwritten() {
         val id = session.search("Bank").single().id
         val groupId = session.entry(id)!!.groupId
-        val elsewhere = file.readBytes() + byteArrayOf(0)
+        // another database under another password: nothing to merge
+        val elsewhere = Vault.createBytes("Other", "another-password", null).exportBytes().bytes
         file.writeBytes(elsewhere)
         onMain { session.saveEntry(groupId, draft(id, "Lost Edit")) }
         waitUntil { session.saveError.value != null }
         assertEquals("The file changed outside Oxkey. Reopen it.", session.saveError.value)
         assertTrue(file.readBytes().contentEquals(elsewhere))
+    }
+
+    /** Another app saves [title] into the file, from a copy of what Oxkey opened. */
+    private fun anotherAppAdds(title: String) {
+        val theirs = Vault.openBytes(file.readBytes(), "weakbox-test", null)
+        theirs.saveEntry(theirs.root().id, draft(null, title))
+        file.writeBytes(theirs.exportBytes().bytes)
+    }
+
+    @Test
+    fun aFileChangedElsewhereIsMergedAndSaved() {
+        val id = session.search("Bank").single().id
+        val groupId = session.entry(id)!!.groupId
+        anotherAppAdds("Elsewhere")
+        onMain { session.saveEntry(groupId, draft(id, "Mine")) }
+        waitUntil { !session.unsaved.value && fileHas("Mine") }
+        assertEquals(null, session.saveError.value)
+        assertTrue("both edits are in the file", fileHas("Mine") && fileHas("Elsewhere"))
+        assertTrue("the open vault shows the other app's entry", session.search("Elsewhere").isNotEmpty())
+        assertEquals(false, session.unsaved.value)
+    }
+
+    @Test
+    fun theSessionKeepsSavingAfterAMerge() {
+        val id = session.search("Bank").single().id
+        val groupId = session.entry(id)!!.groupId
+        anotherAppAdds("Elsewhere")
+        onMain { session.saveEntry(groupId, draft(id, "First")) }
+        waitUntil { !session.unsaved.value && fileHas("First") }
+        onMain { session.saveEntry(groupId, draft(id, "Second")) }
+        waitUntil { !session.unsaved.value && fileHas("Second") }
+        assertEquals(null, session.saveError.value)
+        assertTrue(fileHas("Second") && fileHas("Elsewhere"))
     }
 
     private fun fileGroups(): List<String> {

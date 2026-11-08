@@ -395,12 +395,7 @@ impl Vault {
 
         let theirs = parse(&on_disk, key.clone()).map_err(|_| VaultError::ChangedOnDisk)?;
         let mut merged = merge::merge(&db, &theirs).ok_or(VaultError::ChangedOnDisk)?;
-        // the merge adds the other side's versions to the histories
-        let mut ids = Vec::new();
-        visit_group(merged.root(), None, &mut |e| ids.push(e.id()));
-        for id in ids {
-            trim_history(&mut merged, id);
-        }
+        trim_all_histories(&mut merged);
         let bytes = serialize(&merged, key)?;
         // ponytail: no retry when the file changed again during the merge; the next save merges.
         if file_sha256(&path)? != disk_hash {
@@ -409,6 +404,24 @@ impl Vault {
         write_atomically(&path, &bytes)?;
         self.lock().saved(generation, &bytes, Some(merged));
         Ok(true)
+    }
+
+    /// Merges another copy of this database (the file as another app or device changed it,
+    /// read by the caller) into the open one, for clients that write the file themselves. Same
+    /// rules as the merge in `save`: entries and groups match by UUID, the newer version wins and
+    /// the other one goes into the history, deletions of both sides apply. The vault is dirty
+    /// afterwards: persist `export_bytes()` next. `ChangedOnDisk`, changing nothing, if `other`
+    /// does not open with this vault's key or cannot be merged safely.
+    pub fn merge_bytes(&self, other: Vec<u8>) -> Result<(), VaultError> {
+        // the slow KDF runs outside the state lock, as in `save`
+        let key = self.lock().key.clone();
+        let theirs = parse(&other, key).map_err(|_| VaultError::ChangedOnDisk)?;
+        let mut st = self.lock();
+        let mut merged = merge::merge(&st.db, &theirs).ok_or(VaultError::ChangedOnDisk)?;
+        trim_all_histories(&mut merged);
+        st.db = merged;
+        st.touch();
+        Ok(())
     }
 
     pub fn root(&self) -> GroupNode {
@@ -1666,6 +1679,15 @@ const DEFAULT_HISTORY_SIZE: isize = 6 * 1024 * 1024;
 /// none; a negative value means unlimited) on one entry by dropping its oldest versions; the
 /// keepass crate ignores both. Call after every history change. Binaries that only the dropped
 /// versions used go too.
+/// A merge adds the other side's versions to the histories; applies the size limits again.
+fn trim_all_histories(db: &mut Database) {
+    let mut ids = Vec::new();
+    visit_group(db.root(), None, &mut |e| ids.push(e.id()));
+    for id in ids {
+        trim_history(db, id);
+    }
+}
+
 fn trim_history(db: &mut Database, eid: EntryId) {
     let limit = |v: Option<isize>, default: isize| usize::try_from(v.unwrap_or(default)).ok();
     let max_items = limit(db.meta.history_max_items, DEFAULT_HISTORY_ITEMS);

@@ -16,6 +16,7 @@ import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.GroupNode
 import uniffi.oxkey_core.HistoryVersion
 import uniffi.oxkey_core.Vault
+import uniffi.oxkey_core.VaultException
 
 sealed interface SessionState {
     data object Locked : SessionState
@@ -228,12 +229,39 @@ class VaultSession(
         }
     }
 
-    /** One save at a time; edits made while it runs leave the vault dirty and are saved by the next one. */
-    private suspend fun saveNow(v: Vault, uri: Uri) = saveMutex.withLock {
-        if (!v.isDirty()) return
+    /**
+     * One save at a time; edits made while it runs leave the vault dirty and are saved by the next one.
+     * If another app changed the file meanwhile, its version is merged into the open vault (the core
+     * decides whether that is safe) and the merged result is written; otherwise the save refuses.
+     */
+    private suspend fun saveNow(v: Vault, uri: Uri) {
+        saveMutex.withLock {
+            if (!v.isDirty()) return@withLock
+            try {
+                write(v, uri)
+            } catch (e: FileSaver.Conflict) {
+                merge(v, uri)
+                write(v, uri)
+            }
+        }
+    }
+
+    private fun write(v: Vault, uri: Uri) {
         val exported = v.exportBytes()
         knownHash = saver.write(uri, exported.bytes, knownHash)
         v.markSaved(exported.generation)
+    }
+
+    /** Merges the file as it is now into the open vault and shows the result. */
+    private fun merge(v: Vault, uri: Uri) {
+        val theirs = saver.read(uri)
+        try {
+            v.mergeBytes(theirs)
+        } catch (e: VaultException.ChangedOnDisk) {
+            throw FileSaver.Conflict()
+        }
+        knownHash = sha256(theirs)
+        _state.value = SessionState.Unlocked(v.root(), v.recycleBinId())
     }
 
     private fun saveMessage(e: Exception): String =
