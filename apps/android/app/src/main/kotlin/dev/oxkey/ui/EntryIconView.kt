@@ -39,7 +39,7 @@ fun EntryIconView(icon: EntryIcon, title: String, session: VaultSession, size: D
     }
     val bitmap = image
     if (bitmap != null) {
-        Image(bitmap, contentDescription = null, modifier = modifier.size(size))
+        Image(bitmap, contentDescription = null, modifier = modifier.size(size).clip(RoundedCornerShape(size / 4)))
     } else {
         val letter = title.firstOrNull { it.isLetter() }?.uppercase() ?: "•"
         Box(
