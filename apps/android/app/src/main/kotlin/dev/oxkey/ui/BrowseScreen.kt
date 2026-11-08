@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +44,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,11 +63,6 @@ import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.theme.Palette
 import uniffi.oxkey_core.EntrySummary
 
-private sealed interface Destination {
-    data object AllEntries : Destination
-    data class Group(val id: String) : Destination
-}
-
 /**
  * Browsing an unlocked database: All Entries and the groups at the top, drilling into subgroups,
  * with a search field above. Navigation state lives here, so it is gone once the vault locks.
@@ -67,11 +74,12 @@ fun BrowseScreen(
     onOpenEntry: (String) -> Unit,
     onNewEntry: (groupId: String) -> Unit = {},
     onAllowEditing: () -> Unit = {},
+    nav: BrowseNav = remember { BrowseNav() },
 ) {
     val canEdit by session.canEdit.collectAsState()
     val saveError by session.saveError.collectAsState()
-    var stack by remember { mutableStateOf(emptyList<Destination>()) }
-    var query by remember { mutableStateOf("") }
+    var stack by nav::stack
+    var query by nav::query
     val searching = query.isNotBlank()
     val results = remember(query) { if (query.isBlank()) emptyList() else session.search(query) }
     BackHandler(enabled = stack.isNotEmpty() && !searching) { stack = stack.dropLast(1) }
@@ -143,25 +151,39 @@ fun BrowseScreen(
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
-            when {
-                searching -> entryItems(results, session, onOpenEntry, groupNames)
-                current == null -> {
-                    item {
-                        NavRow(Icons.Filled.Layers, Palette.accent, "All Entries", allEntries(root, unlocked.recycleBinId).size) {
-                            stack = listOf(Destination.AllEntries)
+        // each level of the group tree slides in from the side; search and the tree cross-fade
+        AnimatedContent(
+            targetState = ListKey(searching, current, if (searching) 0 else stack.size),
+            transitionSpec = {
+                when {
+                    targetState.depth == initialState.depth -> fadeIn(tween(180)).togetherWith(fadeOut(tween(120)))
+                    else -> Motion.step(forward = targetState.depth > initialState.depth)
+                }.apply { targetContentZIndex = targetState.depth.toFloat() }
+            },
+            label = "browse",
+        ) { key ->
+            val dest = key.dest
+            val group = (dest as? Destination.Group)?.let { findGroup(root, it.id) }
+            LazyColumn(Modifier.fillMaxSize()) {
+                when {
+                    key.searching -> entryItems(results, session, onOpenEntry, nav, groupNames)
+                    dest == null -> {
+                        item {
+                            NavRow(Icons.Filled.Layers, Palette.accent, "All Entries", allEntries(root, unlocked.recycleBinId).size) {
+                                stack = listOf(Destination.AllEntries)
+                            }
+                        }
+                        items(topLevelGroups(root, unlocked.recycleBinId)) { row ->
+                            GroupRow(row.name, row.count, row.isRecycleBin) { stack = listOf(Destination.Group(row.id)) }
                         }
                     }
-                    items(topLevelGroups(root, unlocked.recycleBinId)) { row ->
-                        GroupRow(row.name, row.count, row.isRecycleBin) { stack = listOf(Destination.Group(row.id)) }
+                    dest is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry, nav, groupNames)
+                    group != null -> {
+                        items(group.children) { child ->
+                            GroupRow(child.name, entryCount(child), false) { stack = stack + Destination.Group(child.id) }
+                        }
+                        entryItems(group.entries, session, onOpenEntry, nav)
                     }
-                }
-                current is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry, groupNames)
-                currentGroup != null -> {
-                    items(currentGroup.children) { child ->
-                        GroupRow(child.name, entryCount(child), false) { stack = stack + Destination.Group(child.id) }
-                    }
-                    entryItems(currentGroup.entries, session, onOpenEntry)
                 }
             }
         }
@@ -179,6 +201,8 @@ fun BrowseScreen(
     }
     }
 }
+
+private data class ListKey(val searching: Boolean, val dest: Destination?, val depth: Int)
 
 private sealed interface GroupDialog {
     data class Create(val parentId: String) : GroupDialog
@@ -238,23 +262,41 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
     entries: List<EntrySummary>,
     session: VaultSession,
     onOpenEntry: (String) -> Unit,
+    nav: BrowseNav,
     groupNames: Map<String, String> = emptyMap(),
 ) {
     // no keys: a database may hold two entries with the same UUID, and LazyColumn throws on that
-    items(entries) { entry ->
+    itemsIndexed(entries) { index, entry ->
+        val shared = nav.tapped == entry.id to index
+        val scope = rememberCoroutineScope()
         Column {
         Row(
             Modifier
                 .fillMaxWidth()
                 .testTag("entry-row")
-                .clickable { onOpenEntry(entry.id) }
+                // the row takes on its shared-element role the moment a finger lands, a few frames before
+                // the click, so the transition already knows where the icon and title start
+                .pointerInput(entry.id, index) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        nav.tapped = entry.id to index
+                    }
+                }
+                .clickable {
+                    // a quick tap lands down and up in one frame: wait one more so the row has its role
+                    nav.tapped = entry.id to index
+                    scope.launch {
+                        withFrameNanos { }
+                        onOpenEntry(entry.id)
+                    }
+                }
                 .padding(horizontal = 4.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            EntryIconView(entry.icon, entry.title, session, 40.dp)
+            EntryIconView(entry.icon, entry.title, session, 40.dp, Modifier.sharedEntry("icon-${entry.id}", shared))
             Column(Modifier.weight(1f)) {
-                Text(entry.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.title.ifBlank { "Untitled" }, modifier = Modifier.sharedEntry("title-${entry.id}", shared, bounds = true), style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val subtitle = listOf(entry.username, groupNames[entry.id].orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
                 if (subtitle.isNotEmpty()) {
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

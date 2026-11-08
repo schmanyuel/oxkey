@@ -100,8 +100,8 @@ fun EntryDetailScreen(
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 4.dp)) {
-            EntryIconView(detail.icon, detail.title, session, 48.dp)
-            Text(detail.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface)
+            EntryIconView(detail.icon, detail.title, session, 48.dp, Modifier.sharedEntry("icon-$entryId"))
+            Text(detail.title.ifBlank { "Untitled" }, modifier = Modifier.sharedEntry("title-$entryId", bounds = true), style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface)
         }
         Spacer(Modifier.height(20.dp))
 

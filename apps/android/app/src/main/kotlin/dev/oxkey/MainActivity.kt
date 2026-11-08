@@ -14,13 +14,9 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +31,11 @@ import dev.oxkey.session.ClipboardCleaner
 import dev.oxkey.session.DatabaseStore
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
+import dev.oxkey.ui.BrowseNav
 import dev.oxkey.ui.BrowseScreen
+import dev.oxkey.ui.LocalShared
+import dev.oxkey.ui.Motion
+import dev.oxkey.ui.SharedScopes
 import dev.oxkey.ui.EntryDetailScreen
 import dev.oxkey.ui.EntryEditorScreen
 import dev.oxkey.ui.HorizonBackground
@@ -61,6 +61,7 @@ private sealed interface Screen {
     data class Editor(val groupId: String, val entryId: String?) : Screen { override val depth = 2 }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 class MainActivity : FragmentActivity() {
     private var screenOff: BroadcastReceiver? = null
     private val clipboard by lazy { ClipboardCleaner(applicationContext) }
@@ -119,17 +120,25 @@ class MainActivity : FragmentActivity() {
                         is SessionState.Unlocked -> {
                             // state kept here goes with the vault: locking leaves this branch
                             var screen by remember { mutableStateOf<Screen>(Screen.Browse) }
+                            val nav = remember { BrowseNav() }
+                            SharedTransitionLayout {
+                            val sharedScope = this
                             AnimatedContent(
                                 targetState = screen,
                                 transitionSpec = {
-                                    // deeper screens slide in from the right, going back slides them out again
                                     val forward = targetState.depth > initialState.depth
-                                    val dir = if (forward) 1 else -1
-                                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 5 * dir } + fadeIn(tween(240, delayMillis = 60)))
-                                        .togetherWith(slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 8 * dir } + fadeOut(tween(160)))
+                                    val toEditor = targetState is Screen.Editor
+                                    val fromEditor = initialState is Screen.Editor
+                                    when {
+                                        toEditor -> Motion.sheetIn()
+                                        fromEditor -> Motion.sheetOut()
+                                        forward -> Motion.open()
+                                        else -> Motion.close()
+                                    }.apply { targetContentZIndex = if (fromEditor) 0f else targetState.depth.toFloat() }
                                 },
                                 label = "screen",
                             ) { shown ->
+                              CompositionLocalProvider(LocalShared provides SharedScopes(sharedScope, this)) {
                               when (shown) {
                                 Screen.Browse -> BrowseScreen(
                                     session,
@@ -137,6 +146,7 @@ class MainActivity : FragmentActivity() {
                                     onOpenEntry = { screen = Screen.Detail(it) },
                                     onNewEntry = { screen = Screen.Editor(it, null) },
                                     onAllowEditing = { pickDatabase.launch(arrayOf("*/*")) },
+                                    nav = nav,
                                 )
                                 is Screen.Detail -> EntryDetailScreen(
                                     session,
@@ -153,6 +163,8 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                               }
+                              }
+                            }
                             }
                         }
                         else -> UnlockScreen(
