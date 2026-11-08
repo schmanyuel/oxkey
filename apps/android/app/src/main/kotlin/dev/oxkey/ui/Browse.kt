@@ -25,3 +25,14 @@ fun allEntries(root: GroupNode, recycleBinId: String?): List<EntrySummary> {
 
 fun findGroup(root: GroupNode, id: String): GroupNode? =
     if (root.id == id) root else root.children.firstNotNullOfOrNull { findGroup(it, id) }
+
+/** Entry id to the name of the group that holds it, for the "user · group" line in lists that mix groups. */
+fun groupNamesByEntry(root: GroupNode): Map<String, String> {
+    val names = HashMap<String, String>()
+    fun walk(g: GroupNode) {
+        g.entries.forEach { names[it.id] = g.name }
+        g.children.forEach(::walk)
+    }
+    walk(root)
+    return names
+}

@@ -51,4 +51,12 @@ class BrowseLogicTest {
         assertEquals("Cards", findGroup(root, "cards")?.name)
         assertNull(findGroup(root, "nope"))
     }
+
+    @Test
+    fun entriesKnowTheirGroupName() {
+        val names = groupNamesByEntry(root)
+        assertEquals("Demo", names["note"])
+        assertEquals("Email", names["m2"])
+        assertEquals("Cards", names["visa"])
+    }
 }

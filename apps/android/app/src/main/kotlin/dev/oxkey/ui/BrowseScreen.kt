@@ -77,6 +77,7 @@ fun BrowseScreen(
     BackHandler(enabled = stack.isNotEmpty() && !searching) { stack = stack.dropLast(1) }
 
     val root = unlocked.root
+    val groupNames = remember(root) { groupNamesByEntry(root) }
     val current = stack.lastOrNull()
     val currentGroup = (current as? Destination.Group)?.let { findGroup(root, it.id) }
     // what the group dialogs are about: a new group under a parent, a rename, or a delete
@@ -144,26 +145,18 @@ fun BrowseScreen(
 
         LazyColumn(Modifier.fillMaxSize()) {
             when {
-                searching -> entryItems(results, session, onOpenEntry)
+                searching -> entryItems(results, session, onOpenEntry, groupNames)
                 current == null -> {
                     item {
                         NavRow(Icons.Filled.Layers, Palette.accent, "All Entries", allEntries(root, unlocked.recycleBinId).size) {
                             stack = listOf(Destination.AllEntries)
                         }
                     }
-                    item {
-                        Text(
-                            root.name.uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Palette.onSurfaceMuted,
-                            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
-                        )
-                    }
                     items(topLevelGroups(root, unlocked.recycleBinId)) { row ->
                         GroupRow(row.name, row.count, row.isRecycleBin) { stack = listOf(Destination.Group(row.id)) }
                     }
                 }
-                current is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry)
+                current is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry, groupNames)
                 currentGroup != null -> {
                     items(currentGroup.children) { child ->
                         GroupRow(child.name, entryCount(child), false) { stack = stack + Destination.Group(child.id) }
@@ -245,6 +238,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
     entries: List<EntrySummary>,
     session: VaultSession,
     onOpenEntry: (String) -> Unit,
+    groupNames: Map<String, String> = emptyMap(),
 ) {
     // no keys: a database may hold two entries with the same UUID, and LazyColumn throws on that
     items(entries) { entry ->
@@ -261,8 +255,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
             EntryIconView(entry.icon, entry.title, session, 40.dp)
             Column(Modifier.weight(1f)) {
                 Text(entry.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (entry.username.isNotBlank()) {
-                    Text(entry.username, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val subtitle = listOf(entry.username, groupNames[entry.id].orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+                if (subtitle.isNotEmpty()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
