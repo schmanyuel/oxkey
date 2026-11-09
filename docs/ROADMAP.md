@@ -166,7 +166,8 @@ Security notes:
   (only plain files are tested). The self-hosted sync server further up stays the longer-term option
 - [x] Android biometric unlock (fingerprint via Keystore key, databases without a key file)
 - [x] Android Autofill service: web logins in trusted browsers (`docs/superpowers/plans/2026-11-09-android-autofill.md`)
-- [ ] Android Autofill: save new logins, native apps (package to site), inline suggestions, key file databases
+- [x] Android Autofill for native apps: entries whose URL is `androidapp://<package>` (`Vault::entries_for_android_app`, exact package)
+- [ ] Android Autofill: save new logins, inline suggestions, key file databases
 
 ## Open points
 

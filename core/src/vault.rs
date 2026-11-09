@@ -471,6 +471,23 @@ impl Vault {
         hits.into_iter().map(|(_, e)| e).collect()
     }
 
+    /// Entries for the Android app `package`: those whose URL is exactly `androidapp://<package>`
+    /// (the KeePass convention of KeePassDX and Keepass2Android; package names are case-sensitive).
+    /// No parent matching: a package is an identity, not a domain. Recycle bin skipped, tree order.
+    pub fn entries_for_android_app(&self, package: String) -> Vec<EntrySummary> {
+        let package = package.trim();
+        let mut hits = Vec::new();
+        if package.is_empty() {
+            return hits;
+        }
+        self.visit_entries(|e| {
+            if field(e, fields::URL).trim().strip_prefix("androidapp://") == Some(package) {
+                hits.push(entry_summary(e));
+            }
+        });
+        hits
+    }
+
     /// Passkeys for a WebAuthn request from page `origin` (`https://host`, or `http://localhost`)
     /// for `rp_id`: the entries outside the recycle bin whose passkey has this relying party and,
     /// when `allow_ids` is not empty, one of these credential IDs (base64url). Tree order.

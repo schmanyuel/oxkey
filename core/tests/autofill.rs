@@ -43,6 +43,22 @@ fn titles(v: &Vault, url: &str) -> Vec<String> {
 }
 
 #[test]
+fn entries_for_android_app_matches_the_exact_package_only() {
+    let v = open();
+    add(&v, "App", "me", "androidapp://com.example.app");
+    add(&v, "Padded", "me", "  androidapp://com.example.app  ");
+    add(&v, "Other app", "me", "androidapp://com.example.app.pro");
+    add(&v, "Web", "me", "https://example.com");
+    let app = |p: &str| -> Vec<String> {
+        v.entries_for_android_app(p.into()).into_iter().map(|e| e.title).collect()
+    };
+    assert_eq!(app("com.example.app"), ["App", "Padded"]);
+    assert!(app("com.example").is_empty());
+    assert!(app("COM.EXAMPLE.APP").is_empty());
+    assert!(app("").is_empty());
+}
+
+#[test]
 fn entries_for_url_matches_host_and_parent_domains() {
     let v = open();
     add(&v, "Example", "me", "https://www.example.com/login");

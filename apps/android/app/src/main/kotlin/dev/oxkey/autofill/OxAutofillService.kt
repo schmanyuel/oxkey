@@ -39,13 +39,19 @@ class OxAutofillService : AutofillService() {
         val structure = request.fillContexts.lastOrNull()?.structure ?: return null
         val app = structure.activityComponent?.packageName ?: return null
         val form = FormParser.parse(fieldsOf(structure)) ?: return null
-        val domain = form.webDomain ?: return null
-        if (!(trusted.isTrusted(packageManager, app) || isOwnDebugApp(app))) return null
         if (DatabaseStore(applicationContext).lastUri() == null) return null
         val auth = Intent(this, AutofillAuthActivity::class.java)
             .putExtra(AutofillAuthActivity.EXTRA_USERNAME_ID, form.username)
             .putExtra(AutofillAuthActivity.EXTRA_PASSWORD_ID, form.password)
-            .putExtra(AutofillAuthActivity.EXTRA_DOMAIN, domain)
+        val domain = form.webDomain
+        if (domain != null) {
+            // a web page: only a trusted browser may say which site it shows
+            if (!(trusted.isTrusted(packageManager, app) || isOwnDebugApp(app))) return null
+            auth.putExtra(AutofillAuthActivity.EXTRA_DOMAIN, domain)
+        } else {
+            // a native app: the package name is the identity (the system sets it, an app cannot claim another's)
+            auth.putExtra(AutofillAuthActivity.EXTRA_APP, app)
+        }
         // mutable: the system adds the request's extras to the intent when it launches it. One sender per
         // request, so a later request (another field or tab) does not cancel one still shown.
         val sender = PendingIntent.getActivity(

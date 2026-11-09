@@ -3,6 +3,7 @@ package dev.oxkey.autofill
 import android.net.Uri
 import dev.oxkey.session.DatabaseStore
 import uniffi.oxkey_core.EntryDetail
+import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.Vault
 
 /**
@@ -23,7 +24,13 @@ class AutofillVault(private val store: DatabaseStore) {
      * in `FormParser`. Entries with neither a username nor a password are left out.
      */
     fun matches(vault: Vault, webDomain: String): List<EntryDetail> =
-        vault.entriesForUrl("https://$webDomain")
-            .mapNotNull { runCatching { vault.entry(it.id) }.getOrNull() }
+        details(vault, vault.entriesForUrl("https://$webDomain"))
+
+    /** The entries whose URL is `androidapp://<packageName>` (exact package, see the core). */
+    fun matchesApp(vault: Vault, packageName: String): List<EntryDetail> =
+        details(vault, vault.entriesForAndroidApp(packageName))
+
+    private fun details(vault: Vault, found: List<EntrySummary>): List<EntryDetail> =
+        found.mapNotNull { runCatching { vault.entry(it.id) }.getOrNull() }
             .filter { it.username.isNotEmpty() || it.password.isNotEmpty() }
 }

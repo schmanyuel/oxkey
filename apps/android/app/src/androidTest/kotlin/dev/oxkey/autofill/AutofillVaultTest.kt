@@ -75,6 +75,19 @@ class AutofillVaultTest {
     }
 
     @Test
+    fun anAppEntryMatchesItsPackageOnly() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            v.saveEntry(v.root().id, uniffi.oxkey_core.EntryDraft(null, "Shop app", "u", "p", "androidapp://com.example.shop", "", null, null))
+            assertEquals(listOf("Shop app"), autofill.matchesApp(v, "com.example.shop").map { it.title })
+            for (other in listOf("com.example", "com.example.shop.pro", "bank.example", "")) {
+                assertTrue(other, autofill.matchesApp(v, other).isEmpty())
+            }
+            // a web page never reaches an app entry
+            assertTrue(autofill.matches(v, "com.example.shop").isEmpty())
+        }
+    }
+
+    @Test
     fun theSchemeOfAnEntryDoesNotDecideTheMatch() {
         // the core matches host and port, like the Mac extension; that the page is https is checked by FormParser
         autofill.open(remember(), "weakbox-test").use { v ->

@@ -71,7 +71,9 @@ internal sealed interface AuthUi {
 class AutofillAuthActivity : FragmentActivity() {
     private var ui by mutableStateOf<AuthUi>(AuthUi.Password())
     private lateinit var database: Uri
-    private lateinit var domain: String
+    private lateinit var label: String // what the screen shows: the site, or the app
+    private var domain: String? = null
+    private var app: String? = null
     private var usernameId: AutofillId? = null
     private var passwordId: AutofillId? = null
     private var unlocking: Job? = null
@@ -84,18 +86,20 @@ class AutofillAuthActivity : FragmentActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         usernameId = IntentCompat.getParcelableExtra(intent, EXTRA_USERNAME_ID, AutofillId::class.java)
         passwordId = IntentCompat.getParcelableExtra(intent, EXTRA_PASSWORD_ID, AutofillId::class.java)
-        val requestedDomain = intent.getStringExtra(EXTRA_DOMAIN)
+        domain = intent.getStringExtra(EXTRA_DOMAIN)?.takeIf { it.isNotBlank() }
+        app = intent.getStringExtra(EXTRA_APP)?.takeIf { it.isNotBlank() }
         val remembered = autofill.database()
-        if (requestedDomain.isNullOrBlank() || remembered == null || (usernameId == null && passwordId == null)) {
+        // exactly one of site and app
+        if ((domain == null) == (app == null) || remembered == null || (usernameId == null && passwordId == null)) {
             cancel()
             return
         }
-        domain = requestedDomain
+        label = domain ?: appLabel(app!!)
         database = remembered
         setContent {
             OxkeyTheme {
                 AutofillScreen(
-                    domain = domain,
+                    domain = label,
                     ui = ui,
                     fingerprint = canUseFingerprint(),
                     onPassword = ::unlock,
@@ -128,7 +132,11 @@ class AutofillAuthActivity : FragmentActivity() {
         unlocking = lifecycleScope.launch {
             // open, match and close in one go: the vault is not kept while the user picks
             val entries = try {
-                withContext(Dispatchers.Default) { autofill.open(database, password).use { autofill.matches(it, domain) } }
+                withContext(Dispatchers.Default) {
+                    autofill.open(database, password).use { vault ->
+                        domain?.let { autofill.matches(vault, it) } ?: autofill.matchesApp(vault, app!!)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -142,10 +150,10 @@ class AutofillAuthActivity : FragmentActivity() {
                 return@launch
             }
             when {
-                entries.isEmpty() -> ui = AuthUi.Message("No login for $domain in this database.")
-                // a login for exactly this site is filled right away; one that only matches a parent
+                entries.isEmpty() -> ui = AuthUi.Message("No login for $label in this database.")
+                // a login for exactly this site (or app) is filled right away; one that only matches a parent
                 // domain is shown first, so the user sees what is about to be filled
-                entries.size == 1 && sameHost(entries.single().url, domain) -> finishWith(entries.single())
+                entries.size == 1 && (app != null || sameHost(entries.single().url, domain!!)) -> finishWith(entries.single())
                 else -> ui = AuthUi.Pick(entries)
             }
         }
@@ -175,6 +183,14 @@ class AutofillAuthActivity : FragmentActivity() {
         const val EXTRA_USERNAME_ID = "dev.oxkey.autofill.USERNAME_ID"
         const val EXTRA_PASSWORD_ID = "dev.oxkey.autofill.PASSWORD_ID"
         const val EXTRA_DOMAIN = "dev.oxkey.autofill.DOMAIN"
+        const val EXTRA_APP = "dev.oxkey.autofill.APP"
+    }
+
+    // the app's name for the title; the package name when the system does not tell (or the app is hidden from us)
+    private fun appLabel(packageName: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (e: Exception) {
+        packageName
     }
 }
 

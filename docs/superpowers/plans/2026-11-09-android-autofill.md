@@ -42,9 +42,17 @@ https VIEW intents in the manifest), otherwise the signature check cannot read t
 
 Manifest: service with `BIND_AUTOFILL_SERVICE`, `xml/autofill_service.xml`, the auth activity (not exported).
 
+## Native apps
+
+A screen without `webDomain` is a native app: the service passes the requesting package to the auth activity, which
+asks the core for `entries_for_android_app(package)`, the entries whose URL is exactly `androidapp://<package>`
+(KeePassDX and Keepass2Android convention). No parent matching and no mapping list: the system sets the package
+name, so an app cannot ask for another app's login. The user links an entry by typing that URL in the editor.
+A screen with a `webDomain` still needs a trusted browser, so a WebView in some other app gets nothing.
+
 ## Non-goals (first version)
 
-- Saving new logins (`onSaveRequest`), native apps (needs a package to site mapping), inline suggestions
+- Saving new logins (`onSaveRequest`), inline suggestions
   (Gboard chips), databases that need a key file (the key file is not stored), fill dialogs.
 - Entering the autofill settings from inside the app; the system setting is the way for now.
 
