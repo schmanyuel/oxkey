@@ -10,6 +10,10 @@ object Palette {
 
     /** Vault surfaces: a faint warm tint instead of neutral grey. */
     val card = Color(red = 1f, green = 0.90f, blue = 0.82f, alpha = 0.04f)
+
+    /** Search field: barely lighter than a card row, a bit more while it has focus. */
+    val field = Color(red = 1f, green = 0.90f, blue = 0.82f, alpha = 0.05f)
+    val fieldFocused = Color(red = 1f, green = 0.90f, blue = 0.82f, alpha = 0.08f)
     val hairline = Color(red = 1f, green = 0.88f, blue = 0.78f, alpha = 0.075f)
     val onSurface = Color(0xFFF2ECE6)
     val onSurfaceMuted = Color(0xFFA89F97)

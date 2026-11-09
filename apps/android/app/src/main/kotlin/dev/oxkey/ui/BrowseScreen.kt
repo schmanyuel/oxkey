@@ -21,7 +21,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -122,7 +120,7 @@ fun BrowseScreen(
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(root.name, style = MaterialTheme.typography.headlineLarge, color = Palette.onSurface, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                Text(root.name, style = MaterialTheme.typography.titleLarge, color = Palette.onSurface, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 if (canEdit && !searching) {
                     IconButton(onClick = { dialog = GroupDialog.Create(root.id) }) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = "New group", tint = Palette.onSurfaceMuted)
@@ -130,17 +128,10 @@ fun BrowseScreen(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().testTag("search"),
-            placeholder = { Text("Search") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-        )
-        Spacer(Modifier.height(8.dp))
+        // the field is a 48 dp touch target around a 36 dp pill, so 6 dp of its height is already air
+        Spacer(Modifier.height(2.dp))
+        SearchField(value = query, onValueChange = { query = it })
+        Spacer(Modifier.height(2.dp))
         if (!canEdit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Read-only.", style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, modifier = Modifier.weight(1f))

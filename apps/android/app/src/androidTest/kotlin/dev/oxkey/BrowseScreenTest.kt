@@ -1,7 +1,14 @@
 package dev.oxkey
 
 import android.content.Context
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -60,6 +67,19 @@ class BrowseScreenTest {
     fun emailGroupShowsTwoEntries() {
         rule.onNodeWithText("Email").performClick()
         rule.onAllNodesWithTag("entry-row").assertCountEquals(2)
+    }
+
+    @Test
+    fun searchFieldIsAQuietPillInsideALargeTouchTarget() {
+        rule.onNodeWithTag("search-pill").assertHeightIsEqualTo(36.dp)
+        rule.onNodeWithTag("search-field").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun tappingBesideThePillFocusesTheField() {
+        // the 6 dp above the pill belong to the touch target
+        rule.onNodeWithTag("search-field").performTouchInput { click(Offset(width / 2f, 2.dp.toPx())) }
+        rule.onNodeWithTag("search").assertIsFocused()
     }
 
     @Test
