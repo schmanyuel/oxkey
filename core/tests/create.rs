@@ -228,6 +228,27 @@ fn set_encryption_rewrites_the_file_and_checks_limits() {
 }
 
 #[test]
+fn set_encryption_unsaved_changes_the_exported_bytes_only() {
+    use oxkey_core::{Cipher, EncryptionSettings, Kdf};
+
+    let v = Vault::create_bytes("Mem".into(), PASSWORD.into(), None).unwrap();
+    let before = v.encryption_settings();
+    let wanted = EncryptionSettings {
+        cipher: Cipher::ChaCha20,
+        kdf: Kdf::Argon2id,
+        iterations: 2,
+        memory_mib: 8,
+        parallelism: 1,
+    };
+    assert_eq!(v.set_encryption_unsaved(wanted).unwrap(), before);
+    assert!(v.is_dirty());
+    let exported = v.export_bytes().unwrap();
+    let reopened = Vault::open_bytes(exported.bytes, Some(PASSWORD.into()), None).unwrap();
+    assert_eq!(reopened.encryption_settings(), wanted);
+    assert!(v.set_encryption_unsaved(EncryptionSettings { memory_mib: 1, ..wanted }).is_err());
+}
+
+#[test]
 fn measure_iterations_stays_in_range_and_shrinks_with_the_target() {
     let slow = oxkey_core::measure_iterations(16, 2, 400);
     let fast = oxkey_core::measure_iterations(16, 2, 100);

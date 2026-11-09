@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import uniffi.oxkey_core.EncryptionSettings
 import uniffi.oxkey_core.EntryDetail
 import uniffi.oxkey_core.EntryDraft
 import uniffi.oxkey_core.EntrySummary
@@ -128,6 +129,39 @@ class VaultSession(
                 _errorMessage.value = message(it)
                 _state.value = SessionState.Locked
                 onFailed(it)
+            }
+        }
+    }
+
+    /** How the open database is encrypted; null while locked. */
+    fun encryptionSettings(): EncryptionSettings? = vault?.encryptionSettings()
+
+    /** True while the database is KDBX 3.1, which has no Argon2 (saving it from the Mac upgrades it). */
+    fun needsFormatUpgrade(): Boolean = vault?.needsFormatUpgrade() == true
+
+    /**
+     * Re-encrypts the database with [settings] and writes the file (the key derivation runs here, so call
+     * it off the main thread). Returns an error text, null on success; on failure the old settings stay.
+     */
+    suspend fun changeEncryption(settings: EncryptionSettings): String? {
+        val v = vault ?: return null
+        val uri = database ?: return null
+        val token = attempt
+        return withContext(Dispatchers.Default) {
+            val previous = try {
+                v.setEncryptionUnsaved(settings)
+            } catch (e: Exception) {
+                return@withContext message(e)
+            }
+            try {
+                saveNow(v, uri)
+                if (token == attempt) _saveError.value = null
+                null
+            } catch (e: Exception) {
+                runCatching { v.setEncryptionUnsaved(previous) }
+                saveMessage(e)
+            } finally {
+                if (token == attempt) _unsaved.value = runCatching { v.isDirty() }.getOrDefault(false)
             }
         }
     }

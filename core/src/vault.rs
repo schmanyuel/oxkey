@@ -317,41 +317,25 @@ impl Vault {
     /// iterations, 1 to 16 lanes. KDBX 3.1 databases keep their format until upgraded.
     /// On any error the old settings stay in effect.
     pub fn set_encryption(&self, settings: EncryptionSettings) -> Result<(), VaultError> {
-        let invalid = |message: &str| VaultError::InvalidOperation { message: message.into() };
-        let outer = match settings.cipher {
-            Cipher::Aes256 => OuterCipherConfig::AES256,
-            Cipher::ChaCha20 => OuterCipherConfig::ChaCha20,
-            Cipher::Twofish => return Err(invalid("Twofish cannot be chosen")),
-        };
-        if !(8..=1024).contains(&settings.memory_mib)
-            || !(1..=1000).contains(&settings.iterations)
-            || !(1..=16).contains(&settings.parallelism)
-        {
-            return Err(invalid("encryption settings out of range"));
-        }
-        if self.needs_format_upgrade() {
-            return Err(invalid("KDBX 3.1 supports only AES-KDF; upgrade the database to KDBX 4 first"));
-        }
-        let kdf = KdfConfig::Argon2id {
-            iterations: settings.iterations,
-            memory: u64::from(settings.memory_mib) * 1024 * 1024,
-            parallelism: settings.parallelism,
-            version: argon2::Version::Version13,
-        };
-        let old = {
-            let mut st = self.lock();
-            (
-                std::mem::replace(&mut st.db.config.outer_cipher_config, outer),
-                std::mem::replace(&mut st.db.config.kdf_config, kdf),
-            )
-        };
+        let old = self.swap_encryption(settings)?;
         let saved = self.save();
         if saved.is_err() {
-            let mut st = self.lock();
-            st.db.config.outer_cipher_config = old.0;
-            st.db.config.kdf_config = old.1;
+            self.restore_encryption(old);
         }
         saved.map(|_| ())
+    }
+
+    /// Like `set_encryption`, but writes nothing: the vault becomes dirty, and the settings take
+    /// effect with the next `export_bytes()` (for vaults without a file, i.e. Android). Returns
+    /// the previous settings, which `set_encryption_unsaved` can put back if persisting fails.
+    pub fn set_encryption_unsaved(
+        &self,
+        settings: EncryptionSettings,
+    ) -> Result<EncryptionSettings, VaultError> {
+        let previous = self.encryption_settings();
+        self.swap_encryption(settings)?;
+        self.lock().touch();
+        Ok(previous)
     }
 
     /// Writes the database back to the file it was opened from, atomically (temp file in the
@@ -1461,6 +1445,45 @@ impl Vault {
 }
 
 impl Vault {
+    /// Validates `settings` and puts them in the open database, returning the replaced cipher and KDF.
+    fn swap_encryption(
+        &self,
+        settings: EncryptionSettings,
+    ) -> Result<(OuterCipherConfig, KdfConfig), VaultError> {
+        let invalid = |message: &str| VaultError::InvalidOperation { message: message.into() };
+        let outer = match settings.cipher {
+            Cipher::Aes256 => OuterCipherConfig::AES256,
+            Cipher::ChaCha20 => OuterCipherConfig::ChaCha20,
+            Cipher::Twofish => return Err(invalid("Twofish cannot be chosen")),
+        };
+        if !(8..=1024).contains(&settings.memory_mib)
+            || !(1..=1000).contains(&settings.iterations)
+            || !(1..=16).contains(&settings.parallelism)
+        {
+            return Err(invalid("encryption settings out of range"));
+        }
+        if self.needs_format_upgrade() {
+            return Err(invalid("KDBX 3.1 supports only AES-KDF; upgrade the database to KDBX 4 first"));
+        }
+        let kdf = KdfConfig::Argon2id {
+            iterations: settings.iterations,
+            memory: u64::from(settings.memory_mib) * 1024 * 1024,
+            parallelism: settings.parallelism,
+            version: argon2::Version::Version13,
+        };
+        let mut st = self.lock();
+        Ok((
+            std::mem::replace(&mut st.db.config.outer_cipher_config, outer),
+            std::mem::replace(&mut st.db.config.kdf_config, kdf),
+        ))
+    }
+
+    fn restore_encryption(&self, old: (OuterCipherConfig, KdfConfig)) {
+        let mut st = self.lock();
+        st.db.config.outer_cipher_config = old.0;
+        st.db.config.kdf_config = old.1;
+    }
+
     fn from_bytes(
         bytes: Vec<u8>,
         password: Option<String>,

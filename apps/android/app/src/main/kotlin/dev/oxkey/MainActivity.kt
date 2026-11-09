@@ -39,6 +39,7 @@ import dev.oxkey.ui.BrowseScreen
 import dev.oxkey.ui.LocalShared
 import dev.oxkey.ui.Motion
 import dev.oxkey.ui.SharedScopes
+import dev.oxkey.ui.EncryptionScreen
 import dev.oxkey.ui.EntryDetailScreen
 import dev.oxkey.ui.EntryEditorScreen
 import dev.oxkey.ui.EntryHistoryScreen
@@ -64,6 +65,7 @@ private sealed interface Screen {
     data class Detail(val id: String) : Screen { override val depth = 1 }
     data class History(val id: String) : Screen { override val depth = 2 }
     data class Editor(val groupId: String, val entryId: String?) : Screen { override val depth = 2 }
+    data object Encryption : Screen { override val depth = 1 }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -161,8 +163,10 @@ class MainActivity : FragmentActivity() {
                                     onOpenEntry = { screen = Screen.Detail(it) },
                                     onNewEntry = { screen = Screen.Editor(it, null) },
                                     onAllowEditing = { pickDatabase.launch(arrayOf("*/*")) },
+                                    onEncryption = { screen = Screen.Encryption },
                                     nav = nav,
                                 )
+                                Screen.Encryption -> EncryptionScreen(session) { screen = Screen.Browse }
                                 is Screen.Detail -> EntryDetailScreen(
                                     session,
                                     shown.id,

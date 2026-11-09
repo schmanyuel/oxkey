@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.AlertDialog
@@ -72,6 +73,7 @@ fun BrowseScreen(
     onOpenEntry: (String) -> Unit,
     onNewEntry: (groupId: String) -> Unit = {},
     onAllowEditing: () -> Unit = {},
+    onEncryption: () -> Unit = {},
     nav: BrowseNav = remember { BrowseNav() },
 ) {
     val canEdit by session.canEdit.collectAsState()
@@ -122,6 +124,9 @@ fun BrowseScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(root.name, style = MaterialTheme.typography.titleLarge, color = Palette.onSurface, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 if (canEdit && !searching) {
+                    IconButton(onClick = onEncryption, modifier = Modifier.testTag("open-encryption")) {
+                        Icon(Icons.Filled.Security, contentDescription = "Encryption", tint = Palette.onSurfaceMuted)
+                    }
                     IconButton(onClick = { dialog = GroupDialog.Create(root.id) }) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = "New group", tint = Palette.onSurfaceMuted)
                     }
