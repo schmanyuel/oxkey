@@ -60,6 +60,7 @@ class VaultSession(
     private val _saveError = MutableStateFlow<String?>(null)
     val saveError: StateFlow<String?> = _saveError
 
+    private val keyFiles = KeyFileStore(store.context)
     private var database: Uri? = null
     private var keyFile: Uri? = null
     private var vault: Vault? = null
@@ -113,6 +114,7 @@ class VaultSession(
             opened.onSuccess { (opened, hash) ->
                 vault = opened
                 knownHash = hash
+                keyFiles.remember(uri, key, password.isEmpty())
                 _canEdit.value = saver.canWrite(uri)
                 _unsaved.value = false
                 _saveError.value = null

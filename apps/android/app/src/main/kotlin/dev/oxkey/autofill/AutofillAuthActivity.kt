@@ -18,7 +18,6 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import dev.oxkey.session.BiometricVault
 import dev.oxkey.session.DatabaseStore
-import dev.oxkey.session.message
 import dev.oxkey.ui.theme.OxkeyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.oxkey_core.EntryDetail
-import uniffi.oxkey_core.VaultException
 
 /** What the unlock screen shows. */
 internal sealed interface AuthUi {
@@ -85,6 +83,7 @@ class AutofillAuthActivity : FragmentActivity() {
                     ui = ui,
                     visible = sheet,
                     fingerprint = canUseFingerprint(),
+                    keyFileOnly = autofill.keyFileOnly(database),
                     onPassword = ::unlock,
                     onFingerprint = ::askFingerprint,
                     onPick = ::finishWith,
@@ -96,7 +95,9 @@ class AutofillAuthActivity : FragmentActivity() {
         if (canUseFingerprint()) askFingerprint()
     }
 
-    private fun canUseFingerprint() = biometric.isAvailable() && biometric.hasSecret(database.toString())
+    // the fingerprint keeps only the password, so not for key file databases (same rule as the app)
+    private fun canUseFingerprint() =
+        biometric.isAvailable() && biometric.hasSecret(database.toString()) && !autofill.hasKeyFile(database)
 
     private fun askFingerprint() {
         biometric.readSecret(database.toString(), this) { result ->
@@ -124,13 +125,7 @@ class AutofillAuthActivity : FragmentActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ui = AuthUi.Password(
-                    if (e is VaultException.WrongCredentials) {
-                        "Wrong password. Databases that need a key file can't be used for autofill yet."
-                    } else {
-                        message(e)
-                    },
-                )
+                ui = AuthUi.Password(unlockMessage(e, autofill.hasKeyFile(database)))
                 return@launch
             }
             when {

@@ -2,6 +2,7 @@ package dev.oxkey.autofill
 
 import android.net.Uri
 import dev.oxkey.session.DatabaseStore
+import dev.oxkey.session.KeyFileStore
 import uniffi.oxkey_core.EntryDetail
 import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.Vault
@@ -9,14 +10,32 @@ import uniffi.oxkey_core.Vault
 /**
  * The vault side of a fill request. The service keeps nothing unlocked: every fill opens its own
  * copy of the remembered database (like the Mac AutoFill extension) and closes it when done.
- * Databases that need a key file are not supported yet: the key file is not stored.
+ * A key file is read from its remembered URI for each open and wiped right after (see `KeyFileStore`).
  */
 class AutofillVault(private val store: DatabaseStore) {
+    private val keyFiles = KeyFileStore(store.context)
+
+    /** Whether the database needs a remembered key file. */
+    fun hasKeyFile(uri: Uri): Boolean = keyFiles.has(uri)
+
+    /** Whether the database opens with the key file alone (no master password). */
+    fun keyFileOnly(uri: Uri): Boolean = keyFiles.passwordless(uri)
+
     /** The database Oxkey remembers, or null. */
     fun database(): Uri? = store.lastUri()
 
-    /** Opens [uri] with the master password. Throws `VaultException.WrongCredentials` for a wrong one. Close the result. */
-    fun open(uri: Uri, password: String): Vault = Vault.openBytes(store.read(uri), password, null)
+    /**
+     * Opens [uri] with the master password (empty for a key-file-only database) and the remembered key file.
+     * Throws `VaultException.WrongCredentials` for wrong ones, `KeyFileMissing` when the key file is gone. Close the result.
+     */
+    fun open(uri: Uri, password: String): Vault {
+        val key = keyFiles.read(uri)
+        try {
+            return Vault.openBytes(store.read(uri), password, key)
+        } finally {
+            key?.fill(0)
+        }
+    }
 
     /**
      * The entries to offer for a web page on [webDomain]; the core decides what matches (same host or

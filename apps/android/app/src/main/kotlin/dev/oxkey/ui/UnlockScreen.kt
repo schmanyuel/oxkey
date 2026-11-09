@@ -87,7 +87,7 @@ fun UnlockScreen(
     var password by remember { mutableStateOf("") }
 
     val unlocking = state is SessionState.Unlocking
-    val canUnlock = name != null && password.isNotEmpty() && !unlocking
+    val canUnlock = name != null && (password.isNotEmpty() || keyFileName != null) && !unlocking
     fun submit() {
         if (canUnlock) {
             val entered = password

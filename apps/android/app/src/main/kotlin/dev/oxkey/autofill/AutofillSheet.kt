@@ -100,6 +100,7 @@ internal fun AutofillSheet(
     onFingerprint: () -> Unit,
     onPick: (EntryDetail) -> Unit,
     onCancel: () -> Unit,
+    keyFileOnly: Boolean = false,
 ) {
     val view = LocalView.current
     LaunchedEffect(ui is AuthUi.Done) {
@@ -151,7 +152,7 @@ internal fun AutofillSheet(
                     label = "autofill-body",
                 ) { state ->
                     when (state) {
-                        is AuthUi.Password -> PasswordPrompt(state, fingerprint, onPassword, onFingerprint)
+                        is AuthUi.Password -> PasswordPrompt(state, fingerprint, keyFileOnly, onPassword, onFingerprint)
                         is AuthUi.Pick -> EntryList(state.entries, onPick)
                         is AuthUi.Message -> Text(state.text, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.testTag("message"))
                         is AuthUi.Done -> Spacer(Modifier.height(4.dp))
@@ -202,14 +203,15 @@ private fun Header(label: String, isApp: Boolean, ui: AuthUi) {
 }
 
 @Composable
-private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, onPassword: (String) -> Unit, onFingerprint: () -> Unit) {
+private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, keyFileOnly: Boolean, onPassword: (String) -> Unit, onFingerprint: () -> Unit) {
     var password by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     // with a fingerprint the system prompt comes first; the keyboard would only cover it
-    LaunchedEffect(Unit) { if (!fingerprint) focus.requestFocus() }
-    val submit = { if (password.isNotEmpty() && !state.busy) onPassword(password) }
+    LaunchedEffect(Unit) { if (!fingerprint && !keyFileOnly) focus.requestFocus() }
+    val submit = { if ((password.isNotEmpty() || keyFileOnly) && !state.busy) onPassword(password) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
+        // a key-file-only database has no password to ask for
+        if (!keyFileOnly) OutlinedTextField(
             value = password,
             onValueChange = { password = it },
             modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("password"),
@@ -234,7 +236,7 @@ private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, onPassw
         state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("error")) }
         Button(
             onClick = submit,
-            enabled = password.isNotEmpty() && !state.busy,
+            enabled = (password.isNotEmpty() || keyFileOnly) && !state.busy,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
@@ -247,7 +249,7 @@ private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, onPassw
             if (state.busy) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = Palette.horizonBase, strokeWidth = 2.dp)
             } else {
-                Text("Unlock and fill", style = MaterialTheme.typography.titleMedium)
+                Text(if (keyFileOnly) "Unlock with key file and fill" else "Unlock and fill", style = MaterialTheme.typography.titleMedium)
             }
         }
         if (fingerprint) {
