@@ -44,6 +44,7 @@ android:label="Oxkey"
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
+            android:theme="@style/Theme.Oxkey.Sheet"
             android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

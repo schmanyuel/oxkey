@@ -37,10 +37,18 @@ https VIEW intents in the manifest), otherwise the signature check cannot read t
 | `FormParser.kt` | `FieldNode` list to `LoginForm` (hints, input type, HTML attributes, nearest field before the password) |
 | `TrustedBrowsers.kt` | generated allowlist and the `isTrusted(package, certs)` rule |
 | `OxAutofillService.kt` | builds the request-time response, `onSaveRequest` does nothing |
-| `AutofillAuthActivity.kt` | unlock, pick, return the dataset |
+| `AutofillAuthActivity.kt` | unlock, pick, return the dataset; a see-through window (`Theme.Oxkey.Sheet`) |
+| `AutofillSheet.kt` | the Compose UI: scrim, bottom sheet that slides in and out, unlock, list, confirmation |
 | `AutofillVault.kt` | open a copy and list matches for a domain (testable without UI) |
 
 Manifest: service with `BIND_AUTOFILL_SERVICE`, `xml/autofill_service.xml`, the auth activity (not exported).
+
+## Look
+
+The dropdown row (`autofill_item.xml`, a `RemoteViews` the system inflates) is the Oxkey tile (`ic_oxkey_tile`), a title and a
+second line; text colours follow the system popup's theme. The unlock step is a bottom sheet over the app being filled
+instead of a full-screen window: dim scrim (tap cancels), slide in with an exponential ease-out, a check and a haptic
+when the login was chosen, slide out, then the system fills the form.
 
 ## Native apps
 

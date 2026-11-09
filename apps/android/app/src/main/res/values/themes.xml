@@ -4,4 +4,14 @@
     <style name="Theme.Oxkey" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/oxkey_base</item>
     </style>
+
+    <!-- The autofill unlock sheet: a see-through window over the app being filled. Compose draws the scrim and
+         the sheet, and animates them, so the window itself must not. -->
+    <style name="Theme.Oxkey.Sheet" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
