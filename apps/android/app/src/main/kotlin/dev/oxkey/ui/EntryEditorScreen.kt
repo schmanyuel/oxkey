@@ -8,12 +8,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +39,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -95,7 +102,7 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
             TextButton(onClick = ::save) { Text("Save", color = Palette.accent) }
         }
         // the header stays put so Save is reachable however many fields are added
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Field("Title", title, "title") { title = it }
             Field("Username", username, "username") { username = it }
             Field(
@@ -118,6 +125,14 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
             ) { password = it }
             Field("URL", url, "url", keyboardType = KeyboardType.Uri) { url = it }
             Field("Notes", notes, "notes", singleLine = false) { notes = it }
+            if (fields.isNotEmpty()) {
+                Text(
+                    "CUSTOM FIELDS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.onSurfaceMuted,
+                    modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp),
+                )
+            }
             fields.forEachIndexed { i, f ->
                 CustomFieldRow(
                     f, i,
@@ -147,7 +162,7 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
 /** Name and value of one custom field, with a switch for hiding the value and a remove button. */
 @Composable
 private fun CustomFieldRow(field: CustomField, index: Int, onChange: (CustomField) -> Unit, onRemove: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
         Field("Field name", field.key, "field-name-$index", trailing = {
             Row {
                 IconButton(onClick = { onChange(field.copy(protected = !field.protected)) }) {
@@ -170,6 +185,11 @@ private fun CustomFieldRow(field: CustomField, index: Int, onChange: (CustomFiel
     }
 }
 
+/**
+ * One editor row, flat like the search field: a small label above the value, a hairline below that turns
+ * into an orange 2 dp line while the row has focus. `BasicTextField`, because Material's fields are
+ * outlined boxes. The tag sits on the editable node.
+ */
 @Composable
 private fun Field(
     label: String,
@@ -181,16 +201,43 @@ private fun Field(
     trailing: @Composable (() -> Unit)? = null,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        label = { Text(label) },
-        singleLine = singleLine,
-        minLines = if (singleLine) 1 else 3,
-        shape = RoundedCornerShape(14.dp),
-        visualTransformation = visual,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        trailingIcon = trailing,
-    )
+    var focused by remember { mutableStateOf(false) }
+    val line = if (focused) Palette.accent else Palette.hairline
+    val lineWidth = if (focused) 2.dp else 1.dp
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .drawBehind {
+                val w = lineWidth.toPx()
+                drawLine(line, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
+            }
+            .padding(start = 4.dp, top = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (focused) Palette.accent else Palette.onSurfaceMuted,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = singleLine,
+                minLines = if (singleLine) 1 else 3,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.onSurface),
+                cursorBrush = SolidColor(Palette.accent),
+                visualTransformation = visual,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(tag)
+                    .onFocusChanged { focused = it.isFocused }
+                    .semantics { contentDescription = label },
+            )
+        }
+        trailing?.invoke()
+    }
 }
