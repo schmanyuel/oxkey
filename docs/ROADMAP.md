@@ -165,7 +165,8 @@ Security notes:
   and pick it from the file picker. Needs the merge above, then a real test of saving into a Nextcloud-provided file
   (only plain files are tested). The self-hosted sync server further up stays the longer-term option
 - [x] Android biometric unlock (fingerprint via Keystore key, databases without a key file)
-- [ ] Android Autofill service
+- [x] Android Autofill service: web logins in trusted browsers (`docs/superpowers/plans/2026-11-09-android-autofill.md`)
+- [ ] Android Autofill: save new logins, native apps (package to site), inline suggestions, key file databases
 
 ## Open points
 

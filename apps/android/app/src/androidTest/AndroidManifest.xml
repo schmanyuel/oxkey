@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test APK only: a login form that claims a web domain, to try the autofill service without a browser. -->
+        <activity android:name="dev.oxkey.autofill.DebugLoginActivity" android:exported="true" android:label="Oxkey autofill test" />
+    </application>
+</manifest>

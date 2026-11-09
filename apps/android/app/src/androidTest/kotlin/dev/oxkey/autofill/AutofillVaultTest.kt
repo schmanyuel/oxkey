@@ -1,0 +1,85 @@
+package dev.oxkey.autofill
+
+import android.content.Context
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.oxkey.TestFixtures
+import dev.oxkey.session.DatabaseStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import uniffi.oxkey_core.VaultException
+
+class AutofillVaultTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var store: DatabaseStore
+    private lateinit var autofill: AutofillVault
+
+    @Before
+    fun setUp() {
+        context.getSharedPreferences("oxkey-database", Context.MODE_PRIVATE).edit().clear().commit()
+        store = DatabaseStore(context)
+        autofill = AutofillVault(store)
+    }
+
+    private fun remember() = TestFixtures.copy("kdbx4-password.kdbx").also { store.remember(it) }
+
+    @Test
+    fun withoutARememberedDatabaseThereIsNothingToOpen() {
+        assertNull(autofill.database())
+    }
+
+    @Test
+    fun theRememberedDatabaseOpensWithItsPassword() {
+        val uri = remember()
+        assertEquals(uri, autofill.database())
+        autofill.open(uri, "weakbox-test").use { assertTrue(it.search("Bank").isNotEmpty()) }
+    }
+
+    @Test(expected = VaultException.WrongCredentials::class)
+    fun aWrongPasswordIsRefused() {
+        autofill.open(remember(), "not-the-password")
+    }
+
+    @Test
+    fun entriesMatchTheirDomain() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            assertEquals(listOf("Bank Login"), autofill.matches(v, "bank.example").map { it.title })
+        }
+    }
+
+    @Test
+    fun aSubdomainMatchesItsParentDomainEntry() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            assertEquals(listOf("Bank Login"), autofill.matches(v, "login.bank.example").map { it.title })
+        }
+    }
+
+    @Test
+    fun lookalikeDomainsMatchNothing() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            for (domain in listOf("evilbank.example", "bank.example.evil.com", "example", "")) {
+                assertTrue(domain, autofill.matches(v, domain).isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun anEntryThatHasNoUsableCredentialsIsNotOffered() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            val root = v.root().id
+            v.saveEntry(root, uniffi.oxkey_core.EntryDraft(null, "Empty", "", "", "https://empty.example", "", null, null))
+            assertTrue(autofill.matches(v, "empty.example").isEmpty())
+        }
+    }
+
+    @Test
+    fun theSchemeOfAnEntryDoesNotDecideTheMatch() {
+        // the core matches host and port, like the Mac extension; that the page is https is checked by FormParser
+        autofill.open(remember(), "weakbox-test").use { v ->
+            v.saveEntry(v.root().id, uniffi.oxkey_core.EntryDraft(null, "Plain", "u", "p", "http://plain.example", "", null, null))
+            assertEquals(listOf("Plain"), autofill.matches(v, "plain.example").map { it.title })
+        }
+    }
+}

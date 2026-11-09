@@ -1,0 +1,57 @@
+# Android Autofill service
+
+Goal: Oxkey fills username and password into login forms of websites in browsers, through Android's
+`AutofillService`. Same trust model as the Mac extension: nothing unlocked lives in the service.
+
+## Flow
+
+1. The system calls `OxAutofillService.onFillRequest` when the user taps a login field.
+2. The service parses the `AssistStructure` into `FieldNode`s (`FormParser`, pure Kotlin) and finds the
+   username and password field and the `webDomain`. It touches no vault. No form, no web domain,
+   no remembered database, or a requesting app that is not a trusted browser: `onSuccess(null)`.
+3. Otherwise it answers with one dataset, "Autofill with Oxkey", that needs authentication
+   (`Dataset.setAuthentication`). Entry titles are never shown while locked.
+4. Tapping it opens `AutofillAuthActivity` (in the client app's task, `FLAG_SECURE`): a fingerprint prompt
+   (`BiometricVault.readSecret`) or the master password. It opens a private copy of the remembered database
+   (`Vault.openBytes`), asks the core for `entries_for_url(webDomain)`, lets the user pick if there are
+   several, and returns a `Dataset` with the values. The vault is closed again when the activity finishes.
+
+## Trust
+
+Any app can set `webDomain` on its own views. So web logins are offered only when the requesting package is
+in `TrustedBrowsers` (package plus signing certificate SHA-256, from Google's privileged-apps list that
+Credential Manager uses to trust apps to state a web origin). The check uses the installed package's
+signing certificates, not only its name.
+
+Also checked (security review): the username and password field must belong to one page, with a valid host as
+domain (an iframe of another site gets nothing); a page that reports `http` gets nothing (Android 14+ reports
+the scheme; on older versions an http page cannot be told from https, a known limit); a login that matches only
+a parent domain of the page is shown in a list before it is filled; the vault is opened, matched and closed in
+one step, and leaving the list cancels the request. The service must be able to see browsers (`<queries>` for
+https VIEW intents in the manifest), otherwise the signature check cannot read them (Android 11+).
+
+## Parts
+
+| File (`dev.oxkey.autofill`) | Job |
+|---|---|
+| `FormParser.kt` | `FieldNode` list to `LoginForm` (hints, input type, HTML attributes, nearest field before the password) |
+| `TrustedBrowsers.kt` | generated allowlist and the `isTrusted(package, certs)` rule |
+| `OxAutofillService.kt` | builds the request-time response, `onSaveRequest` does nothing |
+| `AutofillAuthActivity.kt` | unlock, pick, return the dataset |
+| `AutofillVault.kt` | open a copy and list matches for a domain (testable without UI) |
+
+Manifest: service with `BIND_AUTOFILL_SERVICE`, `xml/autofill_service.xml`, the auth activity (not exported).
+
+## Non-goals (first version)
+
+- Saving new logins (`onSaveRequest`), native apps (needs a package to site mapping), inline suggestions
+  (Gboard chips), databases that need a key file (the key file is not stored), fill dialogs.
+- Entering the autofill settings from inside the app; the system setting is the way for now.
+
+## Tests
+
+- JVM: `FormParserTest` (hints, input types, HTML, ordering, ignored and invisible nodes, domain),
+  `TrustedBrowsersTest` (name alone is not enough, wrong certificate, right certificate).
+- Device: `AutofillVaultTest` against the fixture database (match by domain, parent domain, no match,
+  wrong password), the dataset a fill returns.
+- Manual: set the service with `adb`, fill a form in Chrome (3rd-party autofill on).
