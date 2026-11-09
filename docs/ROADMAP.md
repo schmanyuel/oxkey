@@ -169,7 +169,7 @@ Security notes:
 - [x] Android Autofill for native apps: entries whose URL is `androidapp://<package>` (`Vault::entries_for_android_app`, exact package)
 - [x] Android Autofill for key file databases (the key file is read from its remembered URI, never copied)
 - [x] Android Autofill: inline suggestions (keyboard chip, API 30+, `androidx.autofill`, Apache-2.0)
-- [ ] Android Autofill: save new logins
+- [x] Android Autofill: save new logins (`onSaveRequest` opens a sheet; `check_login`/`save_login` also take `androidapp://<package>`)
 
 ## Open points
 

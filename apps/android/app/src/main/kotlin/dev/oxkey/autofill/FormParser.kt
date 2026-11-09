@@ -18,6 +18,8 @@ class FieldNode<T : Any>(
     val webDomain: String? = null,
     /** `https` or `http`; null where Android does not report it (before Android 14). */
     val webScheme: String? = null,
+    /** The text in the field; only read when a form was submitted (see [captureLogin]). */
+    val value: String? = null,
 )
 
 /** The fields to fill. [webDomain] is lowercase, null when the screen is not a web page. */
@@ -47,6 +49,9 @@ object FormParser {
         if (domains.size > 1 || domains.any { !host.matches(it) }) return null
         return LoginForm(username?.id, password?.id, domains.singleOrNull())
     }
+
+    /** Whether the form has a field for choosing a new password (sign-up or change-password form). */
+    fun <T : Any> hasNewPassword(nodes: List<FieldNode<T>>): Boolean = nodes.any { isNewPassword(it) || named(it, namedNew) && isPassword(it) }
 
     private fun tokens(autocomplete: String?) = autocomplete?.lowercase()?.split(' ', '\t')?.filter { it.isNotEmpty() }.orEmpty()
 

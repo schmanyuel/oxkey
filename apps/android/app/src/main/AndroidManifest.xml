@@ -46,5 +46,13 @@ android:label="Oxkey"
             android:exported="false"
             android:theme="@style/Theme.Oxkey.Sheet"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Saves a submitted login; started only by the PendingIntent from onSaveRequest, so it is not exported. -->
+        <activity
+            android:name=".autofill.AutofillSaveActivity"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.Oxkey.Sheet"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

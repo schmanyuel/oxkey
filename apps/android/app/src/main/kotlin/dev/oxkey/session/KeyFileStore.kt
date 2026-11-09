@@ -50,6 +50,9 @@ class KeyFileStore(private val context: Context) {
         }
     }
 
+    /** The remembered key file of [database], or null. */
+    fun keyFileUri(database: Uri): Uri? = uri(database)
+
     private fun uri(database: Uri): Uri? =
         if (prefs.getString(DATABASE, null) == database.toString()) prefs.getString(KEY_FILE, null)?.toUri() else null
 

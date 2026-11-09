@@ -78,11 +78,11 @@ import dev.oxkey.ui.theme.Palette
 import uniffi.oxkey_core.EntryDetail
 
 // A step lighter than the app's base, so the sheet lifts off the scrim; the same warm tint as every other grey.
-private val SheetColor = Color(0xFF181615)
-private val Handle = Color(0x33FFE0C7)
-private val FieldBorder = Color(0x40F2ECE6)
-private val SlideIn = CubicBezierEasing(0.16f, 1f, 0.3f, 1f) // exponential ease-out: quick start, soft landing
-private val SlideOut = CubicBezierEasing(0.5f, 0f, 0.75f, 0f)
+internal val SheetColor = Color(0xFF181615)
+internal val Handle = Color(0x33FFE0C7)
+internal val FieldBorder = Color(0x40F2ECE6)
+internal val SlideIn = CubicBezierEasing(0.16f, 1f, 0.3f, 1f) // exponential ease-out: quick start, soft landing
+internal val SlideOut = CubicBezierEasing(0.5f, 0f, 0.75f, 0f)
 
 /**
  * The unlock UI of [AutofillAuthActivity]: a dim scrim over the app being filled and a bottom sheet that slides in.
@@ -203,7 +203,14 @@ private fun Header(label: String, isApp: Boolean, ui: AuthUi) {
 }
 
 @Composable
-private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, keyFileOnly: Boolean, onPassword: (String) -> Unit, onFingerprint: () -> Unit) {
+internal fun PasswordPrompt(
+    state: AuthUi.Password,
+    fingerprint: Boolean,
+    keyFileOnly: Boolean,
+    onPassword: (String) -> Unit,
+    onFingerprint: () -> Unit,
+    action: String = "Unlock and fill",
+) {
     var password by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     // with a fingerprint the system prompt comes first; the keyboard would only cover it
@@ -249,7 +256,7 @@ private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, keyFile
             if (state.busy) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = Palette.horizonBase, strokeWidth = 2.dp)
             } else {
-                Text(if (keyFileOnly) "Unlock with key file and fill" else "Unlock and fill", style = MaterialTheme.typography.titleMedium)
+                Text(if (keyFileOnly) "Unlock with key file and fill" else action, style = MaterialTheme.typography.titleMedium)
             }
         }
         if (fingerprint) {
@@ -261,7 +268,7 @@ private fun PasswordPrompt(state: AuthUi.Password, fingerprint: Boolean, keyFile
 }
 
 @Composable
-private fun EntryList(entries: List<EntryDetail>, onPick: (EntryDetail) -> Unit) {
+internal fun EntryList(entries: List<EntryDetail>, onPick: (EntryDetail) -> Unit) {
     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         entries.forEach { e ->
             Column(

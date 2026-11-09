@@ -50,6 +50,16 @@ second line; text colours follow the system popup's theme. The unlock step is a 
 instead of a full-screen window: dim scrim (tap cancels), slide in with an exponential ease-out, a check and a haptic
 when the login was chosen, slide out, then the system fills the form.
 
+## Saving a login
+
+`onFillRequest` attaches a `SaveInfo` (same trust rules as filling). After a submit the system calls `onSaveRequest`, which
+reads the login (`captureLogin`: web page in a trusted browser, or the app's package) and answers with an `IntentSender` to
+`AutofillSaveActivity`. The password never goes into an Intent: `SaveHandoff` keeps it in memory under a random token for
+120 s. The sheet unlocks like a fill, asks the core (`check_login`) and offers "Save login" or "Update password?"; the write
+goes through `VaultSession.saveLogin`, the app's guarded save. Skipped: sign-up and change-password forms, a trusted browser
+that names no site. The sheet shows the package name of an app next to its label, since an app names itself.
+Known limit: after a failed write the sheet ends instead of retrying (a retry could double the entry).
+
 ## Native apps
 
 A screen without `webDomain` is a native app: the service passes the requesting package to the auth activity, which
@@ -60,7 +70,7 @@ A screen with a `webDomain` still needs a trusted browser, so a WebView in some 
 
 ## Non-goals (first version)
 
-- Saving new logins (`onSaveRequest`), inline suggestions
+- Inline suggestions are in (keyboard chip); fill dialogs are not
   (Gboard chips), databases that need a key file (the key file is not stored), fill dialogs.
 - Entering the autofill settings from inside the app; the system setting is the way for now.
 

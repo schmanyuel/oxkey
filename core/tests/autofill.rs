@@ -431,3 +431,35 @@ fn save_login_keeps_the_entry_where_it_is_and_its_other_fields() {
     assert_eq!(e.url, "https://example.com/login");
     assert_eq!(e.password, "new");
 }
+
+#[test]
+fn android_app_logins_check_and_save() {
+    let v = open();
+    let url = "androidapp://com.example.shop";
+    let check = |user: &str, pw: &str| v.check_login(url.into(), user.into(), pw.into(), None).unwrap();
+
+    assert!(matches!(check("me", "pw"), LoginCheck::New));
+    let LoginSaved::Created { entry_id } = v.save_login(login(url, " me ", "pw", None)).unwrap() else {
+        panic!("expected Created");
+    };
+    let e = v.entry(entry_id.clone()).unwrap();
+    assert_eq!((e.title.as_str(), e.url.as_str(), e.username.as_str()), ("com.example.shop", url, "me"));
+    assert_eq!(v.entries_for_android_app("com.example.shop".into()).len(), 1);
+
+    assert!(matches!(check("me", "pw"), LoginCheck::Unchanged { .. }));
+    let LoginCheck::Changed { candidates } = check("me", "new") else {
+        panic!("expected Changed");
+    };
+    assert_eq!(candidates.len(), 1);
+    let LoginSaved::Updated { .. } = v.save_login(login(url, "me", "new", Some(&entry_id))).unwrap() else {
+        panic!("expected Updated");
+    };
+    assert_eq!(v.entry(entry_id.clone()).unwrap().password, "new");
+
+    // another package is another identity: nothing found, and the entry cannot be updated through it
+    let other = "androidapp://com.example.shop.pro";
+    assert!(matches!(v.check_login(other.into(), "me".into(), "new".into(), None).unwrap(), LoginCheck::New));
+    assert!(v.save_login(login(other, "me", "x", Some(&entry_id))).is_err());
+    // a malformed package is not an identity
+    assert!(v.check_login("androidapp://bad package".into(), "me".into(), "pw".into(), None).is_err());
+}

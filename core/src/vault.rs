@@ -706,7 +706,8 @@ impl Vault {
 
     /// What to ask after a login form on `url` was submitted with `username` and `password`.
     /// `generated_id` is the entry the browser created when it generated a password on this page.
-    /// - Not a web address: `InvalidOperation`.
+    /// - Not a web address (or `androidapp://<package>`, matched like `entries_for_android_app`):
+    ///   `InvalidOperation`.
     /// - The site's entries are `entries_for_url(url)` without the generated entry. Usernames
     ///   compare trimmed and case-insensitively; an empty `username` (password-only change form)
     ///   matches every entry of the site.
@@ -721,14 +722,18 @@ impl Vault {
         password: String,
         generated_id: Option<String>,
     ) -> Result<LoginCheck, VaultError> {
-        if url_site(&url).is_none() {
+        let app = android_package(&url).map(str::to_string);
+        if app.is_none() && url_site(&url).is_none() {
             return Err(not_a_web_address());
         }
         let generated = generated_id
             .and_then(|id| Uuid::parse_str(&id).ok())
             .map(|u| u.to_string());
-        let same_user: Vec<EntrySummary> = self
-            .entries_for_url(url)
+        let site_entries = match app {
+            Some(package) => self.entries_for_android_app(package),
+            None => self.entries_for_url(url),
+        };
+        let same_user: Vec<EntrySummary> = site_entries
             .into_iter()
             .filter(|e| Some(&e.id) != generated.as_ref())
             .filter(|e| username.trim().is_empty() || same_username(&e.username, &username))
@@ -769,7 +774,12 @@ impl Vault {
     /// - `entry_id` empty: creates an entry in `group_id` (default: root) titled `title`, or the
     ///   site (`example.com`, `host:5005`) when blank, with the URL `scheme://host[:port]`.
     pub fn save_login(&self, login: LoginDraft) -> Result<LoginSaved, VaultError> {
-        let page = url_site(&login.url).ok_or_else(not_a_web_address)?;
+        // an Android app (`androidapp://<package>`) is an identity like a site, matched exactly
+        let app = android_package(&login.url).map(str::to_string);
+        let page = match app {
+            Some(_) => None,
+            None => Some(url_site(&login.url).ok_or_else(not_a_web_address)?),
+        };
         let username = login.username.trim();
         let Some(raw) = login.entry_id else {
             let group = login.group_id.unwrap_or_else(|| self.root().id);
@@ -777,13 +787,21 @@ impl Vault {
                 .title
                 .map(|t| t.trim().to_string())
                 .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| page.label());
+                .unwrap_or_else(|| match (&app, &page) {
+                    (Some(package), _) => package.clone(),
+                    (None, Some(page)) => page.label(),
+                    (None, None) => unreachable!("checked above"),
+                });
+            let url = match &app {
+                Some(package) => format!("androidapp://{package}"),
+                None => new_entry_url(&login.url).ok_or_else(not_a_web_address)?,
+            };
             let draft = EntryDraft {
                 id: None,
                 title,
                 username: username.into(),
                 password: login.password,
-                url: new_entry_url(&login.url).ok_or_else(not_a_web_address)?,
+                url,
                 notes: String::new(),
                 custom_fields: None,
                 tags: None,
@@ -796,7 +814,13 @@ impl Vault {
         let mut st = self.lock();
         let eid = parse_entry_id(&raw)?;
         let e = live_entry(&st.db, eid).ok_or_else(|| VaultError::NotFound { id: raw.clone() })?;
-        if !url_site(&field(&e, fields::URL)).is_some_and(|s| site_matches(&s, &page)) {
+        let entry_url = field(&e, fields::URL);
+        let fits = match (&app, &page) {
+            (Some(package), _) => android_package(&entry_url) == Some(package.as_str()),
+            (None, Some(page)) => url_site(&entry_url).is_some_and(|s| site_matches(&s, page)),
+            (None, None) => false,
+        };
+        if !fits {
             return Err(VaultError::InvalidOperation {
                 message: "entry belongs to another site".into(),
             });
@@ -1772,6 +1796,13 @@ fn detach_attachment(db: &mut Database, eid: EntryId, name: &str) {
     h.remove();
     db.entry_mut(eid).expect("checked above").history = history;
     db.remove_unused_attachments();
+}
+
+/// The package of an `androidapp://<package>` URL (letters, digits, `.`, `_`, `-`), else `None`.
+fn android_package(url: &str) -> Option<&str> {
+    url.trim().strip_prefix("androidapp://").filter(|p| {
+        !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    })
 }
 
 fn not_a_web_address() -> VaultError {

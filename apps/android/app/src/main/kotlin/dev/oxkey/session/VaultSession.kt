@@ -1,6 +1,7 @@
 package dev.oxkey.session
 
 import android.net.Uri
+import java.io.IOException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,9 @@ import uniffi.oxkey_core.EntryDraft
 import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.GroupNode
 import uniffi.oxkey_core.HistoryVersion
+import uniffi.oxkey_core.LoginCheck
+import uniffi.oxkey_core.LoginDraft
+import uniffi.oxkey_core.LoginSaved
 import uniffi.oxkey_core.Vault
 import uniffi.oxkey_core.VaultException
 
@@ -168,6 +172,33 @@ class VaultSession(
         val id = v.saveEntry(groupId, draft)
         edited(v)
         return id
+    }
+
+    /** What to ask after a login form was submitted (see `Vault.checkLogin`); `InvalidOperation` for an unusable URL. */
+    fun checkLogin(url: String, username: String, password: String): LoginCheck {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        return v.checkLogin(url, username, password, null)
+    }
+
+    /**
+     * Saves a submitted login through the same guarded save as every edit, and returns when it is in
+     * the file (or throws why it is not). Unlike [saveEntry] it does not save in the background: the
+     * caller's screen may close right after.
+     */
+    suspend fun saveLogin(login: LoginDraft): LoginSaved {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        val uri = database ?: throw IllegalStateException("No database")
+        if (!_canEdit.value) throw IOException("This database is read-only.")
+        val saved = v.saveLogin(login)
+        if (saved is LoginSaved.Unchanged) return saved
+        _state.value = SessionState.Unlocked(v.root(), v.recycleBinId())
+        _unsaved.value = true
+        try {
+            withContext(Dispatchers.Default) { saveNow(v, uri) }
+        } finally {
+            _unsaved.value = runCatching { v.isDirty() }.getOrDefault(false)
+        }
+        return saved
     }
 
     /** The entry's older versions, oldest first. */
