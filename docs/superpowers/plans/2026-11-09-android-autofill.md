@@ -60,6 +60,12 @@ goes through `VaultSession.saveLogin`, the app's guarded save. Skipped: sign-up 
 that names no site. The sheet shows the package name of an app next to its label, since an app names itself.
 Known limit: after a failed write the sheet ends instead of retrying (a retry could double the entry).
 
+## Key file only
+
+A database that opens with its key file alone has no password to ask, so one tap on the sheet would unlock it. Fill and save
+therefore ask for the device's own lock first (`BiometricVault.confirmDevice`: fingerprint, PIN, pattern or password). Without
+a screen lock it fails closed with "Set a screen lock ..." instead of filling.
+
 ## Native apps
 
 A screen without `webDomain` is a native app: the service passes the requesting package to the auth activity, which

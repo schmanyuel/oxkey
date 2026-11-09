@@ -111,10 +111,22 @@ class AutofillSaveActivity : FragmentActivity() {
         }
     }
 
+    // A database that opens with its key file alone has no password to ask: the device's own lock is the check.
     private fun unlock(password: String) {
-        val login = capture ?: return
         // a late fingerprint result must not unlock again once the sheet moved on
-        if (finished || (ui as? SaveUi.Unlock)?.state?.busy != false) return
+        if (capture == null || finished || (ui as? SaveUi.Unlock)?.state?.busy != false) return
+        if (!keyFiles.passwordless(database)) return open(password)
+        ui = SaveUi.Unlock(AuthUi.Password(busy = true))
+        biometric.confirmDevice(this, "Unlock Oxkey to save") { result ->
+            result.onSuccess { open(password) }.onFailure {
+                ui = SaveUi.Unlock(AuthUi.Password(if (it is BiometricVault.NoScreenLock) it.message else null))
+            }
+        }
+    }
+
+    private fun open(password: String) {
+        val login = capture ?: return
+        if (finished) return
         ui = SaveUi.Unlock(AuthUi.Password(busy = true))
         session.unlock(
             password,

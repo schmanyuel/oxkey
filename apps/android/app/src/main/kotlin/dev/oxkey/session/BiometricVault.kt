@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
@@ -94,6 +95,29 @@ class BiometricVault(private val context: Context) {
                 },
             )
         }
+    }
+
+    /** The device has no screen lock (or no fingerprint), so [confirmDevice] has nothing to ask. */
+    class NoScreenLock : Exception("Set a screen lock (PIN, pattern or fingerprint) to use this database for autofill.")
+
+    /**
+     * Asks the user for fingerprint, PIN, pattern or password of the device, for a database that opens with a key file
+     * alone: the key file is then the only secret, and this is the check that the person holding the phone is its owner.
+     * Fails closed: without a screen lock the result is [NoScreenLock], never a silent success.
+     */
+    fun confirmDevice(activity: FragmentActivity, title: String, onDone: (Result<Unit>) -> Unit) {
+        val allowed = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        if (BiometricManager.from(context).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+            return onDone(Result.failure(NoScreenLock()))
+        }
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onDone(Result.success(Unit))
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onDone(Result.failure(Cancelled()))
+        }
+        // no negative button: the system adds its own "cancel" when a device credential is allowed
+        val info = BiometricPrompt.PromptInfo.Builder().setTitle(title).setAllowedAuthenticators(allowed).build()
+        BiometricPrompt(activity, ContextCompat.getMainExecutor(context), callback).authenticate(info)
     }
 
     private fun prompt(activity: FragmentActivity, cipher: Cipher, title: String, onDone: (Result<Cipher>) -> Unit) {

@@ -111,7 +111,17 @@ class AutofillAuthActivity : FragmentActivity() {
         }
     }
 
+    // A database that opens with its key file alone has no password to ask: the device's own lock is the check.
     private fun unlock(password: String) {
+        if (finished || unlocking?.isActive == true) return
+        if (!autofill.keyFileOnly(database)) return open(password)
+        ui = AuthUi.Password(busy = true)
+        biometric.confirmDevice(this, "Unlock Oxkey to fill") { result ->
+            result.onSuccess { open(password) }.onFailure { ui = AuthUi.Password(if (it is BiometricVault.NoScreenLock) it.message else null) }
+        }
+    }
+
+    private fun open(password: String) {
         if (finished || unlocking?.isActive == true) return
         ui = AuthUi.Password(busy = true)
         unlocking = lifecycleScope.launch {
