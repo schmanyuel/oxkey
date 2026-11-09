@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- System splash screen (Android 12+): dark base with the orange keyhole, sized for the 192dp circle. -->
+    <style name="Theme.Oxkey" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/oxkey_base</item>
+        <item name="android:windowSplashScreenBackground">@color/oxkey_base</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    </style>
+</resources>

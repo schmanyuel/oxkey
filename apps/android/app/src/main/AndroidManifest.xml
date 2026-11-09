@@ -7,7 +7,7 @@
 android:roundIcon="@mipmap/ic_launcher"
 
 android:label="Oxkey"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Oxkey">
         <activity
             android:name=".MainActivity"
             android:exported="true">
