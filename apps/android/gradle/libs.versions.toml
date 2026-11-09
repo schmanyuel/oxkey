@@ -5,6 +5,7 @@ composeBom = "2026.09.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.0"
 biometric = "1.1.0"
+autofill = "1.3.0"
 fragment = "1.9.1"
 jna = "5.19.1"
 testRunner = "1.7.0"
@@ -24,6 +25,8 @@ lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.r
 # biometric 1.1.0 pulls in an old fragment whose FragmentActivity rejects the Activity Result API's request codes
 fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+# keyboard suggestion chips (inline autofill); Apache-2.0
+autofill = { module = "androidx.autofill:autofill", version.ref = "autofill" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
 test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "testExt" }

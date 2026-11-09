@@ -168,7 +168,8 @@ Security notes:
 - [x] Android Autofill service: web logins in trusted browsers (`docs/superpowers/plans/2026-11-09-android-autofill.md`)
 - [x] Android Autofill for native apps: entries whose URL is `androidapp://<package>` (`Vault::entries_for_android_app`, exact package)
 - [x] Android Autofill for key file databases (the key file is read from its remembered URI, never copied)
-- [ ] Android Autofill: save new logins, inline suggestions
+- [x] Android Autofill: inline suggestions (keyboard chip, API 30+, `androidx.autofill`, Apache-2.0)
+- [ ] Android Autofill: save new logins
 
 ## Open points
 

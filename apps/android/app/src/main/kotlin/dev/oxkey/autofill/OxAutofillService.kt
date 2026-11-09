@@ -57,7 +57,8 @@ class OxAutofillService : AutofillService() {
         val sender = PendingIntent.getActivity(
             this, request.id, auth, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE,
         ).intentSender
-        return FillResponse.Builder().addDataset(unlockDataset(this, form.username, form.password, sender)).build()
+        val inline = if (Build.VERSION.SDK_INT >= 30) unlockInlinePresentation(this, request.inlineSuggestionsRequest) else null
+        return FillResponse.Builder().addDataset(unlockDataset(this, form.username, form.password, sender, inline)).build()
     }
 
     // Saving new logins is not supported yet, so the response never asks the system to offer it.

@@ -2,7 +2,9 @@ package dev.oxkey.autofill
 
 import android.content.Context
 import android.content.IntentSender
+import android.os.Build
 import android.service.autofill.Dataset
+import android.service.autofill.InlinePresentation
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
@@ -20,12 +22,19 @@ private fun presentation(context: Context, title: String, subtitle: String) =
  * [authentication], which unlocks and returns the dataset with the values ([filled]).
  */
 @Suppress("DEPRECATION")
-fun unlockDataset(context: Context, username: AutofillId?, password: AutofillId?, authentication: IntentSender): Dataset =
+fun unlockDataset(
+    context: Context,
+    username: AutofillId?,
+    password: AutofillId?,
+    authentication: IntentSender,
+    inline: InlinePresentation? = null,
+): Dataset =
     Dataset.Builder(presentation(context, "Oxkey", "Unlock to fill your login")).apply {
         // a dataset that needs authentication has no values yet; the ids say which fields it is for
         username?.let { setValue(it, null) }
         password?.let { setValue(it, null) }
         setAuthentication(authentication)
+        if (inline != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setInlinePresentation(inline)
     }.build()
 
 /** The values of [entry] for the fields that were found; empty values are not written. */

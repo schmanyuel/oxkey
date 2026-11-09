@@ -37,6 +37,7 @@ dependencies {
     implementation(libs.lifecycle.process)
     implementation(libs.fragment)
     implementation(libs.biometric)
+    implementation(libs.autofill)
 
     testImplementation("junit:junit:4.13.2")
 
