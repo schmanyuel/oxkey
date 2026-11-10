@@ -306,3 +306,51 @@ fn create_bytes_needs_a_password() {
     let err = Vault::create_bytes("Family".into(), String::new(), None).err().unwrap();
     assert!(matches!(err, VaultError::InvalidOperation { .. }));
 }
+
+#[test]
+fn save_only_vault_offers_nothing_for_filling_and_keeps_the_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("Acme.kdbx").to_str().unwrap().to_string();
+    let v = Vault::create(p.clone(), PASSWORD.into(), None).unwrap();
+    assert!(!v.save_only());
+    v.add_customer_template().unwrap();
+    assert!(v.save_only());
+
+    let root = v.root().id;
+    for url in ["https://example.com", "androidapp://com.example.app"] {
+        v.save_entry(
+            root.clone(),
+            EntryDraft {
+                id: None,
+                title: "Router".into(),
+                username: "admin".into(),
+                password: "pw".into(),
+                url: url.into(),
+                notes: String::new(),
+                custom_fields: None,
+                tags: None,
+            },
+        )
+        .unwrap();
+    }
+    v.save().unwrap();
+
+    // reopened: flag persisted, nothing offered for filling, entries still searchable
+    let v = Vault::open(p, Some(PASSWORD.into()), None).unwrap();
+    assert!(v.save_only());
+    assert!(v.entries_for_url("https://example.com".into()).is_empty());
+    assert!(v.entries_for_android_app("com.example.app".into()).is_empty());
+    assert!(v.credential_identities().is_empty());
+    assert!(v
+        .passkeys_for_rp("https://example.com".into(), "example.com".into(), vec![])
+        .unwrap()
+        .is_empty());
+    assert_eq!(v.search("Router".into()).len(), 2);
+
+    // flag off: filling works again
+    v.set_save_only(false);
+    assert!(!v.save_only());
+    assert_eq!(v.entries_for_url("https://example.com".into()).len(), 1);
+    assert_eq!(v.entries_for_android_app("com.example.app".into()).len(), 1);
+    assert_eq!(v.credential_identities().len(), 1);
+}

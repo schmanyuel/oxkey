@@ -8,7 +8,7 @@ use std::{
 use keepass::{
     config::{DatabaseConfig, DatabaseVersion, KdfConfig, OuterCipherConfig},
     db::{
-        fields, AttachmentId, CustomIconId, DatabaseOpenError, DatabaseSaveError, Entry, EntryId,
+        fields, AttachmentId, CustomDataItem, CustomDataValue, CustomIconId, DatabaseOpenError, DatabaseSaveError, Entry, EntryId,
         EntryRef, GroupId, GroupRef, History, Icon, Times, Value,
     },
     error::{CryptographyError, DatabaseKeyError},
@@ -441,6 +441,9 @@ impl Vault {
     /// Entries for the exact host come first, then parent-domain ones; tree order in each group.
     /// Recycle bin skipped. Nothing for an address that is not http(s).
     pub fn entries_for_url(&self, url: String) -> Vec<EntrySummary> {
+        if self.save_only() {
+            return Vec::new();
+        }
         let Some(page) = url_site(&url) else {
             return Vec::new();
         };
@@ -461,7 +464,7 @@ impl Vault {
     pub fn entries_for_android_app(&self, package: String) -> Vec<EntrySummary> {
         let package = package.trim();
         let mut hits = Vec::new();
-        if package.is_empty() {
+        if package.is_empty() || self.save_only() {
             return hits;
         }
         self.visit_entries(|e| {
@@ -484,6 +487,9 @@ impl Vault {
     ) -> Result<Vec<PasskeyMatch>, VaultError> {
         let rp_id = check_rp_id(&origin, &rp_id)?;
         let mut hits = Vec::new();
+        if self.save_only() {
+            return Ok(hits);
+        }
         self.visit_entries(|e| {
             let Some(p) = passkey(|k| e.get(k).map(String::from)) else {
                 return;
@@ -515,6 +521,11 @@ impl Vault {
     ) -> Result<PasskeyAssertion, VaultError> {
         let rp_id = check_rp_id(&origin, &rp_id)?;
         let st = self.lock();
+        if is_save_only(&st.db) {
+            return Err(VaultError::InvalidOperation {
+                message: "this vault is save only".into(),
+            });
+        }
         let e = live_entry(&st.db, parse_entry_id(&entry_id)?)
             .ok_or(VaultError::NotFound { id: entry_id })?;
         let invalid = || VaultError::InvalidOperation {
@@ -842,6 +853,9 @@ impl Vault {
     /// password). Tree order, recycle bin skipped.
     pub fn credential_identities(&self) -> Vec<CredentialIdentity> {
         let mut identities = Vec::new();
+        if self.save_only() {
+            return identities;
+        }
         self.visit_entries(|e| {
             if let Some(site) = url_site(&field(e, fields::URL)) {
                 identities.push(CredentialIdentity {
@@ -1381,9 +1395,38 @@ impl Vault {
         Ok(id)
     }
 
-    /// Adds the starter groups of the customer vault template under the root group. Meant for a
-    /// freshly created vault; calling it again adds the groups a second time.
+    /// True for a vault that only stores logins: browser extension, AutoFill and Autofill never
+    /// get entries or passkeys from it (`entries_for_url`, `entries_for_android_app`,
+    /// `credential_identities`, `passkeys_for_rp`, `passkey_assert`). Saving new logins into it,
+    /// search and copy in the app still work. Stored in the file's custom data.
+    pub fn save_only(&self) -> bool {
+        is_save_only(&self.lock().db)
+    }
+
+    pub fn set_save_only(&self, on: bool) {
+        let mut st = self.lock();
+        if is_save_only(&st.db) == on {
+            return;
+        }
+        if on {
+            st.db.meta.custom_data.insert(
+                SAVE_ONLY_KEY.into(),
+                CustomDataItem {
+                    value: Some(CustomDataValue::Binary(SAVE_ONLY_VALUE.to_vec())),
+                    last_modification_time: None,
+                },
+            );
+        } else {
+            st.db.meta.custom_data.remove(SAVE_ONLY_KEY);
+        }
+        st.touch();
+    }
+
+    /// Adds the starter groups of the customer vault template under the root group and sets
+    /// `save_only`. Meant for a freshly created vault; calling it again adds the groups a second
+    /// time.
     pub fn add_customer_template(&self) -> Result<(), VaultError> {
+        self.set_save_only(true);
         let root = self.root().id;
         for name in CUSTOMER_GROUPS {
             self.create_group(root.clone(), name.to_string())?;
@@ -1996,6 +2039,17 @@ fn field(e: &EntryRef<'_>, name: &str) -> String {
 }
 
 /// KeePass' defaults when a file names no icon: key for entries, folder for groups.
+const SAVE_ONLY_KEY: &str = "oxkey_save_only";
+// Binary, not String: the keepass crate reads every CustomData value back as base64 binary.
+const SAVE_ONLY_VALUE: &[u8] = b"true";
+
+fn is_save_only(db: &Database) -> bool {
+    matches!(
+        db.meta.custom_data.get(SAVE_ONLY_KEY).and_then(|i| i.value.as_ref()),
+        Some(CustomDataValue::Binary(v)) if v == SAVE_ONLY_VALUE
+    )
+}
+
 /// Starter groups of the customer vault template.
 const CUSTOMER_GROUPS: [&str; 6] = [
     "Servers",
