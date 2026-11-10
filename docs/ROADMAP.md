@@ -171,7 +171,7 @@ Security notes:
 - [x] Android Autofill: inline suggestions (keyboard chip, API 30+, `androidx.autofill`, Apache-2.0)
 - [ ] Android Autofill: link native apps to web URLs, so an entry with a website URL also fills the matching app (via Digital Asset Links / App Links) and the other way round, instead of needing a separate `androidapp://` entry
 - [x] Android Autofill: save new logins (`onSaveRequest` opens a sheet; `check_login`/`save_login` also take `androidapp://<package>`)
-- [ ] Mac and Android: customer vault template. A choice when creating a vault that adds starter groups (servers, network/Wi-Fi, Microsoft 365, mail, admin access, licenses) and sets `save_only`. Lives in `core/` so both apps share it
+- [x] Windows and Linux: customer vault template. A checkbox when creating a database adds starter groups (servers, network/Wi-Fi, Microsoft 365, mail, admin access, licenses): `Vault::add_customer_template`. Not planned for Mac and Android. Setting `save_only` follows with the flag below
 - [ ] Mac and Android: `save_only` vault flag, stored in the `.kdbx` custom data so it travels with the file. A `save_only` vault is never offered for filling: no Mac AutoFill sharing or suggestions, no browser extension entries or passkeys, no Android Autofill datasets. Saving new logins into it, search and copy in the app still work. Toggle in the vault settings
 - [ ] Mac and Android: switch between recent vaults on the lock screen. Understated: a small secondary control (current vault name, tap for the recent list), not a prominent picker. Android keeps one biometric key per vault
 

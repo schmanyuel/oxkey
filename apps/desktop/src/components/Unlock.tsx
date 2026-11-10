@@ -20,6 +20,7 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState("");
+  const [customer, setCustomer] = useState(false);
   const [shown, toggle] = useReveal();
   const pathRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
@@ -40,7 +41,7 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
     try {
       const key = keyfile.trim() || null;
       const tree = creating
-        ? await api.createDatabase(path.trim(), password, key)
+        ? await api.createDatabase(path.trim(), password, key, customer)
         : await api.unlock(path.trim(), password || null, key);
       setPassword("");
       setConfirm("");
@@ -122,7 +123,13 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
             </button>
           </div>
         )}
-        {creating && confirm !== "" && password !== confirm && <p class="inline-error" role="alert"><Icon name="alert" />The passwords do not match.</p>}
+        {creating && (
+          <label class="check">
+            <input type="checkbox" checked={customer} onChange={(e) => setCustomer(e.currentTarget.checked)} />
+            Customer vault (starter groups for servers, network, Microsoft 365, mail, admin access, licenses)
+          </label>
+        )}
+        {creating && confirm !== "" && password !== confirm &&<p class="inline-error" role="alert"><Icon name="alert" />The passwords do not match.</p>}
         {showKey && (
           <div class="keyfile-field">
             <input

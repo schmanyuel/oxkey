@@ -93,9 +93,18 @@ async fn create_database(
     path: String,
     password: String,
     keyfile: Option<String>,
+    customer: bool,
 ) -> Result<GroupNode, ApiError> {
     let (p, k) = (path.clone(), keyfile.clone());
-    start_session(&app, &session, path, keyfile, move || Vault::create(p, password, k)).await
+    start_session(&app, &session, path, keyfile, move || {
+        let vault = Vault::create(p, password, k)?;
+        if customer {
+            vault.add_customer_template()?;
+            vault.save()?;
+        }
+        Ok(vault)
+    })
+    .await
 }
 
 /// The database and key file of the last successful unlock, to prefill the unlock screen.

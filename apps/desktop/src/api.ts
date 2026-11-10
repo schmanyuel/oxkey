@@ -105,8 +105,8 @@ export const api = {
   state: () => invoke<SessionState>("state"),
   unlock: (path: string, password: string | null, keyfile: string | null) =>
     invoke<GroupNode>("unlock", { path, password, keyfile }),
-  createDatabase: (path: string, password: string, keyfile: string | null) =>
-    invoke<GroupNode>("create_database", { path, password, keyfile }),
+  createDatabase: (path: string, password: string, keyfile: string | null, customer: boolean) =>
+    invoke<GroupNode>("create_database", { path, password, keyfile, customer }),
   settings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { new: settings }),
   lastDatabase: () => invoke<Prefs>("last_database"),
