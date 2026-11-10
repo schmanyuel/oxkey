@@ -1381,6 +1381,16 @@ impl Vault {
         Ok(id)
     }
 
+    /// Adds the starter groups of the customer vault template under the root group. Meant for a
+    /// freshly created vault; calling it again adds the groups a second time.
+    pub fn add_customer_template(&self) -> Result<(), VaultError> {
+        let root = self.root().id;
+        for name in CUSTOMER_GROUPS {
+            self.create_group(root.clone(), name.to_string())?;
+        }
+        Ok(())
+    }
+
     pub fn rename_group(&self, id: String, name: String) -> Result<(), VaultError> {
         let mut st = self.lock();
         let mut g = st
@@ -1986,6 +1996,16 @@ fn field(e: &EntryRef<'_>, name: &str) -> String {
 }
 
 /// KeePass' defaults when a file names no icon: key for entries, folder for groups.
+/// Starter groups of the customer vault template.
+const CUSTOMER_GROUPS: [&str; 6] = [
+    "Servers",
+    "Network & Wi-Fi",
+    "Microsoft 365",
+    "Mail",
+    "Admin access",
+    "Licenses",
+];
+
 const DEFAULT_ENTRY_ICON: u32 = 0;
 const DEFAULT_GROUP_ICON: u32 = 48;
 /// KeePass ships 69 built-in icons, indices 0 to 68.

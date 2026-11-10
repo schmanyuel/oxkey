@@ -10,6 +10,35 @@ fn keyfile() -> String {
 }
 
 #[test]
+fn customer_template_adds_starter_groups_that_survive_a_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("Acme.kdbx").to_str().unwrap().to_string();
+    let v = Vault::create(p.clone(), PASSWORD.into(), None).unwrap();
+    v.add_customer_template().unwrap();
+    v.save().unwrap();
+    assert!(!v.is_dirty());
+
+    let names: Vec<String> = Vault::open(p, Some(PASSWORD.into()), None)
+        .unwrap()
+        .root()
+        .children
+        .into_iter()
+        .map(|g| g.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Servers",
+            "Network & Wi-Fi",
+            "Microsoft 365",
+            "Mail",
+            "Admin access",
+            "Licenses"
+        ]
+    );
+}
+
+#[test]
 fn create_writes_empty_kdbx4_that_reopens() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Family.kdbx");
