@@ -84,20 +84,20 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // No screenshots, and a blank thumbnail in the recent apps. Debug builds skip this so the
-        // design can be checked with `adb exec-out screencap`; a release build is never debuggable.
+        // No screenshots, and no vault in the recent apps: the system shows the app icon instead of a thumbnail.
+        // Release APKs are debug builds, so this cannot depend on the build type. The only way around it is
+        // `am start --es debug_db <path> --es debug_pw <password>` on a debuggable build, which opens a database
+        // without the file picker so screens can be checked with `adb exec-out screencap`.
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        if (!debuggable) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        } else if (savedInstanceState == null) {
-            // Debug builds only: `am start --es debug_db <path> --es debug_pw <password>` opens a database
-            // without the file picker, so screens can be checked on an emulator.
-            val path = intent.getStringExtra("debug_db")
-            val password = intent.getStringExtra("debug_pw")
-            if (path != null && password != null) {
+        val path = intent.getStringExtra("debug_db")
+        val password = intent.getStringExtra("debug_pw")
+        if (debuggable && path != null && password != null) {
+            if (savedInstanceState == null) {
                 session.chooseDatabase(android.net.Uri.fromFile(java.io.File(path)))
                 session.unlock(password)
             }
+        } else {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
         val autoLock = AutoLock(session)
         screenOff = object : BroadcastReceiver() {
