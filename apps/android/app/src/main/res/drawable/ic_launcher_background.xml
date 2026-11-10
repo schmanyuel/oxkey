@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Same gradient as the macOS icon (apps/macos/Oxkey/AppIcon.icon/icon.json). -->
+<!-- The app's warm near-black with a faint glow from the top, like the Horizon background (Palette.horizonBase). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="315" android:startColor="#FF9A4D" android:endColor="#D63A4A" />
+    <gradient android:angle="270" android:startColor="#2A1D16" android:endColor="#0E0D0D" />
 </shape>
