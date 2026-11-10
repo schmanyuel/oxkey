@@ -62,6 +62,11 @@ export function Settings({ open, prefs, onPrefs, onClose }: {
           <span>Save automatically after every edit</span>
         </label>
         <p class="muted">When off, save with Ctrl+S. Locking still saves first.</p>
+        <label class="check">
+          <input type="checkbox" checked={prefs?.download_icons ?? true} disabled={!prefs} onChange={(e) => void change({ download_icons: e.currentTarget.checked })} />
+          <span>Download website icons automatically</span>
+        </label>
+        <p class="muted">Contacts the entry's website after saving. Entries with a custom icon are left alone.</p>
         <div class="field">
           <label for="set-quick">Quick Search shortcut</label>
           <button

@@ -94,6 +94,7 @@ export interface PasswordOptions {
 export interface Settings {
   idle_lock_secs: number;
   autosave: boolean;
+  download_icons: boolean;
   clipboard_clear_secs: number;
   quick_shortcut: string;
 }

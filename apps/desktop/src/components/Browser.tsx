@@ -176,7 +176,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
     // Like the Mac app: an entry with a URL and the default icon gets the site's icon, in the background.
     const current = editing.detail?.icon;
     const isDefault = !icon && (!current || ("Builtin" in current && current.Builtin.index === 0));
-    if (isDefault && d.url.trim()) {
+    if (isDefault && d.url.trim() && (await api.settings()).download_icons) {
       void api.fetchFavicon(d.url.trim()).then(
         (png) => void edit(api.setEntryIconPng(id, png)), // not re-selecting: the user may have moved on
         () => {}, // offline or no icon: keep the default

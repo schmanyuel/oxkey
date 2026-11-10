@@ -12,6 +12,8 @@ pub struct Settings {
     /// Seconds without input until the database locks; 0 = never (sleep and screen lock still lock).
     pub idle_lock_secs: u64,
     pub autosave: bool,
+    /// Fetch the site icon after saving an entry that has a URL and the default icon.
+    pub download_icons: bool,
     /// Seconds until a copied secret leaves the clipboard; 0 = never.
     pub clipboard_clear_secs: u64,
     pub quick_shortcut: String,
@@ -22,6 +24,7 @@ impl Default for Settings {
         Self {
             idle_lock_secs: 300,
             autosave: true,
+            download_icons: true,
             clipboard_clear_secs: 30,
             quick_shortcut: "Ctrl+Shift+Space".into(),
         }
