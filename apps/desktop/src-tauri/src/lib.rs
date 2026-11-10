@@ -508,6 +508,20 @@ fn save_entry(
     })
 }
 
+/// Whether the open database is `save_only` (never offered for filling); `None` while locked.
+#[tauri::command]
+fn get_save_only(session: SessionState) -> Option<bool> {
+    lock(&session).vault().ok().map(|v| v.0.save_only())
+}
+
+#[tauri::command]
+fn set_save_only(app: AppHandle, session: SessionState, on: bool) -> Result<Edited<()>, ApiError> {
+    mutate(&app, &session, |v| {
+        v.set_save_only(on);
+        Ok(())
+    })
+}
+
 #[tauri::command]
 fn delete_entry(app: AppHandle, session: SessionState, id: String) -> Result<Edited<()>, ApiError> {
     mutate(&app, &session, |v| v.delete_entry(id))
@@ -917,6 +931,8 @@ pub fn run() {
             state,
             unlock,
             create_database,
+            get_save_only,
+            set_save_only,
             last_database,
             get_settings,
             set_settings,

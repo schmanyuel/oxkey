@@ -107,6 +107,8 @@ export const api = {
     invoke<GroupNode>("unlock", { path, password, keyfile }),
   createDatabase: (path: string, password: string, keyfile: string | null, customer: boolean) =>
     invoke<GroupNode>("create_database", { path, password, keyfile, customer }),
+  saveOnly: () => invoke<boolean | null>("get_save_only"),
+  setSaveOnly: (on: boolean) => invoke<Edited<null>>("set_save_only", { on }),
   settings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<Settings>("set_settings", { new: settings }),
   lastDatabase: () => invoke<Prefs>("last_database"),

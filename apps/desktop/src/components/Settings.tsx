@@ -20,8 +20,12 @@ export function Settings({ open, prefs, onPrefs, onClose }: {
   const [s, setS] = useState<BrowserSettings | null>(null);
   const [error, setError] = useState("");
   const [recording, setRecording] = useState(false);
+  const [saveOnly, setSaveOnly] = useState<boolean | null>(null); // null: no database open
 
-  const refresh = () => api.browserIntegration().then(setS).catch((e) => setError(errorOf(e).message));
+  const refresh = () => {
+    api.saveOnly().then(setSaveOnly).catch(() => setSaveOnly(null));
+    return api.browserIntegration().then(setS).catch((e) => setError(errorOf(e).message));
+  };
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -86,6 +90,18 @@ export function Settings({ open, prefs, onPrefs, onClose }: {
         </div>
       </section>
       <hr />
+      {saveOnly !== null && (
+        <>
+          <section>
+            <label class="check">
+              <input type="checkbox" checked={saveOnly} onChange={(e) => void run(api.setSaveOnly(e.currentTarget.checked))} />
+              <span>Save only (never fill from this database)</span>
+            </label>
+            <p class="muted">For customer vaults: the browser extension and the system never get logins or passkeys from it. You can still save new logins, search and copy.</p>
+          </section>
+          <hr />
+        </>
+      )}
       <section>
         <label class="check">
           <input

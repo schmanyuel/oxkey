@@ -173,7 +173,7 @@ Security notes:
 - [x] Android Autofill: save new logins (`onSaveRequest` opens a sheet; `check_login`/`save_login` also take `androidapp://<package>`)
 - [x] Windows and Linux: customer vault template. A checkbox when creating a database adds starter groups (servers, network/Wi-Fi, Microsoft 365, mail, admin access, licenses): `Vault::add_customer_template`. Not planned for Mac and Android. Setting `save_only` follows with the flag below
 - [x] `save_only` vault flag in `core/` (`Vault::save_only`/`set_save_only`), stored in the `.kdbx` custom data so it travels with the file and set by the customer vault template. A `save_only` vault is never offered for filling: `entries_for_url`, `entries_for_android_app`, `credential_identities`, `passkeys_for_rp` and `passkey_assert` return nothing, so Mac AutoFill, the browser extension and Android Autofill all skip it. Saving new logins into it, search and copy in the app still work
-- [ ] Switch `save_only` on and off in the vault settings (Windows and Linux first)
+- [x] Windows and Linux: switch `save_only` on and off in Settings ("This database", shown while a database is open). Mac and Android: not planned yet
 - [ ] Mac and Android: switch between recent vaults on the lock screen. Understated: a small secondary control (current vault name, tap for the recent list), not a prominent picker. Android keeps one biometric key per vault
 
 ## Open points
