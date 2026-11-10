@@ -67,7 +67,7 @@ Open a `.kdbx` file, or create a new one with File > New. To try it without risk
 
 ## Windows and Linux
 
-A Tauri app in `apps/desktop` uses the same core. Its sidebar lists passkeys and SSH keys in their own automatic sections next to All Entries. When creating a database you can tick "Customer vault" to start with groups for servers, network and Wi-Fi, Microsoft 365, mail, admin access and licenses. Such a vault is "save only": the browser extension and the system never get logins from it (Settings can switch this on or off for any open database), but you can still save new logins, search and copy. On Linux, install the build dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, `libssl-dev`, Rust, Node 22), then:
+A Tauri app in `apps/desktop` uses the same core. Its sidebar lists passkeys and SSH keys in their own automatic sections next to All Entries. When creating a database you can tick "Customer vault" to start with groups for servers, network and Wi-Fi, Microsoft 365, mail, admin access and licenses. Such a vault is "save only": the browser extension and the system never get logins from it (Settings can switch this on or off for any open database), but you can still save new logins, search and copy. The unlock screen has a quiet "Recent…" list to switch between the last five databases. On Linux, install the build dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, `libssl-dev`, Rust, Node 22), then:
 
 ```sh
 cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/release/bundle/

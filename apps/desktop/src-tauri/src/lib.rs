@@ -64,7 +64,7 @@ async fn start_session(
         Some(Ok(vault)) => {
             lock(session).set_database(name);
             if let Ok(dir) = app.path().app_config_dir() {
-                prefs::update(&dir, |p| { p.database = Some(path); p.keyfile = keyfile; });
+                prefs::update(&dir, |p| p.remember(path, keyfile));
             }
             Ok(vault.root())
         }
@@ -116,6 +116,7 @@ fn last_database(app: AppHandle) -> prefs::Prefs {
     let gone = |f: &Option<String>| f.as_deref().is_some_and(|f| !std::path::Path::new(f).exists());
     if gone(&p.database) { p.database = None; }
     if gone(&p.keyfile) { p.keyfile = None; }
+    p.recent.retain(|r| std::path::Path::new(&r.database).exists());
     p
 }
 

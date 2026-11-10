@@ -45,8 +45,29 @@ pub struct WindowState {
 pub struct Prefs {
     pub database: Option<String>,
     pub keyfile: Option<String>,
+    /// Recently unlocked databases, newest first, for the unlock screen's quiet "Recent" list.
+    pub recent: Vec<Recent>,
     pub settings: Settings,
     pub window: Option<WindowState>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recent {
+    pub database: String,
+    pub keyfile: Option<String>,
+}
+
+const RECENT_MAX: usize = 5;
+
+impl Prefs {
+    /// Remembers a successful unlock: it is the last database and goes first in the recent list.
+    pub fn remember(&mut self, database: String, keyfile: Option<String>) {
+        self.recent.retain(|r| r.database != database);
+        self.recent.insert(0, Recent { database: database.clone(), keyfile: keyfile.clone() });
+        self.recent.truncate(RECENT_MAX);
+        self.database = Some(database);
+        self.keyfile = keyfile;
+    }
 }
 
 const FILE: &str = "prefs.json";
@@ -78,6 +99,19 @@ pub fn valid_shortcut(shortcut: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recent_list_is_newest_first_without_duplicates_and_capped() {
+        let mut p = Prefs::default();
+        for i in 0..7 {
+            p.remember(format!("/v{i}.kdbx"), None);
+        }
+        p.remember("/v5.kdbx".into(), Some("/k.keyx".into()));
+        let names: Vec<_> = p.recent.iter().map(|r| r.database.as_str()).collect();
+        assert_eq!(names, ["/v5.kdbx", "/v6.kdbx", "/v4.kdbx", "/v3.kdbx", "/v2.kdbx"]);
+        assert_eq!(p.recent[0].keyfile.as_deref(), Some("/k.keyx"));
+        assert_eq!(p.database.as_deref(), Some("/v5.kdbx"));
+    }
 
     #[test]
     fn remembers_keeps_settings_and_survives_garbage() {

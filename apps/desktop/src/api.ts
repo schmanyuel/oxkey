@@ -86,7 +86,7 @@ export interface BrowserSettings {
 
 export interface TotpCode { code: string; period: number; remaining: number }
 export interface Generated { password: string; entropy_bits: number }
-export interface Prefs { database: string | null; keyfile: string | null }
+export interface Prefs { database: string | null; keyfile: string | null; recent: { database: string; keyfile: string | null }[] }
 export interface PasswordOptions {
   length: number; lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean; excludeAmbiguous: boolean;
 }

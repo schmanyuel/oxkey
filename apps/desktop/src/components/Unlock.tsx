@@ -21,12 +21,15 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [customer, setCustomer] = useState(false);
+  const [recent, setRecent] = useState<{ database: string; keyfile: string | null }[]>([]);
+  const [showRecent, setShowRecent] = useState(false);
   const [shown, toggle] = useReveal();
   const pathRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
   // The last database and key file, so a launch is one password away from the vault.
   useEffect(() => {
     api.lastDatabase().then((p) => {
+      setRecent(p.recent ?? []);
       if (p.database) { setPath((cur) => cur || p.database!); passRef.current?.focus(); } else pathRef.current?.focus();
       if (p.keyfile) { setKeyfile((cur) => cur || p.keyfile!); setShowKey(true); }
     }).catch(() => pathRef.current?.focus());
@@ -74,6 +77,17 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
       setPath(/\.kdbx$/i.test(file) ? file : `${file}.kdbx`);
       passRef.current?.focus();
     }
+  }
+
+  function pickRecent(r: { database: string; keyfile: string | null }) {
+    setCreating(false);
+    setPath(r.database);
+    setKeyfile(r.keyfile ?? "");
+    setShowKey(!!r.keyfile);
+    setPassword("");
+    setError("");
+    setShowRecent(false);
+    passRef.current?.focus();
   }
 
   function startCreate() {
@@ -140,6 +154,17 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
           </div>
         )}
         <p class="inline-error" role="alert">{error && <><Icon name="alert" />{error}</>}</p>
+        {showRecent && recent.length > 1 && (
+          <ul class="recent" aria-label="Recent databases">
+            {recent.map((r) => (
+              <li key={r.database}>
+                <button type="button" class="link" title={r.database} aria-current={r.database === path ? "true" : undefined} onClick={() => pickRecent(r)}>
+                  {stem(r.database)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
       <div class="spacer" />
       <div class="unlock-links">
@@ -147,6 +172,12 @@ export function Unlock({ onOpen, onSettings }: { onOpen: (tree: GroupNode) => vo
         <span aria-hidden="true">·</span>
         <button type="button" class="link" onClick={choose}>Choose Database…</button>
         <span aria-hidden="true">·</span>
+        {recent.length > 1 && (
+          <>
+            <button type="button" class="link" onClick={() => setShowRecent((s) => !s)} aria-expanded={showRecent}>Recent…</button>
+            <span aria-hidden="true">·</span>
+          </>
+        )}
         {creating
           ? <button type="button" class="link" onClick={() => { setCreating(false); setError(""); }}>Open Existing…</button>
           : <button type="button" class="link" onClick={startCreate}>New Database…</button>}
