@@ -97,7 +97,7 @@
 .custom legend { color: var(--text-2); font-size: var(--fs-s); padding: 0; margin-bottom: 6px; }
 .custom-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto; gap: 6px; align-items: center; width: 100%; }
 .check { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.editor-actions { display: flex; gap: 8px; padding: 10px 0 0; position: sticky; bottom: -28px; background: var(--ground); }
+.editor-actions { display: flex; gap: 8px; padding: 10px 0 0; position: sticky; bottom: -28px; background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); padding-bottom: 10px; }
 .editor-actions kbd { background: transparent; color: inherit; opacity: 0.8; border-color: currentColor; }
 .btn.primary kbd { border-color: color-mix(in srgb, currentColor 50%, transparent); background: transparent; color: inherit; }
 

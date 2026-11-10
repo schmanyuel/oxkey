@@ -173,6 +173,15 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
         : "png" in icon ? api.setEntryIconPng(id, icon.png)
         : api.setEntryIconImage(id, icon.image));
     }
+    // Like the Mac app: an entry with a URL and the default icon gets the site's icon, in the background.
+    const current = editing.detail?.icon;
+    const isDefault = !icon && (!current || ("Builtin" in current && current.Builtin.index === 0));
+    if (isDefault && d.url.trim()) {
+      void api.fetchFavicon(d.url.trim()).then(
+        (png) => void edit(api.setEntryIconPng(id, png)), // not re-selecting: the user may have moved on
+        () => {}, // offline or no icon: keep the default
+      );
+    }
     setEditing(null);
     await select(id);
     return true;

@@ -42,7 +42,7 @@ fn manifest(host: &Path, chromium: bool) -> String {
 #[cfg(windows)]
 pub fn register(data_dir: &Path, on: bool) -> Result<(), String> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-    const BROWSERS: [(&str, bool); 6] = [
+    const BROWSERS: [(&str, bool); 5] = [
         (r"Software\Google\Chrome", true),
         (r"Software\Chromium", true),
         (r"Software\BraveSoftware\Brave-Browser", true),

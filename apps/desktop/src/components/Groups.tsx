@@ -6,7 +6,10 @@ import { EntryIcon } from "./EntryIcon";
 import { Icon } from "./Icon";
 import { IconPicker } from "./IconPicker";
 
-type Mode = { kind: "new" | "rename" | "delete" } | null;
+// Preact ignores autoFocus; WebView2 keeps focus on the clicked button, so focus explicitly.
+const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
+
+type Mode ={ kind: "new" | "rename" | "delete" } | null;
 export type Edit = <T>(p: Promise<Edited<T>>) => Promise<T | undefined>;
 
 interface Row { id: string; name: string; level: number; kind: "all" | "smart" | "group" | "bin" | "header"; count?: number; icon?: Ic }
@@ -75,12 +78,13 @@ export function Groups(p: {
   async function commit() {
     const name = text.trim();
     const m = mode?.kind;
-    if (!name || !group) return setMode(null);
+    if (!name || (!group && m !== "new")) return setMode(null);
     if (m === "new") {
-      const parent = real || group.id === p.tree.id ? group.id : p.tree.id;
+      // No real group selected (All Entries, Passkeys, ...): create at the top level.
+      const parent = group && (real || group.id === p.tree.id) ? group.id : p.tree.id;
       const id = await p.edit(api.createGroup(parent, name));
       if (id) p.onSelect(id);
-    } else if (m === "rename" && name !== group.name) {
+    } else if (m === "rename" && group && name !== group.name) {
       await p.edit(api.renameGroup(group.id, name));
     }
     setMode(null);
@@ -108,7 +112,7 @@ export function Groups(p: {
   const entryCount = group ? allEntries(group).length : 0;
   const nameInput = (label: string) => (
     <input
-      class="input" aria-label={label} value={text} autoFocus spellcheck={false}
+      class="input" aria-label={label} value={text} ref={focusOnMount} spellcheck={false}
       onInput={(e) => setText(e.currentTarget.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
