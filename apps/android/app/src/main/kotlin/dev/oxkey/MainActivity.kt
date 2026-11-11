@@ -26,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.oxkey.session.AutoLock
@@ -122,6 +124,24 @@ class MainActivity : FragmentActivity() {
                 val canUseFingerprint = biometricVault.isAvailable() && key != null && !hasKeyFile
                 // `secretsChanged` makes this read again after a secret was stored or dropped
                 val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key.orEmpty())
+                val askFingerprint = {
+                    biometricVault.readSecret(key!!, this@MainActivity) { result ->
+                        result.onSuccess {
+                            // a stored password that no longer opens the database is dropped
+                            session.unlock(it, onFailed = { error ->
+                                if (error is VaultException.WrongCredentials) {
+                                    biometricVault.forget(key!!)
+                                    secretsChanged++
+                                }
+                            })
+                        }.onFailure {
+                            if (it is BiometricVault.Invalidated) {
+                                secretsChanged++
+                                session.showError(it.message.orEmpty())
+                            }
+                        }
+                    }
+                }
                 HorizonBackground(inVault = state is SessionState.Unlocked) {
                     // Unlocking fades the lock screen out and lets the vault rise in. Locking is instant on
                     // purpose: nothing from the vault may linger on screen.
@@ -194,32 +214,19 @@ class MainActivity : FragmentActivity() {
                             }
                             }
                         }
-                        else -> UnlockScreen(
+                        else -> {
+                        // The fingerprint prompt comes up by itself when the lock screen does: on launch, and when
+                        // the vault locked itself while the app was away. Cancelling leaves the button; the prompt
+                        // is asked once per screen (and again only if the database or the stored secret changes).
+                        val lifecycle = LocalLifecycleOwner.current.lifecycle
+                        LaunchedEffect(fingerprintReady, key) {
+                            if (fingerprintReady) lifecycle.withResumed { askFingerprint() }
+                        }
+                        UnlockScreen(
                             session,
                             onChooseDatabase = { pickDatabase.launch(arrayOf("*/*")) },
                             onChooseKeyFile = { pickKeyFile.launch(arrayOf("*/*")) },
-                            biometric = if (fingerprintReady) {
-                                {
-                                    biometricVault.readSecret(key!!, this@MainActivity) { result ->
-                                        result.onSuccess {
-                                            // a stored password that no longer opens the database is dropped
-                                            session.unlock(it, onFailed = { error ->
-                                                if (error is VaultException.WrongCredentials) {
-                                                    biometricVault.forget(key!!)
-                                                    secretsChanged++
-                                                }
-                                            })
-                                        }.onFailure {
-                                            if (it is BiometricVault.Invalidated) {
-                                                secretsChanged++
-                                                session.showError(it.message.orEmpty())
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                null
-                            },
+                            biometric = if (fingerprintReady) askFingerprint else null,
                             fingerprintOffer = if (canUseFingerprint && !fingerprintReady) {
                                 FingerprintOffer(offerFingerprint) { offerFingerprint = it }
                             } else {
@@ -232,6 +239,7 @@ class MainActivity : FragmentActivity() {
                                 offerFingerprint = false
                             },
                         )
+                        }
                     }
                     }
                 }
