@@ -24,6 +24,7 @@ class VaultSessionTest {
     @Before
     fun setUp() {
         context.getSharedPreferences("oxkey-database", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("oxkey-keyfile", Context.MODE_PRIVATE).edit().clear().commit()
         store = DatabaseStore(context)
     }
 
@@ -148,6 +149,39 @@ class VaultSessionTest {
         Thread.sleep(3_000)
         assertEquals(SessionState.Locked, s.state.value)
         assertEquals("kdbx3", s.databaseName.value)
+    }
+
+    @Test
+    fun theKeyFileThatOpenedTheDatabaseIsRestoredAfterARestart() {
+        val db = copy("kdbx4-keyfile.kdbx")
+        val first = session()
+        first.onMain {
+            chooseDatabase(db)
+            chooseKeyFile(copy("test.keyx"))
+            unlock("weakbox-test")
+        }
+        assertTrue(first.awaitSettled() is SessionState.Unlocked)
+
+        // a new session (the app was closed and opened again) knows the key file without it being picked again
+        val second = session()
+        assertEquals(true, second.hasKeyFile.value)
+        assertEquals("test.keyx", second.keyFileName.value)
+        second.onMain { unlock("weakbox-test") }
+        assertTrue(second.awaitSettled() is SessionState.Unlocked)
+    }
+
+    @Test
+    fun anotherDatabaseDoesNotInheritTheRememberedKeyFile() {
+        val s = session()
+        s.onMain {
+            chooseDatabase(copy("kdbx4-keyfile.kdbx"))
+            chooseKeyFile(copy("test.keyx"))
+            unlock("weakbox-test")
+        }
+        assertTrue(s.awaitSettled() is SessionState.Unlocked)
+        s.onMain { chooseDatabase(copy("kdbx4-password.kdbx")) }
+        assertEquals(false, s.hasKeyFile.value)
+        assertNull(s.keyFileName.value)
     }
 
     @Test

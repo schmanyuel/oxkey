@@ -85,9 +85,6 @@ class VaultSession(
         cancelUnlock()
         store.remember(uri)
         select(uri)
-        keyFile = null
-        _hasKeyFile.value = false
-        _keyFileName.value = null
         _errorMessage.value = null
     }
 
@@ -369,5 +366,10 @@ class VaultSession(
         database = uri
         _databaseKey.value = uri.toString()
         _databaseName.value = store.displayName(uri)
+        // the key file that opened this database last time, so it is not asked for again after a restart; another
+        // database has none. A key file that has gone since is reported by the unlock, and can be removed there.
+        keyFile = keyFiles.keyFileUri(uri)
+        _hasKeyFile.value = keyFile != null
+        _keyFileName.value = keyFile?.let(store::displayName)
     }
 }

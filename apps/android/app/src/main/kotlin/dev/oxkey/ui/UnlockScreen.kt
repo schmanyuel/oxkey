@@ -192,7 +192,8 @@ fun UnlockScreen(
                 Spacer(Modifier.height(10.dp))
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
-            if (fingerprintOffer != null && keyFileName == null) {
+            // with a key file only when there is a password to keep
+            if (fingerprintOffer != null && (keyFileName == null || password.isNotEmpty())) {
                 Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier.widthIn(max = 360.dp).fillMaxWidth(),

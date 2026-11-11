@@ -120,8 +120,8 @@ class MainActivity : FragmentActivity() {
                 var offerFingerprint by remember { mutableStateOf(false) }
                 var secretsChanged by remember { mutableIntStateOf(0) }
                 val key by session.databaseKey.collectAsState()
-                val hasKeyFile by session.hasKeyFile.collectAsState()
-                val canUseFingerprint = biometricVault.isAvailable() && key != null && !hasKeyFile
+                // with a key file the fingerprint keeps the password only; the key file is read from its remembered place
+                val canUseFingerprint = biometricVault.isAvailable() && key != null
                 // `secretsChanged` makes this read again after a secret was stored or dropped
                 val fingerprintReady = secretsChanged >= 0 && canUseFingerprint && biometricVault.hasSecret(key.orEmpty())
                 val askFingerprint = {
@@ -233,7 +233,8 @@ class MainActivity : FragmentActivity() {
                                 null
                             },
                             onUnlocked = { password ->
-                                if (offerFingerprint && canUseFingerprint) {
+                                // a database that opens with the key file alone has no password to keep
+                                if (offerFingerprint && canUseFingerprint && password.isNotEmpty()) {
                                     biometricVault.storeSecret(key!!, password, this@MainActivity) { secretsChanged++ }
                                 }
                                 offerFingerprint = false

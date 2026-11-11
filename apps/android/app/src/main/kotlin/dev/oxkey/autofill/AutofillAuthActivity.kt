@@ -104,9 +104,9 @@ class AutofillAuthActivity : FragmentActivity() {
         if (canUseFingerprint()) askFingerprint()
     }
 
-    // the fingerprint keeps only the password, so not for key file databases (same rule as the app)
+    // the fingerprint keeps only the password; a key file is read from its remembered place, as in the app
     private fun canUseFingerprint() =
-        biometric.isAvailable() && biometric.hasSecret(database.toString()) && !autofill.hasKeyFile(database)
+        biometric.isAvailable() && biometric.hasSecret(database.toString())
 
     private fun askFingerprint() {
         biometric.readSecret(database.toString(), this) { result ->
