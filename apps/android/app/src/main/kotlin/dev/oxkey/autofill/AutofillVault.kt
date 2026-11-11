@@ -3,6 +3,7 @@ package dev.oxkey.autofill
 import android.net.Uri
 import dev.oxkey.session.DatabaseStore
 import dev.oxkey.session.KeyFileStore
+import dev.oxkey.ui.allEntries
 import uniffi.oxkey_core.EntryDetail
 import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.Vault
@@ -49,7 +50,27 @@ class AutofillVault(private val store: DatabaseStore) {
     fun matchesApp(vault: Vault, packageName: String): List<EntryDetail> =
         details(vault, vault.entriesForAndroidApp(packageName))
 
+    /**
+     * Every login outside the recycle bin (no passwords), for picking one by hand when none matches
+     * the page or the user wants another. A `save_only` database is never offered for filling.
+     */
+    fun all(vault: Vault): List<EntrySummary> =
+        if (vault.saveOnly()) emptyList() else allEntries(vault.root(), vault.recycleBinId())
+
+    /** The entry [id], or null when it is gone. */
+    fun detail(vault: Vault, id: String): EntryDetail? = runCatching { vault.entry(id) }.getOrNull()
+
     private fun details(vault: Vault, found: List<EntrySummary>): List<EntryDetail> =
         found.mapNotNull { runCatching { vault.entry(it.id) }.getOrNull() }
             .filter { it.username.isNotEmpty() || it.password.isNotEmpty() }
+}
+
+/** The entries whose title, username or URL contain every word of [query], case-insensitively. A blank query keeps all. */
+internal fun filterEntries(entries: List<EntrySummary>, query: String): List<EntrySummary> {
+    val words = query.split(Regex("\\s+")).filter { it.isNotEmpty() }.map { it.lowercase() }
+    if (words.isEmpty()) return entries
+    return entries.filter { e ->
+        val hay = "${e.title}\n${e.username}\n${e.url}".lowercase()
+        words.all { it in hay }
+    }
 }

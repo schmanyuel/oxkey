@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.oxkey.TestFixtures
@@ -18,6 +19,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import uniffi.oxkey_core.EntryDetail
+import uniffi.oxkey_core.EntrySummary
 
 /** The autofill sheet in each of its states: what it shows, and that its controls call back. */
 class AutofillSheetTest {
@@ -28,6 +30,8 @@ class AutofillSheetTest {
     private var passwords = mutableListOf<String>()
     private var picked = mutableListOf<String>()
     private var cancels = 0
+    private var browses = 0
+    private lateinit var all: List<EntrySummary>
 
     @Before
     fun setUp() {
@@ -35,14 +39,18 @@ class AutofillSheetTest {
         val store = DatabaseStore(context)
         val uri = TestFixtures.copy("kdbx4-password.kdbx").also { store.remember(it) }
         val autofill = AutofillVault(store)
-        entries = autofill.open(uri, "weakbox-test").use { autofill.matches(it, "bank.example") }
+        autofill.open(uri, "weakbox-test").use {
+            entries = autofill.matches(it, "bank.example")
+            all = autofill.all(it)
+        }
     }
 
     private fun show(ui: AuthUi, fingerprint: Boolean = false, label: String = "bank.example", isApp: Boolean = false) = rule.setContent {
         OxkeyTheme {
             AutofillSheet(
                 label = label, isApp = isApp, ui = ui, visible = MutableTransitionState(true), fingerprint = fingerprint,
-                onPassword = { passwords += it }, onFingerprint = {}, onPick = { picked += it.title }, onCancel = { cancels++ },
+                onPassword = { passwords += it }, onFingerprint = {}, onPick = { picked += it.title },
+                onBrowse = { browses++ }, onPickAny = { picked += it.title }, onCancel = { cancels++ },
             )
         }
     }
@@ -95,6 +103,39 @@ class AutofillSheetTest {
         rule.onNodeWithTag("message").assertExists()
         rule.onNodeWithText("Close").performClick()
         assertEquals(1, cancels)
+    }
+
+    @Test
+    fun showAllOnlyAppearsWhenThereIsSomethingToBrowse() {
+        show(AuthUi.Message("No login for bank.example in this database."))
+        rule.onNodeWithTag("show-all").assertDoesNotExist()
+    }
+
+    @Test
+    fun showAllOpensTheFullList() {
+        show(AuthUi.Message("No login for bank.example in this database.", canBrowse = true))
+        rule.onNodeWithTag("show-all").performClick()
+        assertEquals(1, browses)
+    }
+
+    @Test
+    fun theFullListPicksAnyEntryAndSearches() {
+        val other = all.first()
+        show(AuthUi.Browse(all))
+        rule.onNodeWithText("Any login. It may belong to another site").assertExists()
+        rule.onNodeWithTag("search").performTextInput("zzz-no-such-login")
+        rule.onNodeWithText("No login found.").assertExists()
+        rule.onNodeWithTag("search").performTextClearance()
+        rule.onNodeWithText(other.title.ifBlank { "Untitled" }).performClick()
+        assertEquals(listOf(other.title), picked)
+    }
+
+    @Test
+    fun filterKeepsEntriesWithEveryWord() {
+        val first = all.first()
+        assertEquals(all, filterEntries(all, "  "))
+        assertEquals(true, filterEntries(all, first.title.uppercase()).contains(first))
+        assertEquals(emptyList<EntrySummary>(), filterEntries(all, "zzz-no-such-login"))
     }
 
     @Test

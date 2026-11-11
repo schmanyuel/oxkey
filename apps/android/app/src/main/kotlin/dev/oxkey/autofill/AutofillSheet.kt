@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import dev.oxkey.R
 import dev.oxkey.ui.theme.Palette
 import uniffi.oxkey_core.EntryDetail
+import uniffi.oxkey_core.EntrySummary
 
 // A step lighter than the app's base, so the sheet lifts off the scrim; the same warm tint as every other grey.
 internal val SheetColor = Color(0xFF181615)
@@ -99,6 +100,8 @@ internal fun AutofillSheet(
     onPassword: (String) -> Unit,
     onFingerprint: () -> Unit,
     onPick: (EntryDetail) -> Unit,
+    onBrowse: () -> Unit,
+    onPickAny: (EntrySummary) -> Unit,
     onCancel: () -> Unit,
     keyFileOnly: Boolean = false,
 ) {
@@ -153,8 +156,15 @@ internal fun AutofillSheet(
                 ) { state ->
                     when (state) {
                         is AuthUi.Password -> PasswordPrompt(state, fingerprint, keyFileOnly, onPassword, onFingerprint)
-                        is AuthUi.Pick -> EntryList(state.entries, onPick)
-                        is AuthUi.Message -> Text(state.text, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.testTag("message"))
+                        is AuthUi.Pick -> Column {
+                            EntryList(state.entries, onPick)
+                            if (state.canBrowse) ShowAll(onBrowse)
+                        }
+                        is AuthUi.Browse -> BrowseList(state, onPickAny)
+                        is AuthUi.Message -> Column {
+                            Text(state.text, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.testTag("message"))
+                            if (state.canBrowse) ShowAll(onBrowse)
+                        }
                         is AuthUi.Done -> Spacer(Modifier.height(4.dp))
                     }
                 }
@@ -185,6 +195,7 @@ private fun Header(label: String, isApp: Boolean, ui: AuthUi) {
                 when (ui) {
                     is AuthUi.Password -> if (ui.busy) "Unlocking…" else "Unlock Oxkey to fill your login"
                     is AuthUi.Pick -> "Choose a login for this ${if (isApp) "app" else "site"}"
+                    is AuthUi.Browse -> if (ui.busy) "Reading login…" else "Any login. It may belong to another ${if (isApp) "app" else "site"}"
                     is AuthUi.Message -> "Nothing to fill"
                     is AuthUi.Done -> "Filled ${ui.title}"
                 },
@@ -270,15 +281,56 @@ internal fun PasswordPrompt(
 @Composable
 internal fun EntryList(entries: List<EntryDetail>, onPick: (EntryDetail) -> Unit) {
     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        entries.forEach { e ->
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Palette.card)
-                    .clickable { onPick(e) }.padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Text(e.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val detail = listOfNotNull(e.username.takeIf { it.isNotEmpty() }, hostOf(e.url)).joinToString(" · ")
-                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        entries.forEach { e -> EntryRow(e.title, e.username, e.url) { onPick(e) } }
+    }
+}
+
+@Composable
+private fun EntryRow(title: String, username: String, url: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Palette.card)
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(title.ifBlank { "Untitled" }, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val detail = listOfNotNull(username.takeIf { it.isNotEmpty() }, hostOf(url)).joinToString(" · ")
+        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ShowAll(onBrowse: () -> Unit) {
+    TextButton(onClick = onBrowse, modifier = Modifier.heightIn(min = 48.dp).testTag("show-all")) {
+        Text("Show all logins", color = Palette.accent)
+    }
+}
+
+/** Every login of the database with a search field; a tap picks one even if it was not made for this site or app. */
+@Composable
+private fun BrowseList(state: AuthUi.Browse, onPick: (EntrySummary) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(state.entries, query) { filterEntries(state.entries, query) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().testTag("search"),
+            label = { Text("Search logins") },
+            singleLine = true,
+            enabled = !state.busy,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Palette.accent,
+                unfocusedBorderColor = FieldBorder,
+                focusedLabelColor = Palette.accent,
+                unfocusedLabelColor = Palette.onSurfaceMuted,
+                cursorColor = Palette.accent,
+                focusedContainerColor = Palette.card,
+                unfocusedContainerColor = Palette.card,
+            ),
+        )
+        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (shown.isEmpty()) Text("No login found.", style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, modifier = Modifier.padding(vertical = 8.dp))
+            shown.forEach { e -> EntryRow(e.title, e.username, e.url) { if (!state.busy) onPick(e) } }
         }
     }
 }
