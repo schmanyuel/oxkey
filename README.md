@@ -18,7 +18,7 @@
 
 <br>
 
-Oxkey opens, edits and saves standard `.kdbx` files, so the same database keeps working in KeePassXC, KeePassium and every other KeePass client. It is a SwiftUI app on a Rust core, with Touch ID, a global Quick Search and a browser extension that talks to the running app without any network.
+Oxkey opens, edits and saves standard `.kdbx` files, so the same database keeps working in KeePassXC, KeePassium and every other KeePass client. On the Mac it is a SwiftUI app on a Rust core, with Touch ID, a global Quick Search and a browser extension that talks to the running app without any network. The same core runs a Tauri app for [Windows and Linux](#windows-and-linux) and a native [Android](#android) app.
 
 <p align="center">
   <img alt="The Oxkey vault: groups, entries and an entry with a one-time code" src="docs/assets/screenshot-vault.png" width="860">
@@ -65,34 +65,7 @@ make install
 
 Open a `.kdbx` file, or create a new one with File > New. To try it without risking anything, use a synthetic database from `core/tests/fixtures/` (password `weakbox-test`) and work on a copy.
 
-## Windows and Linux
-
-A Tauri app in `apps/desktop` uses the same core. Its sidebar lists passkeys and SSH keys in their own automatic sections next to All Entries. When creating a database you can tick "Customer vault" to start with groups for servers, network and Wi-Fi, Microsoft 365, mail, admin access and licenses. Such a vault is "save only": the browser extension and the system never get logins from it (Settings can switch this on or off for any open database), but you can still save new logins, search and copy. The unlock screen has a quiet "Recent…" list to switch between the last five databases. On Linux, install the build dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, `libssl-dev`, Rust, Node 22), then:
-
-```sh
-cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/release/bundle/
-sudo apt install ./target/release/bundle/deb/*.deb
-```
-
-On Arch, CachyOS and Manjaro: `cd packaging/arch && makepkg -si`.
-
-On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
-
-## Android
-
-A native Android app in `apps/android` (Jetpack Compose) wears the Mac app's look: the dark Horizont unlock screen, the same group symbols and colours, All Entries with counts, search, and entry details with reveal, copy (cleared after 30 s) and one-time codes. It opens a `.kdbx` through the system file picker and unlocks with the master password, a key file or, after the first unlock, a fingerprint. You can edit, create and delete entries; changes save automatically. Android cannot replace a picked file atomically, so every save first checks that the file is unchanged since Oxkey last saw it (otherwise it refuses and says so), keeps a private copy of the previous version, and reads the result back, restoring the copy if it does not match. The vault locks itself 30 s after it leaves the screen or when the screen turns off, saving pending changes first. A file picked earlier with read access only stays read-only until you choose it again. You can create, rename and delete groups (deleting moves them to the recycle bin), the entry editor has a password and passphrase generator and edits custom fields (add, remove, protect), and an entry's history lists its older versions and restores one. If another app or a sync client changed the file meanwhile, a save merges its version into the open vault (newer entry wins, the other goes into the history) instead of refusing; a file that cannot be merged safely still refuses. Autofill fills logins on web pages in Chrome, Firefox, Brave and other known browsers (turn it on under Settings > Passwords & accounts > Autofill service; Chrome also needs its own "Autofill using another service" switch): the suggestion is a small Oxkey row in the dropdown (on Android 11+ also a chip above the keyboard, if the keyboard supports it); tapping it slides up a sheet over the app, asks for your fingerprint or master password, confirms the fill with a check and slides away, nothing stays unlocked in the service, and apps other than the listed browsers never get web logins. Native apps get a login too when an entry's URL is `androidapp://<package name>` (for example `androidapp://com.example.shop`; the package must match exactly). Databases that need a key file work too: Oxkey remembers where the key file is (never its contents) and reads it for each fill; if it moved, the sheet says so. If the key file is the only credential, autofill first asks for your fingerprint, PIN or pattern, and refuses on a phone without a screen lock. When you submit a login form, Android offers to save it: Oxkey's sheet asks for your fingerprint or master password, then "Save login" or "Update password?" (nothing is written before you confirm; sign-up and change-password forms are skipped). Moving groups and attachments are not there yet, and the app has no network permission. Build it with `make android` (Android SDK, NDK, `cargo-ndk`; see [Building](docs/BUILDING.md#android)).
-
-## Browser extension
-
-Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. The dropdown and the save card fade in and out, a fill is confirmed on the field icon and with a brief ring, and the save card shows "Saved to Oxkey" before it closes, and the toolbar popup slides in with staggered rows; Reduce motion turns all of it off. The extension never holds a copy of your database: it talks to the running Mac app over native messaging.
-
-```sh
-make extension   # builds target/extension/chromium/ and the Firefox zip
-```
-
-Turn on *Browser integration* in Oxkey's Settings, load `target/extension/chromium/` unpacked, and confirm the pairing in the app. The Firefox setup is in the [feature list](docs/FEATURES.md).
-
-### launchd automation
+### Rebuild automatically with launchd
 
 A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quits a running instance, replaces `/Applications/Oxkey.app` and leaves it closed, so a LaunchAgent can run it unattended. Create the log folder with `mkdir -p ~/Library/Logs/oxkey`, then save this as `~/Library/LaunchAgents/local.reinstall-oxkey.plist`. Replace `/Users/you` with your home directory and `/Users/you/path/to/oxkey` with your checkout:
 
@@ -138,6 +111,77 @@ launchctl bootout gui/$(id -u)/local.reinstall-oxkey
 
 The job runs at every load and then every 5 days, inside the 7-day limit. launchd does not expand `$HOME` or `~` in the plist, so write out full paths. The job does not pull; run `git pull` in the checkout yourself.
 
+## Windows and Linux
+
+A Tauri app in `apps/desktop` runs on the same core, with the same automatic Passkeys and SSH Keys sections in the sidebar. Two things exist only here so far:
+
+- **Customer vaults.** Tick "Customer vault" when creating a database to start with groups for servers, network and Wi-Fi, Microsoft 365, mail, admin access and licenses. Such a vault is save only: the browser extension and the system never get logins from it, but you can still save new logins into it, search and copy. Settings switches save only on or off for any open database.
+- **Recent databases.** A small "Recent…" link on the unlock screen lists the last five databases.
+
+To build on Linux, install `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, `libssl-dev`, Rust and Node 22, then:
+
+```sh
+cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/release/bundle/
+sudo apt install ./target/release/bundle/deb/*.deb
+```
+
+On Arch, CachyOS and Manjaro: `cd packaging/arch && makepkg -si`.
+
+On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
+
+## Android
+
+A native app in `apps/android` (Jetpack Compose, Android 10 or later) on the same Rust core. It wears the Mac app's look: the dark Horizont unlock screen, the same group symbols and colours, All Entries with counts. It has no network permission and blocks screenshots and the recents thumbnail.
+
+| Area | What you get |
+|---|---|
+| **Unlock** | Pick a `.kdbx` with the system file picker. Master password, key file or both; after the first unlock a fingerprint, for databases without a key file. The vault locks 30 seconds after it leaves the screen, or at once when the screen turns off, and saves pending changes first. |
+| **Find** | Search, entry details with reveal, copy (the clipboard clears after 30 seconds) and one-time codes. Attachments are listed with name and size. |
+| **Edit** | Create, edit and delete entries and groups; a delete goes to the Recycle Bin, and from there for good. The editor has a password and passphrase generator and custom fields (add, remove, protect). An entry's history restores an older version. Changes save automatically. |
+| **Encryption** | Change the cipher and the Argon2id settings; Oxkey re-encrypts the file. |
+| **Autofill** | Logins on web pages and in native apps, and saving new ones. [Details below](#autofill-on-android). |
+
+Not there yet: moving entries and groups, adding or opening attachments, and a list of recent databases (Oxkey remembers only the last one).
+
+### Saving into a picked file
+
+Android cannot replace a picked file atomically, so every save:
+
+1. Checks that the file is unchanged since Oxkey last read it. If another app or a sync client changed it, Oxkey merges that version into the open vault: the newer entry wins and the other goes into its history. A file that cannot be merged safely refuses with "The file changed outside Oxkey".
+2. Keeps a private copy of the previous version.
+3. Reads the result back and restores the copy if it does not match.
+
+A file picked earlier with read access only stays read-only until you pick it again.
+
+### Autofill on Android
+
+Turn it on under Settings > Passwords & accounts > Autofill service. Chrome also needs its own "Autofill using another service" switch.
+
+- **Web pages.** Chrome, Firefox, Brave, Edge, Vivaldi, DuckDuckGo and other known browsers, each checked by package name and signing certificate. Other apps never get web logins.
+- **Native apps.** An entry whose URL is `androidapp://<package name>` fills that app, for example `androidapp://com.example.shop`. The package must match exactly.
+- **Filling.** The suggestion is a small Oxkey row in the dropdown, and on Android 11 and later also a chip above the keyboard if the keyboard supports it. Tapping it slides up a sheet that asks for your fingerprint or master password, fills, shows a check and slides away. Nothing stays unlocked in the service.
+- **Key files.** Oxkey remembers where the key file is, never its contents, and reads it for each fill; if the file moved, the sheet says so. When the key file is the only credential, autofill first asks for your fingerprint, PIN or pattern, and refuses on a phone without a screen lock.
+- **Saving.** When you submit a login form, Android offers to save it. Oxkey's sheet asks for your fingerprint or master password, then shows "Save login" or "Update password?". Nothing is written before you confirm. Sign-up and change-password forms are skipped.
+
+### Build
+
+You need Android Studio (SDK and JDK), the NDK and `cargo-ndk`; [Building](docs/BUILDING.md#android) has the setup.
+
+```sh
+make android           # core for three ABIs, Kotlin bindings, debug APK
+make android-install   # installs the debug build on the connected phone or emulator
+```
+
+## Browser extension
+
+Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. A fill is confirmed on the field icon with a brief ring, and the save card shows "Saved to Oxkey" before it closes. Reduce motion turns the animations off. The extension never holds a copy of your database: it talks to the running Oxkey app (Mac, Windows or Linux) over native messaging.
+
+```sh
+make extension   # builds target/extension/chromium/ and the Firefox zip
+```
+
+Turn on *Browser integration* in Oxkey's Settings, load `target/extension/chromium/` unpacked, and confirm the pairing in the app. The Firefox setup is in the [feature list](docs/FEATURES.md).
+
 ## How it fits together
 
 ```
@@ -152,7 +196,7 @@ The core owns the KDBX format, crypto, the edit model and the atomic save. It wr
 
 ## Roadmap
 
-The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and Autofill for the Android app. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
+The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and on Android moving groups, attachments and Autofill that links apps to their websites. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
 
 ## Documentation
 
@@ -163,7 +207,7 @@ Everything lives in [`docs/`](docs/); there is no separate wiki.
 | [Features](docs/FEATURES.md) | The complete feature list. |
 | [SSH keys and the SSH agent](docs/SSH.md) | How keys are stored and served to `ssh`, and how to set it up (including the `~/.ssh/config` backup). |
 | [Encryption and security](docs/SECURITY.md) | What protects a database, what does not, and how the settings compare with KeePassXC. |
-| [Building](docs/BUILDING.md) | Build and test the Mac app, the browser extension, and the Windows and Linux app. |
+| [Building](docs/BUILDING.md) | Build and test the Mac app, the browser extension, the Windows and Linux app, and the Android app. |
 | [Roadmap](docs/ROADMAP.md) | Ordered backlog; ticked items are shipped. |
 | [Not planned](docs/NOT_PLANNED.md) | Ideas parked on purpose. |
 | [Specs](docs/specs/) | Design specs: [MVP](docs/specs/2026-10-20-weakbox-mvp.md), [browser extension](docs/specs/2026-10-23-browser-extension.md), [desktop port](docs/specs/2026-10-31-desktop-port.md), [Android app](docs/superpowers/specs/2026-11-06-android-app-design.md), [Android edit and save](docs/superpowers/plans/2026-11-06-android-edit-save.md). |
