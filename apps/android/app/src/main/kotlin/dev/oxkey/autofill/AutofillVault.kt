@@ -65,12 +65,12 @@ class AutofillVault(private val store: DatabaseStore) {
             .filter { it.username.isNotEmpty() || it.password.isNotEmpty() }
 }
 
-/** The entries whose title, username or URL contain every word of [query], case-insensitively. A blank query keeps all. */
-internal fun filterEntries(entries: List<EntrySummary>, query: String): List<EntrySummary> {
-    val words = query.split(Regex("\\s+")).filter { it.isNotEmpty() }.map { it.lowercase() }
-    if (words.isEmpty()) return entries
-    return entries.filter { e ->
-        val hay = "${e.title}\n${e.username}\n${e.url}".lowercase()
-        words.all { it in hay }
-    }
+/** Whether [fields] together contain every whitespace-separated word of [query], case-insensitively. A blank query matches. */
+internal fun matchesQuery(query: String, vararg fields: String): Boolean {
+    val hay = fields.joinToString("\n").lowercase()
+    return query.split(Regex("\\s+")).filter { it.isNotEmpty() }.all { it.lowercase() in hay }
 }
+
+/** The entries whose title, username or URL match [query] (see [matchesQuery]). */
+internal fun filterEntries(entries: List<EntrySummary>, query: String): List<EntrySummary> =
+    entries.filter { matchesQuery(query, it.title, it.username, it.url) }

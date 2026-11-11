@@ -9,6 +9,3 @@ internal fun hostOf(url: String): String? {
     val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
     return runCatching { URI(withScheme).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.trimEnd('.')?.takeIf(String::isNotEmpty)
 }
-
-/** True when the entry's URL is exactly the page's host (not only a parent domain of it). */
-internal fun sameHost(entryUrl: String, domain: String): Boolean = hostOf(entryUrl)?.let { it == domain.lowercase().removePrefix("www.") } == true

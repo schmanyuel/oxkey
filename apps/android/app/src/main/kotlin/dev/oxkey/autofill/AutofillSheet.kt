@@ -100,8 +100,7 @@ internal fun AutofillSheet(
     onPassword: (String) -> Unit,
     onFingerprint: () -> Unit,
     onPick: (EntryDetail) -> Unit,
-    onBrowse: () -> Unit,
-    onPickAny: (EntrySummary) -> Unit,
+    onPickOther: (EntrySummary) -> Unit,
     onCancel: () -> Unit,
     keyFileOnly: Boolean = false,
 ) {
@@ -156,15 +155,8 @@ internal fun AutofillSheet(
                 ) { state ->
                     when (state) {
                         is AuthUi.Password -> PasswordPrompt(state, fingerprint, keyFileOnly, onPassword, onFingerprint)
-                        is AuthUi.Pick -> Column {
-                            EntryList(state.entries, onPick)
-                            if (state.canBrowse) ShowAll(onBrowse)
-                        }
-                        is AuthUi.Browse -> BrowseList(state, onPickAny)
-                        is AuthUi.Message -> Column {
-                            Text(state.text, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.testTag("message"))
-                            if (state.canBrowse) ShowAll(onBrowse)
-                        }
+                        is AuthUi.Pick -> PickList(state, onPick, onPickOther)
+                        is AuthUi.Message -> Text(state.text, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.testTag("message"))
                         is AuthUi.Done -> Spacer(Modifier.height(4.dp))
                     }
                 }
@@ -194,8 +186,7 @@ private fun Header(label: String, isApp: Boolean, ui: AuthUi) {
             Text(
                 when (ui) {
                     is AuthUi.Password -> if (ui.busy) "Unlocking…" else "Unlock Oxkey to fill your login"
-                    is AuthUi.Pick -> "Choose a login for this ${if (isApp) "app" else "site"}"
-                    is AuthUi.Browse -> if (ui.busy) "Reading login…" else "Any login. It may belong to another ${if (isApp) "app" else "site"}"
+                    is AuthUi.Pick -> if (ui.busy) "Reading login…" else "Choose a login for this ${if (isApp) "app" else "site"}"
                     is AuthUi.Message -> "Nothing to fill"
                     is AuthUi.Done -> "Filled ${ui.title}"
                 },
@@ -279,13 +270,6 @@ internal fun PasswordPrompt(
 }
 
 @Composable
-internal fun EntryList(entries: List<EntryDetail>, onPick: (EntryDetail) -> Unit) {
-    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        entries.forEach { e -> EntryRow(e.title, e.username, e.url) { onPick(e) } }
-    }
-}
-
-@Composable
 private fun EntryRow(title: String, username: String, url: String, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(Palette.card)
@@ -297,20 +281,18 @@ private fun EntryRow(title: String, username: String, url: String, onClick: () -
     }
 }
 
+/**
+ * The logins of the database: those for this site or app on top, the rest below under "Other logins".
+ * A search field (only when there is a rest to search) narrows both. A tap on any row fills it, even if
+ * it was made for another site or app.
+ */
 @Composable
-private fun ShowAll(onBrowse: () -> Unit) {
-    TextButton(onClick = onBrowse, modifier = Modifier.heightIn(min = 48.dp).testTag("show-all")) {
-        Text("Show all logins", color = Palette.accent)
-    }
-}
-
-/** Every login of the database with a search field; a tap picks one even if it was not made for this site or app. */
-@Composable
-private fun BrowseList(state: AuthUi.Browse, onPick: (EntrySummary) -> Unit) {
+internal fun PickList(state: AuthUi.Pick, onPick: (EntryDetail) -> Unit, onPickOther: (EntrySummary) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val shown = remember(state.entries, query) { filterEntries(state.entries, query) }
+    val matches = remember(state.matches, query) { state.matches.filter { matchesQuery(query, it.title, it.username, it.url) } }
+    val others = remember(state.others, query) { filterEntries(state.others, query) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
+        if (state.others.isNotEmpty()) OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().testTag("search"),
@@ -328,9 +310,13 @@ private fun BrowseList(state: AuthUi.Browse, onPick: (EntrySummary) -> Unit) {
                 unfocusedContainerColor = Palette.card,
             ),
         )
-        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (shown.isEmpty()) Text("No login found.", style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, modifier = Modifier.padding(vertical = 8.dp))
-            shown.forEach { e -> EntryRow(e.title, e.username, e.url) { if (!state.busy) onPick(e) } }
+        Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            matches.forEach { e -> EntryRow(e.title, e.username, e.url) { if (!state.busy) onPick(e) } }
+            if (matches.isEmpty() && others.isEmpty()) Text("No login found.", style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted, modifier = Modifier.padding(vertical = 8.dp))
+            if (others.isNotEmpty()) {
+                if (state.matches.isNotEmpty()) Text("Other logins", style = MaterialTheme.typography.labelLarge, color = Palette.onSurfaceMuted, modifier = Modifier.padding(top = 8.dp).testTag("other-logins"))
+                others.forEach { e -> EntryRow(e.title, e.username, e.url) { if (!state.busy) onPickOther(e) } }
+            }
         }
     }
 }

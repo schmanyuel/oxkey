@@ -31,12 +31,12 @@ import uniffi.oxkey_core.EntrySummary
 /** What the unlock screen shows. */
 internal sealed interface AuthUi {
     data class Password(val error: String? = null, val busy: Boolean = false) : AuthUi
-    /** [canBrowse]: the database has other logins to choose from by hand. */
-    data class Pick(val entries: List<EntryDetail>, val canBrowse: Boolean = false) : AuthUi
-    data class Message(val text: String, val canBrowse: Boolean = false) : AuthUi
-
-    /** Every login of the database, searchable, not only the ones for this site or app. [busy] while the chosen one is read. */
-    data class Browse(val entries: List<EntrySummary>, val busy: Boolean = false) : AuthUi
+    /**
+     * The database's logins: the [matches] for this site or app first, then the [others] (no passwords),
+     * all searchable. [busy] while an entry from [others] is read.
+     */
+    data class Pick(val matches: List<EntryDetail>, val others: List<EntrySummary>, val busy: Boolean = false) : AuthUi
+    data class Message(val text: String) : AuthUi
 
     /** A login was chosen: the sheet confirms it for a moment, then slides away and the system fills the form. */
     data class Done(val title: String) : AuthUi
@@ -62,7 +62,6 @@ class AutofillAuthActivity : FragmentActivity() {
     // Kept only while the list is on screen, so a login chosen by hand can be read (the vault is closed meanwhile).
     // Cleared when the request ends, and on stop.
     private var unlockedWith: String? = null
-    private var allLogins: List<EntrySummary> = emptyList()
     private val sheet = MutableTransitionState(false) // slides the sheet in, and out before the window closes
     private val biometric by lazy { BiometricVault(applicationContext) }
     private val autofill by lazy { AutofillVault(DatabaseStore(applicationContext)) }
@@ -96,8 +95,7 @@ class AutofillAuthActivity : FragmentActivity() {
                     onPassword = ::unlock,
                     onFingerprint = ::askFingerprint,
                     onPick = ::finishWith,
-                    onBrowse = { ui = AuthUi.Browse(allLogins) },
-                    onPickAny = ::pickAny,
+                    onPickOther = ::pickOther,
                     onCancel = ::cancel,
                 )
             }
@@ -149,25 +147,20 @@ class AutofillAuthActivity : FragmentActivity() {
                 ui = AuthUi.Password(unlockMessage(e, autofill.hasKeyFile(database)))
                 return@launch
             }
-            allLogins = others
-            unlockedWith = password.takeIf { others.isNotEmpty() }
-            val canBrowse = others.isNotEmpty()
-            when {
-                entries.isEmpty() -> ui = AuthUi.Message("No login for $label in this database.", canBrowse)
-                // a login for exactly this site (or app) is filled right away; one that only matches a parent
-                // domain is shown first, so the user sees what is about to be filled
-                entries.size == 1 && (app != null || sameHost(entries.single().url, domain!!)) -> finishWith(entries.single())
-                else -> ui = AuthUi.Pick(entries, canBrowse)
-            }
+            val matched = entries.mapTo(HashSet()) { it.id }
+            val rest = others.filter { it.id !in matched }
+            unlockedWith = password.takeIf { rest.isNotEmpty() }
+            // always the list, never a silent fill: the matches on top, so the user sees what is about to be filled
+            ui = if (entries.isEmpty() && rest.isEmpty()) AuthUi.Message("No login for $label in this database.") else AuthUi.Pick(entries, rest)
         }
     }
 
-    // A login chosen by hand, maybe for another site: read it with a fresh open of the vault.
-    private fun pickAny(entry: EntrySummary) {
+    // A login from the rest of the database, maybe made for another site: read it with a fresh open of the vault.
+    private fun pickOther(entry: EntrySummary) {
         val password = unlockedWith ?: return
-        val browse = ui as? AuthUi.Browse ?: return
-        if (browse.busy || finished) return
-        ui = browse.copy(busy = true)
+        val pick = ui as? AuthUi.Pick ?: return
+        if (pick.busy || finished) return
+        ui = pick.copy(busy = true)
         lifecycleScope.launch {
             val detail = try {
                 withContext(Dispatchers.Default) { autofill.open(database, password).use { autofill.detail(it, entry.id) } }
@@ -196,7 +189,6 @@ class AutofillAuthActivity : FragmentActivity() {
 
     private fun forget() {
         unlockedWith = null
-        allLogins = emptyList()
     }
 
     private fun cancel() {
@@ -214,7 +206,7 @@ class AutofillAuthActivity : FragmentActivity() {
 
     // The list of logins holds passwords: leaving the screen ends the request.
     override fun onStop() {
-        if ((ui is AuthUi.Pick || ui is AuthUi.Browse) && !finished) cancel()
+        if (ui is AuthUi.Pick && !finished) cancel()
         super.onStop()
     }
 

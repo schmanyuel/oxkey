@@ -30,7 +30,6 @@ class AutofillSheetTest {
     private var passwords = mutableListOf<String>()
     private var picked = mutableListOf<String>()
     private var cancels = 0
-    private var browses = 0
     private lateinit var all: List<EntrySummary>
 
     @Before
@@ -50,7 +49,7 @@ class AutofillSheetTest {
             AutofillSheet(
                 label = label, isApp = isApp, ui = ui, visible = MutableTransitionState(true), fingerprint = fingerprint,
                 onPassword = { passwords += it }, onFingerprint = {}, onPick = { picked += it.title },
-                onBrowse = { browses++ }, onPickAny = { picked += it.title }, onCancel = { cancels++ },
+                onPickOther = { picked += it.title }, onCancel = { cancels++ },
             )
         }
     }
@@ -85,7 +84,7 @@ class AutofillSheetTest {
 
     @Test
     fun theListPicksAnEntry() {
-        show(AuthUi.Pick(entries))
+        show(AuthUi.Pick(entries, emptyList()))
         rule.onNodeWithText("Choose a login for this site").assertExists()
         rule.onNodeWithText(entries.first().title).performClick()
         assertEquals(listOf(entries.first().title), picked)
@@ -93,8 +92,34 @@ class AutofillSheetTest {
 
     @Test
     fun anAppSaysSoInTheList() {
-        show(AuthUi.Pick(entries), label = "Shop", isApp = true)
+        show(AuthUi.Pick(entries, emptyList()), label = "Shop", isApp = true)
         rule.onNodeWithText("Choose a login for this app").assertExists()
+    }
+
+    @Test
+    fun withoutOtherLoginsThereIsNoSearchAndNoHeading() {
+        show(AuthUi.Pick(entries, emptyList()))
+        rule.onNodeWithTag("search").assertDoesNotExist()
+        rule.onNodeWithTag("other-logins").assertDoesNotExist()
+    }
+
+    @Test
+    fun otherLoginsFollowTheMatchesAndTheSearchNarrowsBoth() {
+        show(AuthUi.Pick(entries, all))
+        rule.onNodeWithTag("other-logins").assertExists()
+        rule.onNodeWithTag("search").performTextInput("zzz-no-such-login")
+        rule.onNodeWithText("No login found.").assertExists()
+        rule.onNodeWithTag("other-logins").assertDoesNotExist()
+        rule.onNodeWithTag("search").performTextClearance()
+        rule.onNodeWithTag("other-logins").assertExists()
+    }
+
+    @Test
+    fun nothingMatchingStillListsTheDatabaseAndATapFillsThatLogin() {
+        val other = all.first()
+        show(AuthUi.Pick(emptyList(), all))
+        rule.onNodeWithText(other.title.ifBlank { "Untitled" }).performClick()
+        assertEquals(listOf(other.title), picked)
     }
 
     @Test
@@ -103,31 +128,6 @@ class AutofillSheetTest {
         rule.onNodeWithTag("message").assertExists()
         rule.onNodeWithText("Close").performClick()
         assertEquals(1, cancels)
-    }
-
-    @Test
-    fun showAllOnlyAppearsWhenThereIsSomethingToBrowse() {
-        show(AuthUi.Message("No login for bank.example in this database."))
-        rule.onNodeWithTag("show-all").assertDoesNotExist()
-    }
-
-    @Test
-    fun showAllOpensTheFullList() {
-        show(AuthUi.Message("No login for bank.example in this database.", canBrowse = true))
-        rule.onNodeWithTag("show-all").performClick()
-        assertEquals(1, browses)
-    }
-
-    @Test
-    fun theFullListPicksAnyEntryAndSearches() {
-        val other = all.first()
-        show(AuthUi.Browse(all))
-        rule.onNodeWithText("Any login. It may belong to another site").assertExists()
-        rule.onNodeWithTag("search").performTextInput("zzz-no-such-login")
-        rule.onNodeWithText("No login found.").assertExists()
-        rule.onNodeWithTag("search").performTextClearance()
-        rule.onNodeWithText(other.title.ifBlank { "Untitled" }).performClick()
-        assertEquals(listOf(other.title), picked)
     }
 
     @Test
