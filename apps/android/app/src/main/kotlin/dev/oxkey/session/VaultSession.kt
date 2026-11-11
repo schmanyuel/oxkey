@@ -137,6 +137,16 @@ class VaultSession(
         }
     }
 
+    /** Whether the open database is marked save only: Autofill and the browser never get logins from it. */
+    fun saveOnly(): Boolean = vault?.saveOnly() == true
+
+    /** Marks or unmarks the open database as save only; the flag is part of the file, so it is saved at once. */
+    fun setSaveOnly(on: Boolean) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.setSaveOnly(on)
+        edited(v)
+    }
+
     /** How the open database is encrypted; null while locked. */
     fun encryptionSettings(): EncryptionSettings? = vault?.encryptionSettings()
 

@@ -43,6 +43,20 @@ class EncryptionTest {
     }
 
     @Test
+    fun saveOnlyIsSwitchedOnTheScreenAndEndsUpInTheFile() {
+        rule.setContent { OxkeyTheme { EncryptionScreen(session) {} } }
+        assertEquals(false, session.saveOnly())
+        rule.onNodeWithTag("save-only").performClick()
+        assertEquals(true, session.saveOnly())
+        // the flag is part of the file: autosave writes it
+        rule.waitUntil(20_000) {
+            runCatching { Vault.openBytes(file.readBytes(), "weakbox-test", null).use { it.saveOnly() } }.getOrDefault(false)
+        }
+        rule.onNodeWithTag("save-only").performClick()
+        assertEquals(false, session.saveOnly())
+    }
+
+    @Test
     fun applyingNewSettingsRewritesTheFile() {
         var closed = false
         rule.setContent { OxkeyTheme { EncryptionScreen(session) { closed = true } } }

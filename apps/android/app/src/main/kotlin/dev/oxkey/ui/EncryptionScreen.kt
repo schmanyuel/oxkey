@@ -25,6 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +60,8 @@ private val MEMORIES_MIB = listOf(32, 64, 128, 256)
 fun EncryptionScreen(session: VaultSession, onBack: () -> Unit) {
     val current = remember { session.encryptionSettings() }
     val upgradeNeeded = remember { session.needsFormatUpgrade() }
+    val canEdit by session.canEdit.collectAsState()
+    var saveOnly by remember { mutableStateOf(session.saveOnly()) }
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     BackHandler(enabled = !working, onBack = onBack)
@@ -85,7 +89,7 @@ fun EncryptionScreen(session: VaultSession, onBack: () -> Unit) {
             IconButton(onClick = onBack, enabled = !working) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Palette.onSurface)
             }
-            Text("Encryption", style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, modifier = Modifier.weight(1f))
+            Text("Database", style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, modifier = Modifier.weight(1f))
             TextButton(
                 enabled = canApply,
                 modifier = Modifier.testTag("encryption-apply"),
@@ -107,6 +111,23 @@ fun EncryptionScreen(session: VaultSession, onBack: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Section("Autofill")
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Save only", style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = saveOnly,
+                    enabled = canEdit && !working,
+                    onCheckedChange = { saveOnly = it; session.setSaveOnly(it) },
+                    modifier = Modifier.testTag("save-only"),
+                )
+            }
+            Text(
+                "Autofill and the browser never get logins from this database; saving new logins, search and copy still work. " +
+                    "Meant for a customer's database. It takes effect at once.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.onSurfaceMuted,
+            )
+            Section("Encryption")
             Text(
                 "A longer unlock time and more memory make guessing your password slower for someone who has the file. " +
                     "The time is measured on this phone.",
