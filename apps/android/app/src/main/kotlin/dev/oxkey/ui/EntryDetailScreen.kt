@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -64,8 +65,10 @@ fun EntryDetailScreen(
     val canEdit by session.canEdit.collectAsState()
     var confirmDelete by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
-    val detail = remember(entryId) { session.entry(entryId) }
-    val versions = remember(entryId) { session.history(entryId).size }
+    // bumped after an attachment was added or removed, which changes the entry and its history
+    var changes by remember { mutableIntStateOf(0) }
+    val detail = remember(entryId, changes) { session.entry(entryId) }
+    val versions = remember(entryId, changes) { session.history(entryId).size }
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -123,19 +126,7 @@ fun EntryDetailScreen(
                 row()
             }
         }
-        if (detail.attachments.isNotEmpty()) {
-            Spacer(Modifier.height(24.dp))
-            Text("Attachments", style = MaterialTheme.typography.labelMedium, color = Palette.onSurfaceMuted, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            Column(Modifier.fillMaxWidth().background(Palette.card, RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
-                detail.attachments.forEachIndexed { i, a ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Palette.hairline)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(a.name, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface, modifier = Modifier.weight(1f))
-                        Text(readableSize(a.size), style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted)
-                    }
-                }
-            }
-        }
+        AttachmentsSection(session, entryId, detail.attachments, canEdit, onChanged = { changes++ })
         if (versions > 0) {
             Spacer(Modifier.height(24.dp))
             TextButton(onClick = onHistory) { Text("History ($versions)", color = Palette.accent) }
@@ -206,7 +197,7 @@ private fun TotpRow(fields: List<CustomField>, cleaner: ClipboardCleaner) {
     }
 }
 
-private fun readableSize(bytes: ULong): String = when {
+internal fun readableSize(bytes: ULong): String = when {
     bytes < 1024uL -> "$bytes B"
     bytes < 1024uL * 1024uL -> "${bytes / 1024uL} KB"
     else -> "%.1f MB".format(bytes.toDouble() / (1024 * 1024))

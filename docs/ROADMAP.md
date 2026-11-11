@@ -160,7 +160,7 @@ Security notes:
 - [x] Android: groups (create, rename, delete) and the password and passphrase generator in the entry editor
 - [x] Android: custom fields in the editor (add, remove, protect) and the entry history (view and restore a version)
 - [x] Android: move a group into another group (`Vault::move_to_group`, which the core already had; button on the group's page)
-- [ ] Android: attachments (listed today; open, add, export, remove)
+- [x] Android: attachments: save into a picked file, add (up to 32 MB) and remove, history kept. Not planned: opening in another app, which would leave a plaintext copy in the cache
 - [x] Android: merge when the file changed elsewhere (`Vault::merge_bytes`; a file that cannot be merged safely still refuses with "The file changed outside Oxkey")
 - [ ] Android and Mac sync (after the Android design is done): keep the `.kdbx` in a Nextcloud or Syncthing folder
   and pick it from the file picker. Needs the merge above, then a real test of saving into a Nextcloud-provided file

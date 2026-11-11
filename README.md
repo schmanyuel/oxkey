@@ -136,12 +136,12 @@ A native app in `apps/android` (Jetpack Compose, Android 10 or later) on the sam
 | Area | What you get |
 |---|---|
 | **Unlock** | Pick a `.kdbx` with the system file picker. Master password, key file or both; after the first unlock a fingerprint, for databases without a key file. The fingerprint prompt comes up by itself when the app opens or the vault locked itself meanwhile; cancel it to type the password. The vault locks 30 seconds after it leaves the screen, or at once when the screen turns off, and saves pending changes first. |
-| **Find** | Search, entry details with reveal, copy (the clipboard clears after 30 seconds) and one-time codes. Attachments are listed with name and size. |
-| **Edit** | Create, edit and delete entries and groups; a delete goes to the Recycle Bin, and from there for good. The editor has a password and passphrase generator and custom fields (add, remove, protect). An entry's history restores an older version. A group's page has a button to move it into another group (not into itself, its own subgroups or the recycle bin). Changes save automatically. |
+| **Find** | Search, entry details with reveal, copy (the clipboard clears after 30 seconds) and one-time codes. Attachments are listed with name and size, and each can be saved into a file you pick. |
+| **Edit** | Create, edit and delete entries and groups; a delete goes to the Recycle Bin, and from there for good. The editor has a password and passphrase generator and custom fields (add, remove, protect). An entry's history restores an older version. A group's page has a button to move it into another group (not into itself, its own subgroups or the recycle bin). Files up to 32 MB can be attached to an entry and removed again; a removed attachment stays in the entry's history. Changes save automatically. |
 | **Encryption** | Change the cipher and the Argon2id settings; Oxkey re-encrypts the file. |
 | **Autofill** | Logins on web pages and in native apps, and saving new ones. [Details below](#autofill-on-android). |
 
-Not there yet: moving entries, adding or opening attachments, and a list of recent databases (Oxkey remembers only the last one).
+Not there yet: moving entries, opening an attachment in another app (it would need a plaintext copy in the cache), and a list of recent databases (Oxkey remembers only the last one).
 
 ### Saving into a picked file
 
@@ -197,7 +197,7 @@ The core owns the KDBX format, crypto, the edit model and the atomic save. It wr
 
 ## Roadmap
 
-The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and on Android attachments and Autofill that links apps to their websites. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
+The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and on Android Autofill that links apps to their websites. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
 
 ## Documentation
 

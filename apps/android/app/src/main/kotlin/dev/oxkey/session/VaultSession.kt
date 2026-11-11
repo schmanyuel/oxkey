@@ -195,6 +195,24 @@ class VaultSession(
 
     fun entry(id: String): EntryDetail? = vault?.let { v -> runCatching { v.entry(id) }.getOrNull() }
 
+    /** The data of an attachment, or null. The caller overwrites the array when done. */
+    fun attachment(entryId: String, name: String): ByteArray? =
+        vault?.let { v -> runCatching { v.attachment(entryId, name) }.getOrNull() }
+
+    /** Attaches [data] as [name]; an attachment of that name is replaced. The previous version goes into the history. */
+    fun addAttachment(entryId: String, name: String, data: ByteArray) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.addAttachment(entryId, name, data)
+        edited(v)
+    }
+
+    /** Removes an attachment; it stays in the entry's history. */
+    fun removeAttachment(entryId: String, name: String) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.removeAttachment(entryId, name)
+        edited(v)
+    }
+
     /** The PNG bytes of a custom icon, or null. */
     fun customIcon(id: String): ByteArray? = vault?.let { v -> runCatching { v.customIcon(id) }.getOrNull() }
 
