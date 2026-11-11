@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quiet mark: the orange keyhole at about 80 % of the safe zone on the app's warm near-black, like the in-app tile. -->
+<!-- Quiet mark: the orange keyhole at about 64 % of the safe zone on the app's warm near-black, like the in-app tile. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground>
-        <inset android:inset="10%">
+        <inset android:inset="18%">
             <bitmap android:src="@drawable/ic_launcher_foreground" android:tint="#F08A4B" />
         </inset>
     </foreground>
     <monochrome>
-        <inset android:inset="10%">
+        <inset android:inset="18%">
             <bitmap android:src="@drawable/ic_launcher_foreground" />
         </inset>
     </monochrome>
