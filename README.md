@@ -137,11 +137,11 @@ A native app in `apps/android` (Jetpack Compose, Android 10 or later) on the sam
 |---|---|
 | **Unlock** | Pick a `.kdbx` with the system file picker. Master password, key file or both; after the first unlock a fingerprint, for databases without a key file. The vault locks 30 seconds after it leaves the screen, or at once when the screen turns off, and saves pending changes first. |
 | **Find** | Search, entry details with reveal, copy (the clipboard clears after 30 seconds) and one-time codes. Attachments are listed with name and size. |
-| **Edit** | Create, edit and delete entries and groups; a delete goes to the Recycle Bin, and from there for good. The editor has a password and passphrase generator and custom fields (add, remove, protect). An entry's history restores an older version. Changes save automatically. |
+| **Edit** | Create, edit and delete entries and groups; a delete goes to the Recycle Bin, and from there for good. The editor has a password and passphrase generator and custom fields (add, remove, protect). An entry's history restores an older version. A group's page has a button to move it into another group (not into itself, its own subgroups or the recycle bin). Changes save automatically. |
 | **Encryption** | Change the cipher and the Argon2id settings; Oxkey re-encrypts the file. |
 | **Autofill** | Logins on web pages and in native apps, and saving new ones. [Details below](#autofill-on-android). |
 
-Not there yet: moving entries and groups, adding or opening attachments, and a list of recent databases (Oxkey remembers only the last one).
+Not there yet: moving entries, adding or opening attachments, and a list of recent databases (Oxkey remembers only the last one).
 
 ### Saving into a picked file
 

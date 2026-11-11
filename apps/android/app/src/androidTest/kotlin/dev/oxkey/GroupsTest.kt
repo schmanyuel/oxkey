@@ -64,6 +64,19 @@ class GroupsTest {
     }
 
     @Test
+    fun aGroupCanBeMovedIntoAnotherAndBackLeadsToItsNewParent() {
+        rule.onNodeWithText("Email").performClick()
+        rule.onNodeWithContentDescription("Move group").performClick()
+        // the recycle bin and the group's current parent are not offered
+        rule.onAllNodesWithText("Recycle Bin").assertCountEquals(0)
+        rule.onNodeWithText("Banking").performClick()
+        // Email stays open at its new place; Back shows Banking, which now holds Email next to Cards
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Cards").assertExists()
+        rule.onNodeWithText("Email").assertExists()
+    }
+
+    @Test
     fun deletingAGroupAsksFirstThenMovesItToTheBin() {
         rule.onNodeWithText("Email").performClick()
         rule.onNodeWithContentDescription("Delete group").performClick()

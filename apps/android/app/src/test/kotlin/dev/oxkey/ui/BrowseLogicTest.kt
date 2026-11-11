@@ -59,4 +59,23 @@ class BrowseLogicTest {
         assertEquals("Email", names["m2"])
         assertEquals("Cards", names["visa"])
     }
+
+    @Test
+    fun aGroupCanMoveEverywhereExceptIntoItselfItsParentAndTheBin() {
+        // cards sits in banking: not into banking (its parent), not into itself, not into the bin
+        assertEquals(listOf("root", "email"), moveTargets(root, "cards", "bin").map { it.id })
+        // banking holds cards: neither it nor its subgroup are targets; the root is its parent
+        assertEquals(listOf("email"), moveTargets(root, "banking", "bin").map { it.id })
+        assertEquals(listOf(0, 1, 1), moveTargets(root, "unknown", "bin").map { it.depth }.take(3))
+    }
+
+    @Test
+    fun theParentAndThePathOfAGroup() {
+        assertEquals("banking", parentOf(root, "cards")?.id)
+        assertEquals("root", parentOf(root, "email")?.id)
+        assertNull(parentOf(root, "root"))
+        assertEquals(listOf("banking", "cards"), groupPath(root, "cards"))
+        assertEquals(emptyList<String>(), groupPath(root, "root"))
+        assertNull(groupPath(root, "nope"))
+    }
 }

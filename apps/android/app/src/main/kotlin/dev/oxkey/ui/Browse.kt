@@ -36,3 +36,33 @@ fun groupNamesByEntry(root: GroupNode): Map<String, String> {
     walk(root)
     return names
 }
+
+/** The group that holds the group [id], or null for the root or an unknown id. */
+fun parentOf(root: GroupNode, id: String): GroupNode? =
+    if (root.children.any { it.id == id }) root else root.children.firstNotNullOfOrNull { parentOf(it, id) }
+
+/** The ids of the groups from below the root down to [id] (empty for the root itself), or null if there is no such group. */
+fun groupPath(root: GroupNode, id: String): List<String>? {
+    if (root.id == id) return emptyList()
+    for (child in root.children) groupPath(child, id)?.let { return listOf(child.id) + it }
+    return null
+}
+
+/** A group that another group can be moved into; [depth] indents it (0 is the top level, the root). */
+data class MoveTarget(val id: String, val name: String, val depth: Int)
+
+/**
+ * Where the group [id] can go: every group in tree order except the recycle bin, the group itself with its
+ * subgroups (a group cannot move into itself) and its current parent (nothing would change).
+ */
+fun moveTargets(root: GroupNode, id: String, recycleBinId: String?): List<MoveTarget> {
+    val parentId = parentOf(root, id)?.id
+    val targets = ArrayList<MoveTarget>()
+    fun walk(g: GroupNode, depth: Int) {
+        if (g.id == id || g.id == recycleBinId) return
+        if (g.id != parentId) targets += MoveTarget(g.id, g.name, depth)
+        g.children.forEach { walk(it, depth + 1) }
+    }
+    walk(root, 0)
+    return targets
+}

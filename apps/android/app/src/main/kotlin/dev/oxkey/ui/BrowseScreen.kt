@@ -26,6 +26,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
@@ -115,6 +119,9 @@ fun BrowseScreen(
                     IconButton(onClick = { dialog = GroupDialog.Rename(currentGroup!!.id, currentGroup.name) }) {
                         Icon(Icons.Filled.Edit, contentDescription = "Rename group", tint = Palette.onSurfaceMuted)
                     }
+                    IconButton(onClick = { dialog = GroupDialog.Move(currentGroup!!.id) }, modifier = Modifier.testTag("move-group")) {
+                        Icon(Icons.Filled.DriveFileMove, contentDescription = "Move group", tint = Palette.onSurfaceMuted)
+                    }
                     IconButton(onClick = { dialog = GroupDialog.Delete(currentGroup!!.id) }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete group", tint = Palette.onSurfaceMuted)
                     }
@@ -185,7 +192,13 @@ fun BrowseScreen(
         }
     }
     dialog?.let { d ->
-        GroupDialogs(session, d, onClose = { dialog = null }, onDeleted = { stack = stack.dropLast(1) })
+        GroupDialogs(
+            session, d, unlocked,
+            onClose = { dialog = null },
+            onDeleted = { stack = stack.dropLast(1) },
+            // the group has a new place in the tree: show it there, so Back leads to its new parent
+            onMoved = { path -> stack = path.map { Destination.Group(it) } },
+        )
     }
     if (canEdit) {
         FloatingActionButton(
@@ -204,11 +217,53 @@ private sealed interface GroupDialog {
     data class Create(val parentId: String) : GroupDialog
     data class Rename(val id: String, val name: String) : GroupDialog
     data class Delete(val id: String) : GroupDialog
+    data class Move(val id: String) : GroupDialog
 }
 
 @Composable
-private fun GroupDialogs(session: VaultSession, dialog: GroupDialog, onClose: () -> Unit, onDeleted: () -> Unit) {
+private fun GroupDialogs(
+    session: VaultSession,
+    dialog: GroupDialog,
+    unlocked: SessionState.Unlocked,
+    onClose: () -> Unit,
+    onDeleted: () -> Unit,
+    onMoved: (path: List<String>) -> Unit,
+) {
     when (dialog) {
+        is GroupDialog.Move -> {
+            val targets = remember(unlocked.root, dialog.id) { moveTargets(unlocked.root, dialog.id, unlocked.recycleBinId) }
+            AlertDialog(
+                onDismissRequest = onClose,
+                title = { Text("Move group to") },
+                text = {
+                    if (targets.isEmpty()) {
+                        Text("There is no other place for this group.")
+                    } else {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            targets.forEach { t ->
+                                Text(
+                                    t.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Palette.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("move-target")
+                                        .clickable {
+                                            session.moveGroup(dialog.id, t.id)
+                                            // the target is not inside the moved group, so its path in the old tree still holds
+                                            onMoved((groupPath(unlocked.root, t.id) ?: emptyList()) + dialog.id)
+                                            onClose()
+                                        }
+                                        .padding(start = (16 * t.depth).dp, top = 12.dp, bottom = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+            )
+        }
         is GroupDialog.Delete -> {
             val permanent = session.deletesPermanently(dialog.id)
             AlertDialog(

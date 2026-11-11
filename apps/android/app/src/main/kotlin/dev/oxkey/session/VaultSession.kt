@@ -269,6 +269,13 @@ class VaultSession(
         edited(v)
     }
 
+    /** Moves the group with its content into the group [targetId]. The core refuses the recycle bin and a group's own subtree. */
+    fun moveGroup(id: String, targetId: String) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.moveToGroup(id, targetId)
+        edited(v)
+    }
+
     /** Moves the group with its content to the recycle bin, or deletes it for good when it is in there ([deletesPermanently]). */
     fun deleteGroup(id: String) {
         val v = vault ?: throw IllegalStateException("The vault is locked")
