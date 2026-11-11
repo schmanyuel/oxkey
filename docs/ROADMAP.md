@@ -177,7 +177,8 @@ Security notes:
 - [x] `save_only` vault flag in `core/` (`Vault::save_only`/`set_save_only`), stored in the `.kdbx` custom data so it travels with the file and set by the customer vault template. A `save_only` vault is never offered for filling: `entries_for_url`, `entries_for_android_app`, `credential_identities`, `passkeys_for_rp` and `passkey_assert` return nothing, so Mac AutoFill, the browser extension and Android Autofill all skip it. Saving new logins into it, search and copy in the app still work
 - [x] Windows and Linux: switch `save_only` on and off in Settings ("This database", shown while a database is open). Mac and Android: not planned yet
 - [x] Windows and Linux: switch between recent vaults on the unlock screen. Understated: a small "Recent…" link (shown from two remembered databases on) opens a quiet list of up to five names; picking one fills the path and key file
-- [ ] Mac and Android: the same recent list on the lock screen. Android keeps one biometric key per vault
+- [x] Android: the same recent list on the lock screen ("Recent…" under the database name, last eight). Each database keeps its own key file (`KeyFileStore` is per database now) and its own fingerprint secret
+- [ ] Mac: the same recent list on the lock screen
 
 ## Open points
 

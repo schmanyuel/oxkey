@@ -20,21 +20,42 @@ class DatabaseStore(internal val context: Context) {
         val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { context.contentResolver.takePersistableUriPermission(uri, read or write) }
             .recoverCatching { context.contentResolver.takePersistableUriPermission(uri, read) }
-        prefs.edit { putString(KEY, uri.toString()) }
+        val recent = (listOf(uri.toString()) + saved()).distinct().take(MAX_RECENT)
+        prefs.edit {
+            putString(KEY, uri.toString())
+            putString(RECENT, recent.joinToString("\n"))
+        }
     }
 
     /** The remembered database, or null when it is gone or the permission was revoked. */
     fun lastUri(): Uri? {
         val uri = prefs.getString(KEY, null)?.toUri() ?: return null
-        val readable = try {
-            context.contentResolver.openInputStream(uri)?.use { true } ?: false
-        } catch (e: Exception) {
-            // an offline provider is no reason to forget the database
-            if (!isGone(e)) return uri
-            false
+        if (!readable(uri)) {
+            prefs.edit { remove(KEY) }
+            return null
         }
-        if (!readable) prefs.edit { remove(KEY) }
-        return uri.takeIf { readable }
+        return uri
+    }
+
+    /**
+     * The databases opened before, most recent first (at most [MAX_RECENT]), the current one included. Ones that
+     * are gone or whose access was revoked are dropped from the list. Reads each file, so not on the main thread.
+     */
+    fun recent(): List<Uri> {
+        val saved = saved()
+        val all = (listOfNotNull(prefs.getString(KEY, null)) + saved).distinct()
+        val kept = all.filter { readable(it.toUri()) }
+        if (kept != saved) prefs.edit { putString(RECENT, kept.joinToString("\n")) }
+        return kept.map(String::toUri)
+    }
+
+    private fun saved(): List<String> = prefs.getString(RECENT, null)?.split('\n')?.filter(String::isNotEmpty).orEmpty()
+
+    // an offline provider is no reason to forget a database, only a file that is gone or a revoked grant
+    private fun readable(uri: Uri): Boolean = try {
+        context.contentResolver.openInputStream(uri)?.use { true } ?: false
+    } catch (e: Exception) {
+        !isGone(e)
     }
 
     fun read(uri: Uri): ByteArray =
@@ -52,5 +73,7 @@ class DatabaseStore(internal val context: Context) {
 
     private companion object {
         const val KEY = "last-uri"
+        const val RECENT = "recent"
+        const val MAX_RECENT = 8
     }
 }

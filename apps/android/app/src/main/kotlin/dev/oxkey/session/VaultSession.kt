@@ -29,6 +29,9 @@ sealed interface SessionState {
     data class Unlocked(val root: GroupNode, val recycleBinId: String?) : SessionState
 }
 
+/** A database opened before, for switching to it on the lock screen. */
+data class RecentDatabase(val uri: Uri, val name: String)
+
 /** The single owner of vault state. Android's view of the Mac app's `VaultSession`. */
 class VaultSession(
     private val store: DatabaseStore,
@@ -87,6 +90,10 @@ class VaultSession(
         select(uri)
         _errorMessage.value = null
     }
+
+    /** The databases opened before without the current one, most recent first. Reads files: not on the main thread. */
+    fun recentDatabases(): List<RecentDatabase> =
+        store.recent().filter { it != database }.map { RecentDatabase(it, store.displayName(it)) }
 
     fun chooseKeyFile(uri: Uri?) {
         cancelUnlock()

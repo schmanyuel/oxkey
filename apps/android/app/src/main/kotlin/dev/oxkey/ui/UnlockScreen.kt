@@ -59,6 +59,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import dev.oxkey.session.RecentDatabase
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.theme.Palette
@@ -84,7 +91,13 @@ fun UnlockScreen(
     val keyFileName by session.keyFileName.collectAsState()
     val error by session.errorMessage.collectAsState()
     val state by session.state.collectAsState()
-    var password by remember { mutableStateOf("") }
+    // another database starts with an empty field
+    var password by remember(name) { mutableStateOf("") }
+    // the databases opened before, read off the main thread; again when the current one changes
+    val recent by produceState(emptyList<RecentDatabase>(), name) {
+        value = withContext(Dispatchers.IO) { session.recentDatabases() }
+    }
+    var showRecent by remember { mutableStateOf(false) }
 
     val unlocking = state is SessionState.Unlocking
     val canUnlock = name != null && (password.isNotEmpty() || keyFileName != null) && !unlocking
@@ -131,6 +144,29 @@ fun UnlockScreen(
             ) {
                 Text(name.orEmpty(), style = MaterialTheme.typography.labelMedium, color = Palette.onSurfaceMuted)
                 Text("Change", style = MaterialTheme.typography.labelMedium, color = Palette.accent)
+            }
+        }
+        if (recent.isNotEmpty()) {
+            TextButton(onClick = { showRecent = !showRecent }, modifier = Modifier.testTag("recent-toggle")) {
+                Text(if (showRecent) "Hide recent" else "Recent…", color = Palette.onSurfaceMuted)
+            }
+            if (showRecent) {
+                val shape = RoundedCornerShape(14.dp)
+                Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().border(BorderStroke(1.dp, Palette.hairline), shape).background(Palette.card, shape).clip(shape)) {
+                    recent.forEachIndexed { i, r ->
+                        if (i > 0) HorizontalDivider(color = Palette.hairline)
+                        Text(
+                            r.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Palette.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("recent-database")
+                                .clickable { showRecent = false; session.chooseDatabase(r.uri) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        )
+                    }
+                }
             }
         }
 

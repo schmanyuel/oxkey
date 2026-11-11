@@ -185,6 +185,64 @@ class VaultSessionTest {
     }
 
     @Test
+    fun recentDatabasesListTheOthersMostRecentFirst() {
+        val a = copy("kdbx4-password.kdbx")
+        val b = copy("kdbx4-keyfile.kdbx")
+        val c = copy("kdbx3.kdbx")
+        val s = session()
+        s.onMain { chooseDatabase(a); chooseDatabase(b); chooseDatabase(c) }
+        assertEquals(listOf(b, a), s.recentDatabases().map { it.uri })
+        assertEquals(listOf("kdbx4-keyfile", "kdbx4-password"), s.recentDatabases().map { it.name })
+        // choosing one moves it to the front and takes the chosen one out of the list
+        s.onMain { chooseDatabase(a) }
+        assertEquals(listOf(c, b), s.recentDatabases().map { it.uri })
+    }
+
+    @Test
+    fun aRecentDatabaseThatIsGoneDropsOut() {
+        val a = copy("kdbx4-password.kdbx")
+        val b = copy("kdbx3.kdbx")
+        val s = session()
+        s.onMain { chooseDatabase(a); chooseDatabase(b) }
+        assertEquals(listOf(a), s.recentDatabases().map { it.uri })
+        File(a.path!!).delete()
+        assertEquals(emptyList<Uri>(), s.recentDatabases().map { it.uri })
+    }
+
+    @Test
+    fun eachDatabaseKeepsItsOwnKeyFile() {
+        val withKey = copy("kdbx4-keyfile.kdbx")
+        val s = session()
+        s.onMain {
+            chooseDatabase(withKey)
+            chooseKeyFile(copy("test.keyx"))
+            unlock("weakbox-test")
+        }
+        assertTrue(s.awaitSettled() is SessionState.Unlocked)
+        // unlocking another database must not make the first one lose its key file
+        s.onMain { lock(); chooseDatabase(copy("kdbx4-password.kdbx")); unlock("weakbox-test") }
+        assertTrue(s.awaitSettled() is SessionState.Unlocked)
+        assertEquals(false, s.hasKeyFile.value)
+        s.onMain { lock(); chooseDatabase(withKey) }
+        assertEquals(true, s.hasKeyFile.value)
+        s.onMain { unlock("weakbox-test") }
+        assertTrue(s.awaitSettled() is SessionState.Unlocked)
+    }
+
+    @Test
+    fun theSingleKeyFileEntryOfEarlierVersionsMovesOver() {
+        val db = copy("kdbx4-keyfile.kdbx")
+        val key = copy("test.keyx")
+        context.getSharedPreferences("oxkey-keyfile", Context.MODE_PRIVATE).edit()
+            .putString("database", db.toString()).putString("key-file", key.toString()).putBoolean("passwordless", false)
+            .commit()
+        val keyFiles = dev.oxkey.session.KeyFileStore(context)
+        assertEquals(key, keyFiles.keyFileUri(db))
+        assertEquals(false, keyFiles.passwordless(db))
+        assertNull(keyFiles.keyFileUri(copy("kdbx3.kdbx")))
+    }
+
+    @Test
     fun databaseKeyAndKeyFileAreObservable() {
         val s = session()
         assertNull(s.databaseKey.value)
