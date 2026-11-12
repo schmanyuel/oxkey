@@ -1126,6 +1126,7 @@ mod tests {
             notes: String::new(),
             custom_fields: Some(vec![]),
             tags: None,
+            extra_urls: None,
         };
         let code = |id: &str| oxkey_core::totp(vault.entry(id.into()).unwrap().custom_fields, 0).unwrap();
 

@@ -171,6 +171,7 @@ fn a_passphrase_key_needs_the_entry_password() {
             notes: e.notes,
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         }
     };
     vault.save_entry(vault.root().id, draft("")).unwrap();

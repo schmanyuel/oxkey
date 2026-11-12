@@ -41,6 +41,7 @@ fn set_tags(v: &Vault, tags: Option<Vec<String>>) {
             notes: e.notes,
             custom_fields: None,
             tags,
+            extra_urls: None,
         },
     )
     .unwrap();
@@ -63,6 +64,7 @@ fn create_normalizes_tags() {
                 notes: String::new(),
                 custom_fields: None,
                 tags: tags(&["Work", " finance ; Bank", "work", ""]),
+                extra_urls: None,
             },
         )
         .unwrap();

@@ -30,6 +30,7 @@ fn add_pw(v: &Vault, title: &str, username: &str, password: &str, url: &str) -> 
             notes: String::new(),
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap()
@@ -412,6 +413,7 @@ fn save_login_keeps_the_entry_where_it_is_and_its_other_fields() {
             notes: detail.notes,
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap();
@@ -487,6 +489,7 @@ fn add_urls(v: &Vault, title: &str, url: &str, extra: &[(&str, &str)]) -> String
             notes: String::new(),
             custom_fields: Some(fields),
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap()
@@ -622,4 +625,116 @@ fn additional_url_fields_survive_a_save_untouched() {
     let want: Vec<(String, String)> = extras.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
     assert_eq!(keys, want);
     assert_eq!(titles(&again, "https://c.example"), ["Keep"]);
+}
+
+// Editing the additional URLs as a list (`EntryDraft::extra_urls`).
+
+/// Saves `id` again with its current fields, `custom` and `extra` as given.
+fn edit_urls(v: &Vault, id: &str, custom: Option<Vec<CustomField>>, extra: Option<&[&str]>) {
+    let d = v.entry(id.into()).unwrap();
+    v.save_entry(
+        d.group_id.clone(),
+        EntryDraft {
+            id: Some(id.into()),
+            title: d.title,
+            username: d.username,
+            password: d.password,
+            url: d.url,
+            notes: d.notes,
+            custom_fields: custom,
+            tags: None,
+            extra_urls: extra.map(|l| l.iter().map(|u| u.to_string()).collect()),
+        },
+    )
+    .unwrap();
+}
+
+fn keys(v: &Vault, id: &str) -> Vec<(String, String)> {
+    v.entry(id.into()).unwrap().custom_fields.into_iter().map(|f| (f.key, f.value)).collect()
+}
+
+fn pair(k: &str, v: &str) -> (String, String) {
+    (k.into(), v.into())
+}
+
+#[test]
+fn the_detail_lists_the_other_addresses_in_order_without_the_main_one() {
+    let v = open();
+    let id = add_urls(
+        &v,
+        "Shop",
+        "https://shop.example",
+        &[("KP2A_URL_10", "androidapp://com.ten"), ("KP2A_URL", "https://shop.example"), ("KP2A_URL_2", " https://two.example "), ("Note", "x")],
+    );
+    assert_eq!(v.entry(id).unwrap().extra_urls, ["https://two.example", "androidapp://com.ten"]);
+}
+
+#[test]
+fn a_list_replaces_the_addresses_and_leaves_other_custom_fields_alone() {
+    let v = open();
+    let id = add_urls(&v, "Shop", "https://shop.example", &[("KP2A_URL", "https://old.example"), ("Pin", "1234")]);
+    // an editor that shows the addresses as a list sends the custom fields without them
+    let custom = vec![CustomField { key: "Pin".into(), value: "1234".into(), protected: false }];
+    edit_urls(&v, &id, Some(custom), Some(&["androidapp://com.shop.app", " https://new.example ", "https://new.example", "", "https://shop.example"]));
+    assert_eq!(v.entry(id.clone()).unwrap().extra_urls, ["androidapp://com.shop.app", "https://new.example"]);
+    assert_eq!(
+        keys(&v, &id),
+        [pair("KP2A_URL_1", "androidapp://com.shop.app"), pair("KP2A_URL_2", "https://new.example"), pair("Pin", "1234")]
+    );
+    assert_eq!(app_titles(&v, "com.shop.app"), ["Shop"]);
+    assert!(titles(&v, "https://old.example").is_empty());
+}
+
+#[test]
+fn the_same_list_keeps_foreign_keys_and_writes_no_history() {
+    let v = open();
+    let id = add_urls(&v, "Shop", "https://shop.example", &[("KP2A_URL", "https://a.example"), ("KP2A_URL_3", "androidapp://com.a")]);
+    let before = keys(&v, &id);
+    let versions = v.entry_history(id.clone()).unwrap().len();
+    edit_urls(&v, &id, None, Some(&["https://a.example", "androidapp://com.a"]));
+    assert_eq!(keys(&v, &id), before);
+    assert_eq!(v.entry_history(id).unwrap().len(), versions);
+}
+
+#[test]
+fn an_empty_list_removes_every_address_field_and_none_keeps_them() {
+    let v = open();
+    let id = add_urls(&v, "Shop", "https://shop.example", &[("KP2A_URL", "https://a.example"), ("KP2A_URL_1", "https://b.example"), ("KP2A_URLX", "kept")]);
+    edit_urls(&v, &id, None, None);
+    assert_eq!(v.entry(id.clone()).unwrap().extra_urls.len(), 2);
+    edit_urls(&v, &id, None, Some(&[]));
+    assert!(v.entry(id.clone()).unwrap().extra_urls.is_empty());
+    assert_eq!(keys(&v, &id), [pair("KP2A_URLX", "kept")]);
+}
+
+#[test]
+fn with_a_list_the_address_fields_in_the_custom_fields_are_ignored() {
+    let v = open();
+    let id = add_urls(&v, "Shop", "https://shop.example", &[("KP2A_URL", "https://a.example")]);
+    let custom = vec![CustomField { key: "KP2A_URL_7".into(), value: "https://ignored.example".into(), protected: false }];
+    edit_urls(&v, &id, Some(custom), Some(&["https://a.example"]));
+    assert_eq!(keys(&v, &id), [pair("KP2A_URL", "https://a.example")]);
+}
+
+#[test]
+fn a_new_entry_can_be_created_with_a_list() {
+    let v = open();
+    let id = v
+        .save_entry(
+            v.root().id,
+            EntryDraft {
+                id: None,
+                title: "Shop".into(),
+                username: "me".into(),
+                password: "pw".into(),
+                url: "https://shop.example".into(),
+                notes: String::new(),
+                custom_fields: None,
+                tags: None,
+                extra_urls: Some(vec!["androidapp://com.shop.app".into()]),
+            },
+        )
+        .unwrap();
+    assert_eq!(app_titles(&v, "com.shop.app"), ["Shop"]);
+    assert_eq!(v.entry(id).unwrap().extra_urls, ["androidapp://com.shop.app"]);
 }

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.oxkey.session.ClipboardCleaner
 import dev.oxkey.session.VaultSession
@@ -48,6 +49,7 @@ import dev.oxkey.ui.theme.Palette
 import kotlinx.coroutines.delay
 import uniffi.oxkey_core.CustomField
 import uniffi.oxkey_core.TotpCode
+import uniffi.oxkey_core.isExtraUrlKey
 import uniffi.oxkey_core.isTotpField
 import uniffi.oxkey_core.totp
 
@@ -110,13 +112,20 @@ fun EntryDetailScreen(
         }
         Spacer(Modifier.height(20.dp))
 
-        val customFields = detail.customFields.filterNot { isTotpField(it.key) }
+        // the additional-URL fields are shown as addresses below
+        val customFields = detail.customFields.filterNot { isTotpField(it.key) || isExtraUrlKey(it.key) }
+        val pm = LocalContext.current.packageManager
         val totpFields = detail.customFields.filter { isTotpField(it.key) }
         val rows = buildList<@Composable () -> Unit> {
             if (detail.username.isNotEmpty()) add { FieldRow("Username", detail.username, secret = false, cleaner) }
             if (detail.password.isNotEmpty()) add { FieldRow("Password", detail.password, secret = true, cleaner) }
             if (totpFields.isNotEmpty()) add { TotpRow(totpFields, cleaner) }
             if (detail.url.isNotEmpty()) add { FieldRow("URL", detail.url, secret = false, cleaner) }
+            detail.extraUrls.forEach { u ->
+                val pkg = appPackage(u)
+                if (pkg != null) add { FieldRow("App", appLabel(pm, pkg) ?: pkg, secret = false, cleaner) }
+                else add { FieldRow("URL", u, secret = false, cleaner) }
+            }
             customFields.forEach { add { FieldRow(it.key, it.value, secret = it.protected, cleaner) } }
             if (detail.notes.isNotEmpty()) add { FieldRow("Notes", detail.notes, secret = false, cleaner) }
         }

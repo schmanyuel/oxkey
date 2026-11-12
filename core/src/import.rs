@@ -400,6 +400,7 @@ pub(crate) fn import_rows(
             notes: column(ImportField::Notes).map_or(String::new(), |i| row[i].clone()),
             custom_fields: Some(custom),
             tags: None,
+            extra_urls: None,
         };
 
         let target = group_for(db, top, &path[skip.min(path.len())..], &mut groups);

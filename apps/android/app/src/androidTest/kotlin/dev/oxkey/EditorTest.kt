@@ -3,6 +3,8 @@ package dev.oxkey
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -185,5 +187,74 @@ class EditorTest {
         rule.onNodeWithTag("field-value-$n").performTextInput("orphan")
         rule.onNodeWithText("Save").performClick()
         rule.onNodeWithTag("error").assertExists()
+    }
+
+    private fun savedUrls(title: String): List<String> {
+        val v = Vault.openBytes(file.readBytes(), "weakbox-test", null)
+        return v.search(title).firstOrNull()?.let { v.entry(it.id).extraUrls }.orEmpty()
+    }
+
+    @Test
+    fun aSecondWebsiteCanBeAddedToAnExistingEntry() {
+        val id = session.search("Bank").single().id
+        val groupId = session.entry(id)!!.groupId
+        rule.setContent { OxkeyTheme { EntryEditorScreen(session, groupId, id, onDone = {}) } }
+        rule.onNodeWithText("Add website").performClick()
+        rule.onNodeWithTag("extra-url-0").performTextInput("https://bank.example.net")
+        rule.onNodeWithText("Save").performClick()
+        rule.waitUntil(20_000) { savedUrls("Bank") == listOf("https://bank.example.net") }
+        assertTrue(session.entry(id)!!.extraUrls == listOf("https://bank.example.net"))
+    }
+
+    @Test
+    fun anAppIsPickedFromTheInstalledAppsAndSavedAsAnAddress() {
+        val id = session.search("Bank").single().id
+        val groupId = session.entry(id)!!.groupId
+        rule.setContent { OxkeyTheme { EntryEditorScreen(session, groupId, id, onDone = {}) } }
+        rule.onNodeWithText("Add app").performClick()
+        rule.onNodeWithTag("app-list").onChildAt(0).performClick()
+        rule.onNodeWithText("Save").performClick()
+        rule.waitUntil(20_000) { savedUrls("Bank").singleOrNull()?.startsWith("androidapp://") == true }
+    }
+
+    @Test
+    fun existingAddressesAreShownAsAddressesAndCanBeRemoved() {
+        val id = session.search("Bank").single().id
+        val groupId = session.entry(id)!!.groupId
+        val d = session.entry(id)!!
+        session.saveEntry(
+            groupId,
+            uniffi.oxkey_core.EntryDraft(
+                id = id, title = d.title, username = d.username, password = d.password, url = d.url, notes = d.notes,
+                customFields = listOf(CustomField("Keep", "1", false)), tags = null,
+                extraUrls = listOf("https://one.example", "androidapp://com.android.settings"),
+            ),
+        )
+        rule.setContent { OxkeyTheme { EntryEditorScreen(session, groupId, id, onDone = {}) } }
+        rule.onNodeWithTag("extra-url-0").assertExists()
+        rule.onNodeWithTag("field-name-0").assertExists() // "Keep"
+        rule.onNodeWithTag("field-name-1").assertDoesNotExist() // the address fields are not custom fields here
+        rule.onAllNodesWithContentDescription("Remove address")[0].performClick()
+        rule.onNodeWithText("Save").performClick()
+        rule.waitUntil(20_000) { savedUrls("Bank") == listOf("androidapp://com.android.settings") }
+        assertTrue(savedFields("Bank").map { it.key }.contains("Keep"))
+    }
+
+    @Test
+    fun theDetailShowsAnAppByNameNotAsAnAddress() {
+        val id = session.search("Bank").single().id
+        val d = session.entry(id)!!
+        session.saveEntry(
+            d.groupId,
+            uniffi.oxkey_core.EntryDraft(
+                id = id, title = d.title, username = d.username, password = d.password, url = d.url, notes = d.notes,
+                customFields = null, tags = null, extraUrls = listOf("androidapp://com.android.settings", "https://two.example"),
+            ),
+        )
+        rule.setContent { OxkeyTheme { EntryDetailScreen(session, id, cleaner, onBack = {}) } }
+        rule.onNodeWithText("App").assertExists()
+        rule.onNodeWithText("https://two.example").assertExists()
+        rule.onAllNodesWithText("androidapp://com.android.settings").assertCountEquals(0)
+        rule.onAllNodesWithText("KP2A_URL_1").assertCountEquals(0)
     }
 }

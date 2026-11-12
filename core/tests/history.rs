@@ -42,6 +42,7 @@ fn set_password(v: &Vault, password: &str) {
             notes: e.notes,
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap();

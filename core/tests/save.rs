@@ -52,6 +52,7 @@ fn edit_password(v: &Vault, title: &str, new_title: &str, password: &str) {
             notes: e.notes,
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap();
@@ -196,6 +197,7 @@ fn draft(title: &str) -> EntryDraft {
         notes: String::new(),
         custom_fields: None,
         tags: None,
+        extra_urls: None,
     }
 }
 
@@ -302,6 +304,7 @@ fn merge_keeps_attachments() {
             notes: "edited by b".into(),
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap();

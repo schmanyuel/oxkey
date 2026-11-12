@@ -23,6 +23,7 @@ fn add(v: &Vault, title: &str, password: &str) -> String {
             notes: String::new(),
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap()

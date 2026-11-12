@@ -582,6 +582,7 @@ impl Vault {
                 notes: String::new(),
                 custom_fields: None,
                 tags: None,
+                extra_urls: None,
             },
         )?;
         let mut st = self.lock();
@@ -808,6 +809,7 @@ impl Vault {
                 notes: String::new(),
                 custom_fields: None,
                 tags: None,
+                extra_urls: None,
             };
             let entry_id = self.save_entry(group, draft)?;
             return Ok(LoginSaved::Created { entry_id });
@@ -1964,12 +1966,15 @@ fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
     let standard = draft_fields(d)
         .iter()
         .all(|(k, v)| e.get(k).unwrap_or_default() == *v);
+    let by_list = d.extra_urls.is_some();
+    let ours = |k: &str| !(by_list && extra_url_number(k).is_some());
     let custom = d.custom_fields.as_ref().is_none_or(|list| {
         let current = e
             .fields
             .keys()
-            .filter(|k| !is_standard(k) && !is_passkey_field(k))
+            .filter(|k| !is_standard(k) && !is_passkey_field(k) && ours(k))
             .count();
+        let list: Vec<&CustomField> = list.iter().filter(|f| ours(&f.key)).collect();
         list.len() == current
             && list.iter().all(|f| {
                 e.fields
@@ -1977,11 +1982,15 @@ fn unchanged(e: &Entry, d: &EntryDraft) -> bool {
                     .is_some_and(|v| *v.get() == f.value && v.is_protected() == f.protected)
             })
     });
+    let urls = d
+        .extra_urls
+        .as_ref()
+        .is_none_or(|list| extra_urls(e, &d.url) == clean_extra_urls(list, &d.url));
     let tags = d
         .tags
         .as_ref()
         .is_none_or(|list| normalize_tags(list) == e.tags);
-    standard && custom && tags
+    standard && custom && tags && urls
 }
 
 /// KeePass separates tags with `,` or `;`. Duplicates differing only in case collapse into the
@@ -2032,11 +2041,15 @@ pub(crate) fn set_fields(e: &mut Entry, d: &EntryDraft) {
             e.set_unprotected(k, v);
         }
     }
+    let by_list = d.extra_urls.is_some(); // then `extra_urls` owns the additional-URL fields
     if let Some(list) = &d.custom_fields {
         e.fields.retain(|k, _| {
-            is_standard(k) || is_passkey_field(k) || list.iter().any(|f| f.key == *k)
+            is_standard(k)
+                || is_passkey_field(k)
+                || (by_list && extra_url_number(k).is_some())
+                || list.iter().any(|f| f.key == *k)
         });
-        for f in list {
+        for f in list.iter().filter(|f| !(by_list && extra_url_number(&f.key).is_some())) {
             if f.protected {
                 e.set_protected(&f.key, &f.value);
             } else {
@@ -2046,6 +2059,9 @@ pub(crate) fn set_fields(e: &mut Entry, d: &EntryDraft) {
     }
     if let Some(list) = &d.tags {
         e.tags = normalize_tags(list);
+    }
+    if let Some(list) = &d.extra_urls {
+        set_extra_urls(e, &d.url, list);
     }
 }
 
@@ -2057,13 +2073,55 @@ fn field(e: &EntryRef<'_>, name: &str) -> String {
 /// KeePassXC (`KP2A_URL`, then `KP2A_URL_<n>` by number). Keys match case-sensitively and `<n>`
 /// is digits only; other `KP2A_URL*` keys are ignored. Values are trimmed; empty ones and exact
 /// duplicates (first kept) are dropped. Nothing here writes those fields.
-fn entry_urls(e: &EntryRef<'_>) -> Vec<String> {
+fn entry_urls(e: &Entry) -> Vec<String> {
+    urls_with_main(e, e.get(fields::URL).unwrap_or_default())
+}
+
+fn urls_with_main(e: &Entry, main: &str) -> Vec<String> {
     let extra = e
         .fields
         .keys()
         .filter_map(|k| Some((extra_url_number(k)?, k.as_str())))
         .collect::<Vec<_>>();
-    urls_in_order(&field(e, fields::URL), extra, |k| field(e, k))
+    urls_in_order(main, extra, |k| e.get(k).unwrap_or_default().to_string())
+}
+
+/// The addresses of an entry besides its main `url` (trimmed), in the order of `entry_urls`.
+fn extra_urls(e: &Entry, url: &str) -> Vec<String> {
+    let url = url.trim();
+    urls_with_main(e, "").into_iter().filter(|u| u != url).collect()
+}
+
+/// `list` as stored: trimmed, de-duplicated (first kept), without empty ones and the main `url`.
+fn clean_extra_urls(list: &[String], url: &str) -> Vec<String> {
+    let url = url.trim();
+    let mut out: Vec<String> = Vec::new();
+    for u in list.iter().map(|u| u.trim()) {
+        if !u.is_empty() && u != url && !out.iter().any(|o| o == u) {
+            out.push(u.to_string());
+        }
+    }
+    out
+}
+
+/// True for the fields that hold additional URLs: `KP2A_URL` and `KP2A_URL_<n>` (digits only,
+/// case-sensitive). Editors that edit the addresses as a list leave these out of the custom fields.
+#[uniffi::export]
+pub fn is_extra_url_key(key: String) -> bool {
+    extra_url_number(&key).is_some()
+}
+
+/// Writes the additional-URL fields from `list` (see `EntryDraft::extra_urls`) unless the entry
+/// already has these addresses, so foreign key names and their order survive an unrelated edit.
+fn set_extra_urls(e: &mut Entry, url: &str, list: &[String]) {
+    let wanted = clean_extra_urls(list, url);
+    if extra_urls(e, url) == wanted {
+        return;
+    }
+    e.fields.retain(|k, _| extra_url_number(k).is_none());
+    for (i, u) in wanted.iter().enumerate() {
+        e.set_unprotected(&format!("KP2A_URL_{}", i + 1), u);
+    }
 }
 
 /// The position of an additional-URL field: `KP2A_URL` is 0, `KP2A_URL_<n>` is `n`.
@@ -2212,6 +2270,7 @@ fn entry_detail(e: &EntryRef<'_>) -> EntryDetail {
         url: field(e, fields::URL),
         notes: field(e, fields::NOTES),
         custom_fields: custom_fields(e),
+        extra_urls: extra_urls(e, &field(e, fields::URL)),
         tags: e.tags.clone(),
         icon: icon_of(e.icon(), DEFAULT_ENTRY_ICON),
         attachments,
@@ -2318,6 +2377,7 @@ mod tests {
                 notes: before.notes.clone(),
                 custom_fields: None,
                 tags: None,
+                extra_urls: None,
             },
         )
         .unwrap();
@@ -2387,6 +2447,7 @@ mod tests {
                 notes: e.notes,
                 custom_fields: None,
                 tags: None,
+                extra_urls: None,
             },
         )
         .unwrap();

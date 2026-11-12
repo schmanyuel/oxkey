@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +57,7 @@ import dev.oxkey.session.message
 import dev.oxkey.ui.theme.Palette
 import uniffi.oxkey_core.CustomField
 import uniffi.oxkey_core.EntryDraft
+import uniffi.oxkey_core.isExtraUrlKey
 
 /**
  * Edits an entry ([entryId]) or creates one in [groupId] ([entryId] null), custom fields included.
@@ -74,13 +76,17 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
     var revealed by remember { mutableStateOf(false) }
     var generating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val fields = remember(entryId) { mutableStateListOf<CustomField>().apply { existing?.customFields?.let(::addAll) } }
+    // the core also lists the additional-URL fields as custom fields; here they are edited as addresses
+    val fields = remember(entryId) { mutableStateListOf<CustomField>().apply { existing?.customFields?.filterNot { isExtraUrlKey(it.key) }?.let(::addAll) } }
+    val extras = remember(entryId) { mutableStateListOf<String>().apply { existing?.extraUrls?.let(::addAll) } }
+    var pickingApp by remember { mutableStateOf(false) }
 
     fun save() {
         try {
             val draft = EntryDraft(
                 id = entryId, title = title, username = username, password = password, url = url, notes = notes,
                 customFields = fields.filter { it.key.isNotBlank() || it.value.isNotEmpty() }, tags = null,
+                extraUrls = extras.map { it.trim() }.filter { it.isNotEmpty() },
             )
             onDone(session.saveEntry(groupId, draft))
         } catch (e: Exception) {
@@ -124,6 +130,32 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
                 },
             ) { password = it }
             Field("URL", url, "url", keyboardType = KeyboardType.Uri) { url = it }
+            extras.forEachIndexed { i, u ->
+                if (appPackage(u) != null) {
+                    ExtraAppRow(u, onRemove = { extras.removeAt(i) })
+                } else {
+                    Field(
+                        "Website", u, "extra-url-$i", keyboardType = KeyboardType.Uri,
+                        trailing = {
+                            IconButton(onClick = { extras.removeAt(i) }) {
+                                Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "Remove address", tint = Palette.onSurfaceMuted)
+                            }
+                        },
+                    ) { extras[i] = it }
+                }
+            }
+            Row {
+                TextButton(onClick = { extras.add("") }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Palette.accent)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add website", color = Palette.accent)
+                }
+                TextButton(onClick = { pickingApp = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Palette.accent)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add app", color = Palette.accent)
+                }
+            }
             Field("Notes", notes, "notes", singleLine = false) { notes = it }
             if (fields.isNotEmpty()) {
                 Text(
@@ -150,11 +182,41 @@ fun EntryEditorScreen(session: VaultSession, groupId: String, entryId: String?, 
             }
             Spacer(Modifier.height(12.dp))
         }
+        if (pickingApp) {
+            AppPickerDialog(
+                onPick = { pkg -> (APP_PREFIX + pkg).let { if (it !in extras) extras.add(it) }; pickingApp = false },
+                onDismiss = { pickingApp = false },
+            )
+        }
         if (generating) {
             PasswordGeneratorDialog(
                 onUse = { password = it; revealed = true; generating = false },
                 onDismiss = { generating = false },
             )
+        }
+    }
+}
+
+/** An app among the entry's addresses: its name (or the package when it is not installed) with a remove button. */
+@Composable
+private fun ExtraAppRow(url: String, onRemove: () -> Unit) {
+    val pkg = appPackage(url).orEmpty()
+    val label = appLabel(LocalContext.current.packageManager, pkg)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .drawBehind { drawLine(Palette.hairline, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f) }
+            .padding(start = 4.dp, top = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("App", style = MaterialTheme.typography.labelMedium, color = Palette.onSurfaceMuted)
+            Text(label ?: pkg, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface)
+            if (label != null) Text(pkg, style = MaterialTheme.typography.labelSmall, color = Palette.onSurfaceMuted)
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "Remove address", tint = Palette.onSurfaceMuted)
         }
     }
 }

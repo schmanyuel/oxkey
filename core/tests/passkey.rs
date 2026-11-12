@@ -78,6 +78,7 @@ fn imported_passkey_is_saved_shown_and_kept_by_edits() {
         notes: entry.notes.clone(),
         custom_fields: Some(custom_fields),
         tags: None,
+        extra_urls: None,
     };
     v.save_entry(entry.group_id.clone(), draft(entry.custom_fields.clone()))
         .unwrap();

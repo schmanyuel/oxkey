@@ -86,6 +86,7 @@ fn create_writes_empty_kdbx4_that_reopens() {
             notes: String::new(),
             custom_fields: None,
             tags: None,
+            extra_urls: None,
         },
     )
     .unwrap();
@@ -143,6 +144,7 @@ fn edits_during_save_do_not_block_and_stay_dirty() {
         notes: String::new(),
         custom_fields: None,
         tags: None,
+        extra_urls: None,
     };
     v.save_entry(root.clone(), draft("before")).unwrap();
 
@@ -329,6 +331,7 @@ fn save_only_vault_offers_nothing_for_filling_and_keeps_the_flag() {
                 notes: String::new(),
                 custom_fields: None,
                 tags: None,
+                extra_urls: None,
             },
         )
         .unwrap();

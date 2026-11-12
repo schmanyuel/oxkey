@@ -120,6 +120,10 @@ pub struct EntryDetail {
     pub url: String,
     pub notes: String,
     pub custom_fields: Vec<CustomField>,
+    /// The entry's other addresses (websites and `androidapp://<package>`), from the additional-URL
+    /// fields `KP2A_URL`, `KP2A_URL_<n>` in number order. `custom_fields` still lists those fields.
+    #[serde(default)]
+    pub extra_urls: Vec<String>,
     pub tags: Vec<String>,
     pub icon: EntryIcon,
     /// Sorted by name.
@@ -213,6 +217,12 @@ pub struct EntryDraft {
     /// and `;`, trimmed, and de-duplicated case-insensitively. `None`: tags stay as they are.
     #[uniffi(default = None)]
     pub tags: Option<Vec<String>>,
+    /// `Some`: the complete list of the entry's other addresses, replacing the current one (trimmed,
+    /// de-duplicated, empty ones and the main `url` dropped). The additional-URL fields
+    /// (`is_extra_url_key`) in `custom_fields` are then ignored and left as they are when the list
+    /// equals the current one. `None`: the addresses are whatever `custom_fields` says.
+    #[uniffi(default = None)]
+    pub extra_urls: Option<Vec<String>>,
 }
 
 /// The cipher that encrypts the database file. Twofish can be read but not chosen.

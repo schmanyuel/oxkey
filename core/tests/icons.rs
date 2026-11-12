@@ -195,6 +195,7 @@ fn set_tags(v: &Vault, id: &str, tags: &[&str]) {
             notes: e.notes,
             custom_fields: None,
             tags: Some(tags.iter().map(|t| t.to_string()).collect()),
+            extra_urls: None,
         },
     )
     .unwrap();
