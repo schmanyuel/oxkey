@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import uniffi.oxkey_core.EncryptionSettings
 import uniffi.oxkey_core.EntryDetail
 import uniffi.oxkey_core.EntryDraft
+import uniffi.oxkey_core.EntryIcon
 import uniffi.oxkey_core.EntrySummary
 import uniffi.oxkey_core.GroupNode
 import uniffi.oxkey_core.HistoryVersion
@@ -298,6 +299,13 @@ class VaultSession(
     fun renameGroup(id: String, name: String) {
         val v = vault ?: throw IllegalStateException("The vault is locked")
         v.renameGroup(id, name)
+        edited(v)
+    }
+
+    /** Gives the group the KeePass built-in icon number [index] (0 to 68). Groups cannot take custom images. */
+    fun setGroupIcon(id: String, index: UInt) {
+        val v = vault ?: throw IllegalStateException("The vault is locked")
+        v.setGroupIcon(id, EntryIcon.Builtin(index))
         edited(v)
     }
 

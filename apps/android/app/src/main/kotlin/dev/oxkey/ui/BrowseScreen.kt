@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import dev.oxkey.session.SessionState
 import dev.oxkey.session.VaultSession
 import dev.oxkey.ui.theme.Palette
+import uniffi.oxkey_core.EntryIcon
 import uniffi.oxkey_core.EntrySummary
 
 /**
@@ -116,6 +118,9 @@ fun BrowseScreen(
                     }
                 }
                 if (manageable) {
+                    IconButton(onClick = { dialog = GroupDialog.Icon(currentGroup!!.id, currentGroup.icon) }, modifier = Modifier.testTag("group-icon")) {
+                        Icon(Icons.Filled.Palette, contentDescription = "Change icon", tint = Palette.onSurfaceMuted)
+                    }
                     IconButton(onClick = { dialog = GroupDialog.Rename(currentGroup!!.id, currentGroup.name) }) {
                         Icon(Icons.Filled.Edit, contentDescription = "Rename group", tint = Palette.onSurfaceMuted)
                     }
@@ -177,13 +182,13 @@ fun BrowseScreen(
                             }
                         }
                         items(topLevelGroups(root, unlocked.recycleBinId)) { row ->
-                            GroupRow(row.name, row.count, row.isRecycleBin) { stack = listOf(Destination.Group(row.id)) }
+                            GroupRow(row.name, row.count, row.isRecycleBin, row.icon, session) { stack = listOf(Destination.Group(row.id)) }
                         }
                     }
                     dest is Destination.AllEntries -> entryItems(allEntries(root, unlocked.recycleBinId), session, onOpenEntry, nav, groupNames)
                     group != null -> {
                         items(group.children) { child ->
-                            GroupRow(child.name, entryCount(child), false) { stack = stack + Destination.Group(child.id) }
+                            GroupRow(child.name, entryCount(child), false, child.icon, session) { stack = stack + Destination.Group(child.id) }
                         }
                         entryItems(group.entries, session, onOpenEntry, nav)
                     }
@@ -218,6 +223,7 @@ private sealed interface GroupDialog {
     data class Rename(val id: String, val name: String) : GroupDialog
     data class Delete(val id: String) : GroupDialog
     data class Move(val id: String) : GroupDialog
+    data class Icon(val id: String, val current: EntryIcon) : GroupDialog
 }
 
 @Composable
@@ -230,6 +236,11 @@ private fun GroupDialogs(
     onMoved: (path: List<String>) -> Unit,
 ) {
     when (dialog) {
+        is GroupDialog.Icon -> BuiltinIconDialog(
+            current = dialog.current,
+            onPick = { index -> session.setGroupIcon(dialog.id, index); onClose() },
+            onDismiss = onClose,
+        )
         is GroupDialog.Move -> {
             val targets = remember(unlocked.root, dialog.id) { moveTargets(unlocked.root, dialog.id, unlocked.recycleBinId) }
             AlertDialog(
@@ -360,23 +371,32 @@ private fun androidx.compose.foundation.lazy.LazyListScope.entryItems(
 }
 
 @Composable
-private fun GroupRow(name: String, count: Int?, isRecycleBin: Boolean, onClick: () -> Unit) {
+private fun GroupRow(name: String, count: Int?, isRecycleBin: Boolean, icon: EntryIcon, session: VaultSession, onClick: () -> Unit) {
     if (isRecycleBin) {
         NavRow(Icons.Filled.Delete, Palette.onSurfaceMuted, name, null, onClick)
-    } else {
-        val tint = Palette.groupColors(dark = true)[groupColorIndex(name)]
-        NavRow(groupSymbol(name).icon, tint, name, count, onClick)
+        return
+    }
+    val tint = Palette.groupColors(dark = true)[groupColorIndex(name)]
+    when {
+        // as on the Mac: the default folder keeps the symbol guessed from the name, a chosen icon wins
+        isDefaultFolder(icon) -> NavRow(groupSymbol(name).icon, tint, name, count, onClick)
+        icon is EntryIcon.Builtin -> NavRow(builtinIcon(icon.index), tint, name, count, onClick)
+        else -> NavRow(name, count, onClick) { EntryIconView(icon, name, session, 22.dp) }
     }
 }
 
 @Composable
-private fun NavRow(icon: ImageVector, tint: Color, title: String, count: Int?, onClick: () -> Unit) {
+private fun NavRow(icon: ImageVector, tint: Color, title: String, count: Int?, onClick: () -> Unit) =
+    NavRow(title, count, onClick) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)) }
+
+@Composable
+private fun NavRow(title: String, count: Int?, onClick: () -> Unit, leading: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        leading()
         Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.onSurface, modifier = Modifier.weight(1f))
         if (count != null) {
             Text(count.toString(), style = MaterialTheme.typography.bodyMedium, color = Palette.onSurfaceMuted)

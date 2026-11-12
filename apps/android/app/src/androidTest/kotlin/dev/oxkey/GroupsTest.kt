@@ -84,4 +84,16 @@ class GroupsTest {
         rule.onNodeWithText("Move").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Email").fetchSemanticsNodes().isEmpty() }
     }
+
+    private fun emailIcon() = (session.state.value as SessionState.Unlocked).root.children.first { it.name == "Email" }.icon
+
+    @Test
+    fun aGroupGetsTheIconChosenFromTheGrid() {
+        rule.onNodeWithText("Email").performClick()
+        rule.onNodeWithContentDescription("Change icon").performClick()
+        rule.onNodeWithTag("icon-grid").assertExists()
+        rule.onNodeWithContentDescription("Icon 61").performClick() // index 60: the house
+        rule.waitUntil(5_000) { emailIcon() == uniffi.oxkey_core.EntryIcon.Builtin(60u) }
+        rule.onAllNodesWithText("Choose an icon").assertCountEquals(0)
+    }
 }

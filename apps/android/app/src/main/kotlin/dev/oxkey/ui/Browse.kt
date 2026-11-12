@@ -1,10 +1,17 @@
 package dev.oxkey.ui
 
 import uniffi.oxkey_core.EntrySummary
+import uniffi.oxkey_core.EntryIcon
 import uniffi.oxkey_core.GroupNode
 
 /** One row of the top-level list. [count] is null for the recycle bin. */
-data class GroupRowModel(val id: String, val name: String, val count: Int?, val isRecycleBin: Boolean)
+data class GroupRowModel(
+    val id: String,
+    val name: String,
+    val count: Int?,
+    val isRecycleBin: Boolean,
+    val icon: EntryIcon = EntryIcon.Builtin(48u),
+)
 
 /** Entries in [group] and all its subgroups. */
 fun entryCount(group: GroupNode): Int = group.entries.size + group.children.sumOf(::entryCount)
@@ -12,7 +19,7 @@ fun entryCount(group: GroupNode): Int = group.entries.size + group.children.sumO
 /** The root's subgroups, with the recycle bin last. Entries directly in the root show under All Entries. */
 fun topLevelGroups(root: GroupNode, recycleBinId: String?): List<GroupRowModel> {
     val (bin, others) = root.children.partition { it.id == recycleBinId }
-    return others.map { GroupRowModel(it.id, it.name, entryCount(it), false) } +
+    return others.map { GroupRowModel(it.id, it.name, entryCount(it), false, it.icon) } +
         bin.map { GroupRowModel(it.id, it.name, null, true) }
 }
 

@@ -159,6 +159,7 @@ Security notes:
   entries with autosave (`apps/android`). Saves guard the picked file: hash check, private backup, read-back
 - [x] Android: groups (create, rename, delete) and the password and passphrase generator in the entry editor
 - [x] Android: custom fields in the editor (add, remove, protect) and the entry history (view and restore a version)
+- [x] Android: group icons as on the Mac. A group shows the icon stored in the file (built-in or custom image; the default folder keeps the symbol guessed from the name) and "Change icon" on its page picks one of KeePass' 69 built-in icons (`Vault::set_group_icon`, Material icons for the set in `BuiltinIcons.kt`). Not planned: custom images for groups (the Mac does not offer them either), entry icons from the built-in set
 - [x] Android: move a group into another group (`Vault::move_to_group`, which the core already had; button on the group's page)
 - [x] Android: attachments: save into a picked file, add (up to 32 MB) and remove, history kept. Not planned: opening in another app, which would leave a plaintext copy in the cache
 - [x] Android: merge when the file changed elsewhere (`Vault::merge_bytes`; a file that cannot be merged safely still refuses with "The file changed outside Oxkey")
