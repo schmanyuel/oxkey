@@ -162,9 +162,6 @@ Security notes:
 - [x] Android: move a group into another group (`Vault::move_to_group`, which the core already had; button on the group's page)
 - [x] Android: attachments: save into a picked file, add (up to 32 MB) and remove, history kept. Not planned: opening in another app, which would leave a plaintext copy in the cache
 - [x] Android: merge when the file changed elsewhere (`Vault::merge_bytes`; a file that cannot be merged safely still refuses with "The file changed outside Oxkey")
-- [ ] Android and Mac sync (after the Android design is done): keep the `.kdbx` in a Nextcloud or Syncthing folder
-  and pick it from the file picker. Needs the merge above, then a real test of saving into a Nextcloud-provided file
-  (only plain files are tested). The self-hosted sync server further up stays the longer-term option
 - [x] Android biometric unlock (fingerprint via Keystore key, databases without a key file)
 - [x] Android Autofill service: web logins in trusted browsers (`docs/superpowers/plans/2026-11-09-android-autofill.md`)
 - [x] Android Autofill for native apps: entries whose URL is `androidapp://<package>` (`Vault::entries_for_android_app`, exact package)
@@ -195,5 +192,8 @@ Security notes:
 ## Later / maybe
 
 - [ ] iOS app (SwiftUI, same Swift package)
+- [ ] Android and Mac sync (after the Android design is done): keep the `.kdbx` in a Nextcloud or Syncthing folder
+  and pick it from the file picker. Needs the merge above, then a real test of saving into a Nextcloud-provided file
+  (only plain files are tested). The self-hosted sync server further up stays the longer-term option
 - [ ] Cloud storage providers (WebDAV, SFTP) — iCloud Drive/Dropbox work via file system first
 - [ ] Desktop UI on [Rune](https://github.com/anomalyco/rune) instead of Tauri (native GPU renderer, AccessKit, `secure()` fields, `copy_secret`). Spike builds on macOS (unlock, list, copy) but the Debian build failed and screen readers (Orca, Narrator) are untested. Blockers: pre-release, git-rev dependency, no PRs upstream, licences outside the allowed list (MPL-2.0, Zlib, BSL-1.0, CC0)
