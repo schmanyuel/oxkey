@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,15 +72,19 @@ internal fun AppPickerDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
                 }
                 LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp).testTag("app-list")) {
                     items(shown, key = { it.packageName }) { app ->
-                        Column(Modifier.fillMaxWidth().clickable { onPick(app.packageName) }.padding(vertical = 10.dp)) {
-                            Text(app.label, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface)
-                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = Palette.onSurfaceMuted)
+                        Column {
+                            HorizontalDivider(color = Palette.hairline)
+                            Column(Modifier.fillMaxWidth().clickable { onPick(app.packageName) }.padding(vertical = 10.dp)) {
+                                Text(app.label, style = MaterialTheme.typography.bodyLarge, color = Palette.onSurface)
+                                Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = Palette.onSurfaceMuted)
+                            }
                         }
                     }
                 }
             }
         },
+        titleContentColor = Palette.onSurface,
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Palette.accent) } },
     )
 }
