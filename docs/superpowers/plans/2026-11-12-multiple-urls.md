@@ -4,71 +4,109 @@
 
 One vault entry carries several addresses: its website, further websites and Android apps
 (`androidapp://<package>`). Autofill on the site, in the browser extension, in Mac AutoFill and in a
-native Android app all find the same entry, and the entry's page in the app lists the apps next to the
-websites. Today the core compares one URL field only, so a site and its app need two entries (or, since
-0.6, the app must have verified App Links for the site).
+native Android app all find the same entry, and (step 2) the entry's page lists the apps next to the websites.
+Today the core compares one URL field only, so a site and its app need two entries (or, since 0.6, the app
+must have verified App Links for the site).
 
-Non-goals: fetching `assetlinks.json` (no network), editing URLs in bulk, a separate "Apps" tab, iOS.
+Two steps, two branches. Step 1 changes matching only and no record, so nothing hides or rewrites a field.
+Step 2 adds the model, the editors and the Android display. The egm review of the first draft found the
+merge rule, the parsing rules and the Mac/desktop regression missing; they are settled below.
 
-## Format
+Non-goals: fetching `assetlinks.json` (no network), bulk editing, a separate "Apps" tab, iOS, importers
+(`bitwarden.rs`, `psono.rs` keep taking the first URL).
 
-Extra addresses live in `KP2A_URL_1`, `KP2A_URL_2`, ... fields, the convention of Keepass2Android and
-KeePassXC's "Additional URLs", so files stay readable by them. Order is the number. The main `URL` field stays
-the first address. `KP2A_URL` without a number is read too (KeePassXC writes it for the first extra URL in some
-versions). Oxkey writes `KP2A_URL_<n>` with consecutive numbers starting at 1 and removes the other `KP2A_URL*`
-fields it rewrote. To verify before building: what `keepassxc-cli` and a current KeePassXC write and accept
-(`KEEPASSXC_CLI` ignored test).
+## Format (both steps)
 
-## Core (`core/`), the only place with logic
+Extra addresses are the fields `KP2A_URL`, `KP2A_URL_1`, `KP2A_URL_2`, ... (Keepass2Android and KeePassXC's
+"Additional URLs"; the KeePassXC 2.8.0 binary carries the constant `KP2A_URL` and the label, and scans the
+fields by prefix). Rules, one helper `entry_urls(e) -> Vec<String>` in `core/src/vault.rs`:
 
-1. `entry_urls(e) -> Vec<String>`: `URL` first, then the `KP2A_URL*` fields in number order; trimmed, empty ones dropped.
-2. Matching uses all of them:
-   - `entries_for_url`: an entry matches when any of its URLs matches; "exact host first" ranks by the best URL.
-   - `entries_for_android_app`: any URL equal to `androidapp://<package>`.
-   - `credential_identities`, `check_login`, and the "URL must fit the page" test in `save_login` (`vault.rs`, near the
-     `android_package(&entry_url)` check) take the same list.
-   - `save_only` still returns nothing everywhere; the recycle bin is still skipped.
-3. Model: `EntryDetail.extra_urls: Vec<String>` (left out of `custom_fields`, like `passkey`).
-   `EntryDraft.extra_urls: Option<Vec<String>>` with `#[uniffi(default = None)]`: `Some` replaces the whole list
-   (de-duplicated, trimmed, empty dropped), `None` keeps it, like `tags`. Existing positional call sites keep compiling.
-   `set_fields` keeps `KP2A_URL*` fields through a custom-field replace (as it does for `KPEX_PASSKEY_*`), and
-   `check_custom_fields` rejects a custom field with such a name.
-4. `Vault::add_url(entry_id, url)`: adds an address (`androidapp://pkg` exactly, or a web address through `new_entry_url`)
-   unless an existing URL already covers it; old version goes to history; `NotFound` for a missing or recycled
-   entry, `InvalidOperation` for anything else. This is what "link this app" calls, so Kotlin holds no edit logic.
-5. `merge.rs`: confirm that two edits to different `KP2A_URL_n` fields merge like any field and that a renumbering
-   on one side cannot lose an address (test it; fall back to refusing the merge if it can).
+- Order: `URL`, then bare `KP2A_URL`, then `KP2A_URL_<n>` by number ascending (`_10` after `_2`).
+- Key match is case-sensitive; `<n>` must be digits only; any other `KP2A_URL*` key is ignored.
+- Values are trimmed; empty ones dropped; exact duplicates dropped, first kept.
+- Foreign key names, numbers and order are never rewritten by step 1. Step 2 rewrites the fields only when the
+  user's list differs from the current one, and keeps the existing key of an address that stays.
 
-## Android (`apps/android`)
+Merge: the core merges per entry (`core/src/merge.rs`, keepass `Database::merge`): the newer version of an entry
+wins whole and the other goes to history. Two devices that edit the same entry's addresses at once therefore
+keep one side; the other is recoverable from history. Accepted; no union in `merge.rs`.
 
-6. Entry page (`EntryDetailScreen.kt`): one "Websites and apps" block. Websites as today (the URL row), apps as the
-   installed app's label with the package below it, or the package alone when the app is not installed.
-   Visible apps only need the label; no new permission.
-7. Editor (`EntryEditorScreen.kt`): "More websites and apps" rows, add and remove, sent as `extraUrls`.
-8. Link on pick: when the user fills a native app from "Other logins" (`AutofillAuthActivity.pickOther`), a
-   checkbox "Remember this app for this entry" (decision: on by default) calls `add_url` and saves through the path
-   `AutofillSaveActivity` already uses (hash check, backup, merge). Off or a failed save never blocks the fill.
-9. `verifiedHosts` (0.6) stays: apps without a linked entry still find entries of their verified sites.
+## Step 1: the core matches every URL (branch `feat/multiple-urls-core`)
 
-## Mac and desktop
+No record changes: `EntryDetail`, `EntryDraft`, `set_fields`, `custom_fields` and `check_custom_fields` stay as
+they are. The fields remain visible and editable as custom fields on Mac, desktop and Android, and the files
+round-trip untouched. A user links an app today by adding the custom field `KP2A_URL_1` = `androidapp://<package>`
+(README says so).
 
-The core change gives AutoFill, the browser extension and the desktop matching for free. Until their editors show
-`extra_urls`, those addresses are kept but not visible or editable there, where today they appear as custom fields
-named `KP2A_URL_n`. Follow-up items: Mac editor and Tauri editor rows, one each (not part of this branch).
+1. `entry_urls` as above.
+2. Use it in:
+   - `entries_for_url` (`vault.rs:443`): an entry appears once, ranked by its best URL (exact host first, then
+     parent domains); tree order inside each group.
+   - `entries_for_android_app` (`vault.rs:464`): any URL equal to `androidapp://<package>`.
+   - `credential_identities` (`vault.rs:854`): one identity per distinct site of an entry, none for an app-only
+     entry; `entry_id` may repeat, so check that `AutoFillShare` copes.
+   - the fit test in `save_login` (`vault.rs:812`): any URL fits. `check_login` follows through the two lookups;
+     update its doc comment.
+   - `search` (`vault.rs:425`): the haystack includes the extra URLs.
+3. `save_only` still returns nothing everywhere and the recycle bin is still skipped.
 
-## Tests
+Known limit until step 2: the Android "Other logins" search (`filterEntries`, `AutofillSheet.kt`) matches
+`EntrySummary.url` only, so it does not find an entry by an extra URL. Matching and filling are not affected.
 
-- Core (`core/tests/autofill.rs`, `edit.rs`): extras match by site and by app; exact-host ordering across URLs;
-  `save_only` and recycle bin still excluded; `save_login`/`check_login` fit through an extra URL; draft `None` keeps,
-  `Some` replaces, order and de-duplication; save, reopen, round trip; `add_url` cases (new app, already covered,
-  missing entry); merge of two edits (`merge.rs` / `save.rs`); ignored KeePassXC compatibility test.
-- Android (`androidTest`): detail shows the app label and the package fallback; editor adds and removes rows; picking an
-  entry from "Other logins" with the checkbox on links the app, off does not.
-- Run `make test`; run the Android tests with `adb shell am instrument` (never `connectedAndroidTest`, which
-  uninstalls the app and its data) and restore the app's prefs afterwards.
+Tests (`core/tests/autofill.rs` for lookups, a unit test in `vault.rs` for the parser):
+- Table for `entry_urls`: bare, `_1`, `_2`, `_10`, gap (`_1`,`_3`), `_0`, `_01`, wrong case, `KP2A_URLX`, empty and
+  duplicate values, bare plus `_1`.
+- An extra URL matches a site and an app; exact-host ranking across several URLs; an entry once; `save_only` and
+  the recycle bin excluded; `save_login` with an entry whose extra URL fits; search finds an extra URL;
+  `credential_identities` with two URLs on one domain gives one identity.
+- Round trip: a file with bare plus `_1` fields is saved by Oxkey and the fields come back byte for byte equal.
+- Fixtures: build the cases through `set_fields` custom fields (the public API can write any key today), no new fixture.
+- Android `AutofillVaultTest`: one case that an app finds an entry through an extra URL.
+Docs: README Features, tick the roadmap item and add the step 2 item, `core/src/vault.rs` doc comments.
+Proof: `cargo test -p oxkey-core`, `make test`, the Android test via `adb shell am instrument` (never
+`connectedAndroidTest`; restore the app's prefs after).
 
-## Open decisions
+## Step 2: model, editors, Android display (branch `feat/multiple-urls-ui`, after step 1)
 
-- Mac/desktop interim visibility (above): accept, or ship the editor rows in the same release.
-- Checkbox default for "Remember this app".
-- Whether `KP2A_URL` without a number should be rewritten to `KP2A_URL_1` on save or left alone.
+Only with real use of step 1 behind it. It must not hide the fields before every editor can edit them.
+
+Core
+- `EntryDetail.extra_urls: Vec<String>` (`#[serde(default)]`), also in `HistoryVersion.entry`; `restore_version`
+  restores them. `EntryDraft.extra_urls: Option<Vec<String>>`, `#[uniffi(default = None)]`: `Some` replaces the list
+  (trimmed, de-duplicated by exact string, empty dropped), `None` keeps it; `Some(vec![])` removes all parseable
+  address fields. Compile fallout: every `EntryDraft`/`EntryDetail` literal in `vault.rs` (4 places), `import.rs`,
+  `apps/desktop/src-tauri/src/lib.rs`, about 20 in `core/tests/`; desktop `api.ts` types and `dev-mock.ts`.
+- One shared predicate (like `is_passkey_field`) leaves the address fields out of `custom_fields()`, `unchanged()`
+  (which also compares `extra_urls`), the `retain` in `set_fields` and `check_custom_fields` (which must not
+  reject existing data).
+- `Vault::add_url(entry_id, url) -> Result<bool, VaultError>` (true = added, false = already there): an app URL
+  must pass `android_package`, a web address `new_entry_url`; "already there" means equal to one of `entry_urls`
+  (not `site_matches`, so a subdomain is a new address); stored under the next free `KP2A_URL_<max+1>` (bare counts
+  as 0), no renumbering; empty main `URL` is not special; `NotFound` for a missing or recycled entry; lock held
+  from lookup to write and history kept, as in `save_login`.
+- Rebuild the bindings (`scripts/build-android-core.sh`, `scripts/build-xcframework.sh`); a stale `.so` fails at load.
+
+Android
+- `EntryDetailScreen.kt`: block "Websites and apps": websites as links, apps as the installed label (existing
+  `appLabel`) with the package below, the package alone when the label is unavailable (package visibility: the
+  manifest `<queries>` cover https handlers only). History lists them too.
+- `EntryEditorScreen.kt`: rows to add and remove, sent as `extraUrls` only when changed.
+- `filterEntries` and `AutofillSheet` search include extra URLs (via `EntrySummary` or core `search`).
+- "Remember this app for this entry" in `AutofillAuthActivity.pickOther`: apps only (never for a web domain),
+  default off, text names the app label and package. `AutofillAuthActivity` has no save path today, so
+  `AutofillVault` gets one: open, `add_url`, save (core's hash check and merge apply; Kotlin backup as in
+  `saveNow`), refused for a read-only database, run under `NonCancellable` because `finishWith` ends the
+  activity, result shown as "Linked" or "Could not save". A failed save never blocks the fill.
+
+Mac and desktop
+- Editor rows for the addresses (SwiftUI and Tauri), shipped with or before the core change that hides the
+  fields. Favicon and URL row use the first web address, not an `androidapp://` one.
+
+Tests: named per file: `EntryDetailTest`, `EditorTest`, `AutofillVaultTest`; core `edit.rs` (draft `None` keeps,
+`Some` replaces, `unchanged` writes no history, history and restore keep addresses), `add_url` cases, a merge test
+with two edits to one entry's addresses (newer wins, other in history); a failed link save leaves no half link.
+
+## Open decisions (step 2)
+
+- Hide the fields in the editors only together with the Mac and desktop rows, or keep them visible as read-only.
+- Rewrite a bare `KP2A_URL` to `_1` on save: no (kept as is).
