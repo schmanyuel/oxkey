@@ -412,7 +412,7 @@ impl Vault {
         group_node(self.lock().db.root())
     }
 
-    /// Entries whose title, username, URL, notes or tags contain every whitespace-separated word
+    /// Entries whose title, username, URLs (see `entry_urls`), notes or tags contain every whitespace-separated word
     /// of `query`, case-insensitively, in tree order. The recycle bin is skipped. An empty query
     /// returns nothing.
     pub fn search(&self, query: String) -> Vec<EntrySummary> {
@@ -422,9 +422,10 @@ impl Vault {
         }
         let mut hits = Vec::new();
         self.visit_entries(|e| {
-            let haystack = [fields::TITLE, fields::USERNAME, fields::URL, fields::NOTES]
+            let haystack = [fields::TITLE, fields::USERNAME, fields::NOTES]
                 .iter()
                 .map(|k| field(e, k))
+                .chain(entry_urls(e))
                 .chain(e.tags.iter().cloned())
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -436,10 +437,11 @@ impl Vault {
         hits
     }
 
-    /// Entries for a request from `url` (a web address or a bare domain): those whose URL has the
-    /// same host or a parent domain of it, ignoring `www.`, and the same port (none = default).
-    /// Entries for the exact host come first, then parent-domain ones; tree order in each group.
-    /// Recycle bin skipped. Nothing for an address that is not http(s).
+    /// Entries for a request from `url` (a web address or a bare domain): those with a URL (any of
+    /// `entry_urls`) of the same host or a parent domain of it, ignoring `www.`, and the same
+    /// port (none = default). An entry appears once. Entries with a URL of the exact host come
+    /// first, then parent-domain ones; tree order in each group. Recycle bin skipped. Nothing
+    /// for an address that is not http(s).
     pub fn entries_for_url(&self, url: String) -> Vec<EntrySummary> {
         if self.save_only() {
             return Vec::new();
@@ -449,16 +451,22 @@ impl Vault {
         };
         let mut hits = Vec::new();
         self.visit_entries(|e| {
-            if let Some(site) = url_site(&field(e, fields::URL)).filter(|s| site_matches(s, &page))
-            {
-                hits.push((site.host != page.host, entry_summary(e)));
+            // `Some(true)`: only parent-domain URLs match; one exact-host URL makes it `Some(false)`
+            let parent_only = entry_urls(e)
+                .iter()
+                .filter_map(|u| url_site(u))
+                .filter(|s| site_matches(s, &page))
+                .map(|s| s.host != page.host)
+                .reduce(|a, b| a && b);
+            if let Some(parent) = parent_only {
+                hits.push((parent, entry_summary(e)));
             }
         });
         hits.sort_by_key(|(parent, _)| *parent); // stable
         hits.into_iter().map(|(_, e)| e).collect()
     }
 
-    /// Entries for the Android app `package`: those whose URL is exactly `androidapp://<package>`
+    /// Entries for the Android app `package`: those with a URL (any of `entry_urls`) exactly `androidapp://<package>`
     /// (the KeePass convention of KeePassDX and Keepass2Android; package names are case-sensitive).
     /// No parent matching: a package is an identity, not a domain. Recycle bin skipped, tree order.
     pub fn entries_for_android_app(&self, package: String) -> Vec<EntrySummary> {
@@ -468,7 +476,7 @@ impl Vault {
             return hits;
         }
         self.visit_entries(|e| {
-            if field(e, fields::URL).trim().strip_prefix("androidapp://") == Some(package) {
+            if entry_urls(e).iter().any(|u| u.strip_prefix("androidapp://") == Some(package)) {
                 hits.push(entry_summary(e));
             }
         });
@@ -809,10 +817,12 @@ impl Vault {
         let mut st = self.lock();
         let eid = parse_entry_id(&raw)?;
         let e = live_entry(&st.db, eid).ok_or_else(|| VaultError::NotFound { id: raw.clone() })?;
-        let entry_url = field(&e, fields::URL);
+        let urls = entry_urls(&e);
         let fits = match (&app, &page) {
-            (Some(package), _) => android_package(&entry_url) == Some(package.as_str()),
-            (None, Some(page)) => url_site(&entry_url).is_some_and(|s| site_matches(&s, page)),
+            (Some(package), _) => urls.iter().any(|u| android_package(u) == Some(package.as_str())),
+            (None, Some(page)) => urls
+                .iter()
+                .any(|u| url_site(u).is_some_and(|s| site_matches(&s, page))),
             (None, None) => false,
         };
         if !fits {
@@ -850,19 +860,24 @@ impl Vault {
     }
 
     /// Every entry with a web URL, as the system's AutoFill suggestions (host and username, no
-    /// password). Tree order, recycle bin skipped.
+    /// password): one per distinct site among the entry's URLs (`entry_urls`), so `entry_id`
+    /// can repeat. Tree order, recycle bin skipped.
     pub fn credential_identities(&self) -> Vec<CredentialIdentity> {
         let mut identities = Vec::new();
         if self.save_only() {
             return identities;
         }
         self.visit_entries(|e| {
-            if let Some(site) = url_site(&field(e, fields::URL)) {
-                identities.push(CredentialIdentity {
-                    entry_id: e.id().uuid().to_string(),
-                    host: site.label(),
-                    username: field(e, fields::USERNAME),
-                });
+            let mut hosts = HashSet::new();
+            for site in entry_urls(e).iter().filter_map(|u| url_site(u)) {
+                let host = site.label();
+                if hosts.insert(host.clone()) {
+                    identities.push(CredentialIdentity {
+                        entry_id: e.id().uuid().to_string(),
+                        host,
+                        username: field(e, fields::USERNAME),
+                    });
+                }
             }
         });
         identities
@@ -2038,6 +2053,49 @@ fn field(e: &EntryRef<'_>, name: &str) -> String {
     e.get(name).unwrap_or_default().to_string()
 }
 
+/// Every address of an entry: its `URL`, then the additional URLs of Keepass2Android and
+/// KeePassXC (`KP2A_URL`, then `KP2A_URL_<n>` by number). Keys match case-sensitively and `<n>`
+/// is digits only; other `KP2A_URL*` keys are ignored. Values are trimmed; empty ones and exact
+/// duplicates (first kept) are dropped. Nothing here writes those fields.
+fn entry_urls(e: &EntryRef<'_>) -> Vec<String> {
+    let extra = e
+        .fields
+        .keys()
+        .filter_map(|k| Some((extra_url_number(k)?, k.as_str())))
+        .collect::<Vec<_>>();
+    urls_in_order(&field(e, fields::URL), extra, |k| field(e, k))
+}
+
+/// The position of an additional-URL field: `KP2A_URL` is 0, `KP2A_URL_<n>` is `n`.
+fn extra_url_number(key: &str) -> Option<u32> {
+    let rest = key.strip_prefix("KP2A_URL")?;
+    if rest.is_empty() {
+        return Some(0);
+    }
+    let digits = rest.strip_prefix('_')?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// `main`, then the values of `extra` (number, key) sorted by number and key, cleaned as in `entry_urls`.
+fn urls_in_order(
+    main: &str,
+    mut extra: Vec<(u32, &str)>,
+    value: impl Fn(&str) -> String,
+) -> Vec<String> {
+    extra.sort_unstable();
+    let mut urls: Vec<String> = Vec::new();
+    for v in std::iter::once(main.to_string()).chain(extra.into_iter().map(|(_, k)| value(k))) {
+        let v = v.trim();
+        if !v.is_empty() && !urls.iter().any(|u| u == v) {
+            urls.push(v.to_string());
+        }
+    }
+    urls
+}
+
 /// KeePass' defaults when a file names no icon: key for entries, folder for groups.
 const SAVE_ONLY_KEY: &str = "oxkey_save_only";
 // Binary, not String: the keepass crate reads every CustomData value back as base64 binary.
@@ -2175,6 +2233,39 @@ mod tests {
         assert_eq!(iterations_for(ms(1), one_s), KDF_MAX_ITERATIONS); // very fast machine
         assert_eq!(iterations_for(ms(500), one_s), KDF_MIN_ITERATIONS); // very slow machine
         assert_eq!(iterations_for(std::time::Duration::ZERO, one_s), KDF_MAX_ITERATIONS);
+    }
+
+    #[test]
+    fn extra_url_keys_and_their_order() {
+        for (key, n) in [
+            ("KP2A_URL", Some(0)),
+            ("KP2A_URL_0", Some(0)),
+            ("KP2A_URL_1", Some(1)),
+            ("KP2A_URL_01", Some(1)),
+            ("KP2A_URL_10", Some(10)),
+            ("KP2A_URL_99999999999", None),
+            ("KP2A_URL_", None),
+            ("KP2A_URL_a", None),
+            ("KP2A_URL_-1", None),
+            ("KP2A_URLX", None),
+            ("kp2a_url", None),
+            ("URL", None),
+        ] {
+            assert_eq!(extra_url_number(key), n, "{key}");
+        }
+        let values = |k: &str| format!(" https://{k}.example ");
+        let order = |main: &str, keys: &[&str]| {
+            let extra = keys.iter().filter_map(|k| Some((extra_url_number(k)?, *k))).collect();
+            urls_in_order(main, extra, values)
+        };
+        assert_eq!(
+            order(" https://main.example", &["KP2A_URL_10", "KP2A_URL_2", "KP2A_URL", "KP2A_URL_1", "KP2A_URLX"]),
+            ["https://main.example", "https://KP2A_URL.example", "https://KP2A_URL_1.example", "https://KP2A_URL_2.example", "https://KP2A_URL_10.example"]
+        );
+        assert_eq!(order("", &["KP2A_URL_3", "KP2A_URL_1"]), ["https://KP2A_URL_1.example", "https://KP2A_URL_3.example"]);
+        // an exact duplicate of an earlier address is dropped, the first one stays
+        assert_eq!(urls_in_order("a", vec![(1, "k1"), (2, "k2")], |_| "a".into()), ["a"]);
+        assert!(urls_in_order("  ", vec![(1, "k1")], |_| String::new()).is_empty());
     }
 
     fn open() -> Arc<Vault> {

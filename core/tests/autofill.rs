@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use oxkey_core::{
-    CredentialIdentity, EntryDraft, EntrySummary, LoginCheck, LoginDraft, LoginSaved, Vault,
+    CredentialIdentity, CustomField, EntryDraft, EntrySummary, LoginCheck, LoginDraft, LoginSaved, Vault,
     VaultError,
 };
 
@@ -462,4 +462,164 @@ fn android_app_logins_check_and_save() {
     assert!(v.save_login(login(other, "me", "x", Some(&entry_id))).is_err());
     // a malformed package is not an identity
     assert!(v.check_login("androidapp://bad package".into(), "me".into(), "pw".into(), None).is_err());
+}
+
+// Several URLs per entry: the additional URLs of Keepass2Android and KeePassXC (`KP2A_URL`,
+// `KP2A_URL_<n>`), kept as plain custom fields.
+
+fn add_urls(v: &Vault, title: &str, url: &str, extra: &[(&str, &str)]) -> String {
+    let fields = extra
+        .iter()
+        .map(|(k, val)| CustomField {
+            key: (*k).into(),
+            value: (*val).into(),
+            protected: false,
+        })
+        .collect();
+    v.save_entry(
+        v.root().id,
+        EntryDraft {
+            id: None,
+            title: title.into(),
+            username: "me".into(),
+            password: "pw".into(),
+            url: url.into(),
+            notes: String::new(),
+            custom_fields: Some(fields),
+            tags: None,
+        },
+    )
+    .unwrap()
+}
+
+fn app_titles(v: &Vault, package: &str) -> Vec<String> {
+    v.entries_for_android_app(package.into()).into_iter().map(|e| e.title).collect()
+}
+
+#[test]
+fn an_extra_url_matches_its_site_and_its_app() {
+    let v = open();
+    add_urls(
+        &v,
+        "Shop",
+        "https://shop.example",
+        &[("KP2A_URL", "androidapp://com.shop.app"), ("KP2A_URL_1", "https://shop.example.net/login")],
+    );
+    assert_eq!(titles(&v, "https://shop.example"), ["Shop"]);
+    assert_eq!(titles(&v, "https://shop.example.net"), ["Shop"]);
+    assert_eq!(titles(&v, "https://www.shop.example.net"), ["Shop"]); // parent domain, as for the main URL
+    assert!(titles(&v, "https://shop.example.org").is_empty());
+    assert_eq!(app_titles(&v, "com.shop.app"), ["Shop"]);
+    assert!(app_titles(&v, "com.shop").is_empty());
+    assert!(app_titles(&v, "com.shop.app.pro").is_empty());
+}
+
+#[test]
+fn an_entry_with_two_urls_on_one_site_appears_once_and_ranks_by_its_best_url() {
+    let v = open();
+    add_urls(&v, "A", "https://example.com", &[("KP2A_URL_1", "https://login.example.com")]);
+    add_urls(&v, "B", "https://login.example.com", &[]);
+    add(&v, "C", "me", "https://example.com");
+    // A has an exact-host URL through its extra field, so it is not behind C; tree order inside the group
+    assert_eq!(titles(&v, "https://login.example.com"), ["A", "B", "C"]);
+}
+
+#[test]
+fn only_the_ordered_digit_fields_count_as_extra_urls() {
+    let v = open();
+    add_urls(
+        &v,
+        "Odd",
+        "",
+        &[
+            ("kp2a_url", "https://lower.example"),
+            ("KP2A_URLX", "https://suffix.example"),
+            ("KP2A_URL_", "https://empty.example"),
+            ("KP2A_URL_a", "https://letter.example"),
+            ("KP2A_URL_3", "https://gap.example"),
+            ("KP2A_URL_10", "https://ten.example"),
+        ],
+    );
+    for url in ["lower", "suffix", "empty", "letter"] {
+        assert!(titles(&v, &format!("https://{url}.example")).is_empty(), "{url}");
+    }
+    assert_eq!(titles(&v, "https://gap.example"), ["Odd"]);
+    assert_eq!(titles(&v, "https://ten.example"), ["Odd"]);
+}
+
+#[test]
+fn extra_urls_do_not_get_around_save_only_or_the_recycle_bin() {
+    let v = open();
+    let id = add_urls(&v, "Shop", "", &[("KP2A_URL", "androidapp://com.shop.app"), ("KP2A_URL_1", "https://shop.example")]);
+    v.set_save_only(true);
+    assert!(titles(&v, "https://shop.example").is_empty());
+    assert!(app_titles(&v, "com.shop.app").is_empty());
+    assert!(v.credential_identities().is_empty());
+    v.set_save_only(false);
+    v.delete_entry(id).unwrap();
+    assert!(titles(&v, "https://shop.example").is_empty());
+    assert!(app_titles(&v, "com.shop.app").is_empty());
+}
+
+#[test]
+fn save_and_check_login_fit_through_an_extra_url() {
+    let v = open();
+    let id = add_urls(&v, "Shop", "https://shop.example", &[("KP2A_URL", "androidapp://com.shop.app"), ("KP2A_URL_1", "https://shop.example.net")]);
+    for (url, pw) in [("androidapp://com.shop.app", "app-pw"), ("https://shop.example.net", "net-pw")] {
+        assert!(matches!(
+            v.check_login(url.into(), "me".into(), pw.into(), None).unwrap(),
+            LoginCheck::Changed { .. }
+        ));
+        let saved = v.save_login(login(url, "me", pw, Some(&id))).unwrap();
+        assert!(matches!(saved, LoginSaved::Updated { .. }), "{saved:?}");
+        assert_eq!(v.entry(id.clone()).unwrap().password, pw);
+    }
+    let other = v.save_login(login("androidapp://com.other.app", "me", "x", Some(&id)));
+    assert!(matches!(other, Err(VaultError::InvalidOperation { .. })), "{other:?}");
+}
+
+#[test]
+fn search_finds_an_entry_by_an_extra_url() {
+    let v = open();
+    add_urls(&v, "Shop", "https://shop.example", &[("KP2A_URL_1", "androidapp://com.shop.app")]);
+    assert_eq!(v.search("com.shop.app".into()).len(), 1);
+    assert_eq!(v.search("shop.example".into()).len(), 1);
+    assert!(v.search("com.other".into()).is_empty());
+}
+
+#[test]
+fn identities_are_one_per_distinct_site_of_an_entry() {
+    let v = open();
+    let id = add_urls(
+        &v,
+        "Shop",
+        "https://shop.example",
+        &[("KP2A_URL", "https://www.shop.example/login"), ("KP2A_URL_1", "https://other.example"), ("KP2A_URL_2", "androidapp://com.shop.app")],
+    );
+    let own: Vec<CredentialIdentity> =
+        v.credential_identities().into_iter().filter(|i| i.entry_id == id).collect();
+    let hosts: Vec<&str> = own.iter().map(|i| i.host.as_str()).collect();
+    assert_eq!(hosts, ["shop.example", "other.example"]);
+    let app_only = add_urls(&v, "App only", "androidapp://com.x.y", &[]);
+    assert!(v.credential_identities().iter().all(|i| i.entry_id != app_only));
+}
+
+#[test]
+fn additional_url_fields_survive_a_save_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db.kdbx");
+    let fixture = format!("{}/tests/fixtures/kdbx4-password.kdbx", env!("CARGO_MANIFEST_DIR"));
+    std::fs::copy(fixture, &path).unwrap();
+    let path = path.to_str().unwrap().to_string();
+    let extras = [("KP2A_URL", "https://a.example"), ("KP2A_URL_1", "androidapp://com.a.app"), ("KP2A_URL_3", "https://c.example")];
+    let v = Vault::open(path.clone(), Some("weakbox-test".into()), None).unwrap();
+    let id = add_urls(&v, "Keep", "https://main.example", &extras);
+    v.save().unwrap();
+    let again = Vault::open(path, Some("weakbox-test".into()), None).unwrap();
+    let mut keys: Vec<(String, String)> =
+        again.entry(id).unwrap().custom_fields.into_iter().map(|f| (f.key, f.value)).collect();
+    keys.sort();
+    let want: Vec<(String, String)> = extras.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+    assert_eq!(keys, want);
+    assert_eq!(titles(&again, "https://c.example"), ["Keep"]);
 }

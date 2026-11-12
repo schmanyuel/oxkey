@@ -101,6 +101,17 @@ class AutofillVaultTest {
     }
 
     @Test
+    fun anAppFindsAnEntryThroughAnAdditionalUrl() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            val extra = listOf(uniffi.oxkey_core.CustomField("KP2A_URL_1", "androidapp://com.example.shop", false))
+            v.saveEntry(v.root().id, uniffi.oxkey_core.EntryDraft(null, "Shop", "u", "p", "https://shop.example", "", extra, null))
+            assertEquals(listOf("Shop"), autofill.matchesApp(v, "com.example.shop").map { it.title })
+            assertEquals(listOf("Shop"), autofill.matches(v, "shop.example").map { it.title })
+            assertTrue(autofill.matchesApp(v, "com.example.shop.pro").isEmpty())
+        }
+    }
+
+    @Test
     fun theSchemeOfAnEntryDoesNotDecideTheMatch() {
         // the core matches host and port, like the Mac extension; that the page is https is checked by FormParser
         autofill.open(remember(), "weakbox-test").use { v ->
