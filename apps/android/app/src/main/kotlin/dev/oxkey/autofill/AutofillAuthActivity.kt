@@ -135,10 +135,11 @@ class AutofillAuthActivity : FragmentActivity() {
         ui = AuthUi.Password(busy = true)
         unlocking = lifecycleScope.launch {
             // open, match and close in one go: the vault is not kept while the user picks
+            val linkedHosts = app?.let { verifiedHosts(this@AutofillAuthActivity, it) }.orEmpty()
             val (entries, others) = try {
                 withContext(Dispatchers.Default) {
                     autofill.open(database, password).use { vault ->
-                        (domain?.let { autofill.matches(vault, it) } ?: autofill.matchesApp(vault, app!!)) to autofill.all(vault)
+                        (domain?.let { autofill.matches(vault, it) } ?: autofill.matchesApp(vault, app!!, linkedHosts)) to autofill.all(vault)
                     }
                 }
             } catch (e: CancellationException) {

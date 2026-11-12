@@ -170,7 +170,7 @@ Security notes:
 - [x] Android Autofill for native apps: entries whose URL is `androidapp://<package>` (`Vault::entries_for_android_app`, exact package)
 - [x] Android Autofill for key file databases (the key file is read from its remembered URI, never copied)
 - [x] Android Autofill: inline suggestions (keyboard chip, API 30+, `androidx.autofill`, Apache-2.0)
-- [ ] Android Autofill: link native apps to web URLs, so an entry with a website URL also fills the matching app (via Digital Asset Links / App Links) and the other way round, instead of needing a separate `androidapp://` entry
+- [x] Android Autofill: link native apps to web URLs. A native app also gets the entries of the sites it has verified App Links for (`DomainVerificationManager`, Android 12+, read locally, no network; `verifiedHosts`). The other way round (an `androidapp://` entry in a browser) is not planned: it would need the package list or the network
 - [x] Android Autofill: pick any entry, not only the ones matching the app or site (the sheet always lists the database: matches on top, "Other logins" below, with search; no silent fill; `save_only` still offers nothing)
 - [x] Android Autofill: save new logins (`onSaveRequest` opens a sheet; `check_login`/`save_login` also take `androidapp://<package>`)
 - [x] Windows and Linux: customer vault template. A checkbox when creating a database adds starter groups (servers, network/Wi-Fi, Microsoft 365, mail, admin access, licenses): `Vault::add_customer_template`. Not planned for Mac and Android. Setting `save_only` follows with the flag below

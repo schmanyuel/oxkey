@@ -46,9 +46,16 @@ class AutofillVault(private val store: DatabaseStore) {
     fun matches(vault: Vault, webDomain: String): List<EntryDetail> =
         details(vault, vault.entriesForUrl("https://$webDomain"))
 
-    /** The entries whose URL is `androidapp://<packageName>` (exact package, see the core). */
-    fun matchesApp(vault: Vault, packageName: String): List<EntryDetail> =
-        details(vault, vault.entriesForAndroidApp(packageName))
+    /**
+     * The entries for a native app: those whose URL is `androidapp://<packageName>` (exact package, see the
+     * core), then those for a site the app has verified App Links for ([linkedHosts], see `verifiedHosts`).
+     */
+    fun matchesApp(vault: Vault, packageName: String, linkedHosts: List<String> = emptyList()): List<EntryDetail> =
+        details(
+            vault,
+            (vault.entriesForAndroidApp(packageName) + linkedHosts.flatMap { vault.entriesForUrl("https://$it") })
+                .distinctBy { it.id },
+        )
 
     /**
      * Every login outside the recycle bin (no passwords), for picking one by hand when none matches

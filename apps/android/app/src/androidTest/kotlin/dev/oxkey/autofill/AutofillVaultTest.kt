@@ -88,6 +88,19 @@ class AutofillVaultTest {
     }
 
     @Test
+    fun anAppAlsoGetsTheEntriesOfItsVerifiedSites() {
+        autofill.open(remember(), "weakbox-test").use { v ->
+            val root = v.root().id
+            v.saveEntry(root, uniffi.oxkey_core.EntryDraft(null, "Shop app", "u", "p", "androidapp://com.example.shop", "", null, null))
+            v.saveEntry(root, uniffi.oxkey_core.EntryDraft(null, "Shop site", "u", "p", "https://shop.example", "", null, null))
+            v.saveEntry(root, uniffi.oxkey_core.EntryDraft(null, "Other site", "u", "p", "https://other.example", "", null, null))
+            val titles = autofill.matchesApp(v, "com.example.shop", listOf("shop.example", "www.shop.example")).map { it.title }
+            assertEquals(listOf("Shop app", "Shop site"), titles) // no duplicates, the unrelated site stays out
+            assertEquals(listOf("Shop app"), autofill.matchesApp(v, "com.example.shop").map { it.title })
+        }
+    }
+
+    @Test
     fun theSchemeOfAnEntryDoesNotDecideTheMatch() {
         // the core matches host and port, like the Mac extension; that the page is https is checked by FormParser
         autofill.open(remember(), "weakbox-test").use { v ->
