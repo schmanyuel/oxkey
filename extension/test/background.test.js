@@ -348,6 +348,21 @@ test('save card: a saved login shows "saved", closes on dismiss, ignores a secon
   assert.deepEqual(closes().map(([, m]) => m.token), ['s1']);
 });
 
+test('save card: open asks the app to show the saved entry and closes the card', async () => {
+  answers.save_login = () => ({ kind: 'created', entry_id: 'new1' });
+  const card = await cardFor('s1');
+  card.send({ type: 'open' }); // nothing saved yet
+  await tick();
+  assert.equal(requests.filter((r) => r.type === 'open_entry').length, 0);
+  card.send({ type: 'act', action: 'save', choice: 'root' });
+  await tick();
+  card.send({ type: 'open' });
+  await tick();
+  assert.deepEqual(requests.filter((r) => r.type === 'open_entry').map((r) => r.entry_id), ['new1']);
+  delete answers.save_login;
+  assert.deepEqual(closes().map(([, m]) => m.token), ['s1']);
+});
+
 test('save card: dismiss without a save does nothing; never and later close at once', async () => {
   let card = await cardFor('s2');
   card.send({ type: 'dismiss' });

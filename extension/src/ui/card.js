@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const port = api.runtime.connect({ name: 'card' });
 let view = null;
 
-const HOLD = 1400; // ms the "Saved" state stays; hover pauses it
+const HOLD = 4000; // ms the "Saved" state stays (long enough to reach "Open in Oxkey"); hover or focus pauses it
 let holdTimer = null;
 let done = false;
 
@@ -26,7 +26,7 @@ function showSaved() {
   $('saved').hidden = false;
   $('live').textContent = 'Saved to Oxkey'; // the region exists empty from the start, so this is announced
   port.postMessage({ type: 'resize', height: contentHeight() });
-  // Nothing in the saved view takes focus, so only the pointer can hold it open.
+  // Only the pointer holds it open; the button is for the pointer too (no focus, so Escape/Enter keep their meaning).
   // The pointer is usually still over the card after the click on Save, so the hold always starts.
   document.documentElement.addEventListener('mouseenter', () => clearTimeout(holdTimer));
   document.documentElement.addEventListener('mouseleave', startHold);
@@ -45,6 +45,8 @@ function act(action, e) {
   const point = e?.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined;
   port.postMessage({ type: 'act', action, choice: $('choice').value, point });
 }
+
+$('open').addEventListener('click', (e) => { if (e.isTrusted) port.postMessage({ type: 'open' }); });
 
 for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['never', 'never'], ['later', 'later']]) {
   $(id).addEventListener('click', (e) => { if (e.isTrusted) act(action, e); });

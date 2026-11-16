@@ -93,6 +93,11 @@ final class BrowserService {
             openGenerator: { [weak self] in
                 NSApp.activate()
                 self?.openWindow?("generator")
+            },
+            openEntry: { [weak self] id in
+                NSApp.activate()
+                self?.openWindow?("main")
+                session.show(entryId: id)
             })
         socket = BrowserSocket(
             path: BridgePaths.socket,

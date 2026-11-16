@@ -17,6 +17,7 @@ final class BrowserBridgeTests: XCTestCase {
     /// Answer of the Touch ID prompt for a passkey sign-in.
     private var owner = true
     private var nextId = 0
+    private var opened: [String] = []
 
     override func setUp() async throws {
         session = await unlocked(try tempCopy())
@@ -28,6 +29,7 @@ final class BrowserBridgeTests: XCTestCase {
                 return self.approve
             },
             openMainWindow: {}, openGenerator: {},
+            openEntry: { self.opened.append($0) },
             confirmOwner: { _ in self.owner }, defaults: defaults)
         connection = BrowserBridge.Connection()
     }
@@ -287,6 +289,15 @@ final class BrowserBridgeTests: XCTestCase {
         try await expect("site_mismatch", "credentials", ["entry_id": noURL, "url": "https://example.com"])
         let loose = try await result("credentials", ["entry_id": noURL, "url": "https://example.com", "confirmed": true])
         XCTAssertEqual(loose["password"] as? String, "Loose-secret")
+    }
+
+    func testOpenEntryShowsItInTheApp() async throws {
+        let id = try addEntry("Example", url: "https://example.com")
+        try await authenticate()
+        _ = try await result("open_entry", ["entry_id": id])
+        XCTAssertEqual(opened, [id])
+        try await expect("not_found", "open_entry", ["entry_id": "00000000-0000-0000-0000-000000000000"])
+        XCTAssertEqual(opened, [id])
     }
 
     func testCredentialsForEntryInRecycleBinIsNotFound() async throws {

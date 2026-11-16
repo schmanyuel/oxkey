@@ -244,7 +244,10 @@ async function checkLogin({ url, username, password, generatedId }, options) {
     await client.request('save_login', { url, username, password, entry_id: check.entry_id }, options);
     return null;
   }
-  if (check.kind === 'new') check.groups = (await client.request('groups', {}, options)).root;
+  if (check.kind === 'new') {
+    check.groups = (await client.request('groups', {}, options)).root;
+    check.last_group = (await api.storage.local.get('lastGroup')).lastGroup;
+  }
   return check;
 }
 
@@ -313,18 +316,20 @@ const cardView = (login, error = null) => (
 // True when the choice was applied. With `onSaved`, a saved login calls it instead of closing the card.
 async function decide(login, m, report, onSaved) {
   const { kind, candidates = [], generated_id: generatedId } = login.check;
+  let savedId;
   if (m.action === 'save') {
     const target = kind === 'new' ? {}
       : { entry_id: (candidates.find((c) => c.id === m.choice) ?? candidates[0])?.id };
     if (kind === 'new' && typeof m.choice === 'string') target.group_id = m.choice;
     try {
-      await client.request('save_login', { url: login.url, username: login.username, password: login.password, ...target });
+      ({ entry_id: savedId } = await client.request('save_login', { url: login.url, username: login.username, password: login.password, ...target }));
     } catch (e) {
       const state = failState(e.code);
       if (state === 'locked') client.request('unlock').catch(() => {});
       report(state);
       return false;
     }
+    if (target.group_id) await api.storage.local.set({ lastGroup: target.group_id });
     if (kind === 'replaces_existing') {
       // `denied` after a lock in between: the generated entry stays, no error.
       await client.request('discard_entry', { entry_id: generatedId }).catch(() => {});
@@ -344,7 +349,7 @@ async function decide(login, m, report, onSaved) {
     if (m.action === 'later') list[i].card = false; // stays reachable in the popup
     else list.splice(i, 1);
   });
-  if (m.action === 'save' && onSaved) onSaved();
+  if (m.action === 'save' && onSaved) onSaved(savedId);
   else closeCard(login);
   return true;
 }
@@ -355,6 +360,7 @@ function cardPort(port, sender) {
   let login = null;
   let busy = false;
   let saved = false; // the "Saved" view shows; the card closes on `dismiss`
+  let savedId = null;
   port.onMessage.addListener(async (m) => {
     if (m?.type === 'hello' && !login) {
       // The card shows again after each navigation, so a token is claimed once per card page.
@@ -366,6 +372,10 @@ function cardPort(port, sender) {
     if (!login) return;
     if (m.type === 'resize' && Number.isFinite(m.height)) {
       api.tabs.sendMessage(login.tab, { type: 'card-resize', token: login.id, height: m.height }, { frameId: 0 }).catch(() => {});
+    } else if (m.type === 'open' && saved && savedId) {
+      client.request('open_entry', { entry_id: savedId }).catch(() => {});
+      saved = false;
+      closeCard(login);
     } else if (m.type === 'dismiss') {
       if (saved) { saved = false; closeCard(login); }
     } else if (m.type === 'act' && !busy) {
@@ -376,8 +386,9 @@ function cardPort(port, sender) {
         if (m.point && await api.tabs.sendMessage(login.tab, verify, { frameId: 0 }).catch(() => false) !== true) return;
         await decide(login, m, (error) => {
           try { port.postMessage(cardView(login, error)); } catch { /* card closed */ }
-        }, () => {
-          saved = true; // `busy` stays set: no second save
+        }, (id) => {
+          saved = true;
+          savedId = id; // `busy` stays set: no second save
           try { port.postMessage({ type: 'view', done: 'saved' }); } catch { closeCard(login); }
         });
       } finally {

@@ -176,7 +176,7 @@ make android-install   # installs the debug build on the connected phone or emul
 
 ## Browser extension
 
-Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. A fill is confirmed on the field icon with a brief ring, and the save card shows "Saved to Oxkey" before it closes. Reduce motion turns the animations off. The extension never holds a copy of your database: it talks to the running Oxkey app (Mac, Windows or Linux) over native messaging.
+Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. A fill is confirmed on the field icon with a brief ring, and the save card shows "Saved to Oxkey" with an "Open in Oxkey" button (groups by full path, the last one preselected; entries show their icons as transparent PNGs) before it closes. Reduce motion turns the animations off. The extension never holds a copy of your database: it talks to the running Oxkey app (Mac, Windows or Linux) over native messaging.
 
 ```sh
 make extension   # builds target/extension/chromium/ and the Firefox zip

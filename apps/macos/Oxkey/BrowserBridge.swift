@@ -31,6 +31,7 @@ final class BrowserBridge {
     private let confirmPairing: (_ browser: String, _ code: String) async -> Bool
     private let openMainWindow: () -> Void
     private let openGenerator: () -> Void
+    private let openEntry: (_ id: String) -> Void
     private let confirmOwner: (_ reason: String) async -> Bool
     private let defaults: UserDefaults
     /// Off: the extension falls back to the browser's own passkey dialog (it treats "invalid" and an empty list as "not here").
@@ -64,6 +65,7 @@ final class BrowserBridge {
     init(session: VaultSession, pairing: BrowserPairing,
          confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
          openMainWindow: @escaping () -> Void, openGenerator: @escaping () -> Void,
+         openEntry: @escaping (_ id: String) -> Void = { _ in },
          confirmOwner: @escaping (_ reason: String) async -> Bool = { await TouchIDStore.confirmOwner(reason: $0) },
          defaults: UserDefaults = .standard) {
         self.confirmOwner = confirmOwner
@@ -72,6 +74,7 @@ final class BrowserBridge {
         self.confirmPairing = confirmPairing
         self.openMainWindow = openMainWindow
         self.openGenerator = openGenerator
+        self.openEntry = openEntry
         self.defaults = defaults
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         encoder.keyEncodingStrategy = .convertToSnakeCase
@@ -266,6 +269,10 @@ final class BrowserBridge {
             return CreatedReply(try session.createPasskey(
                 url: url, rpId: rpId, rpName: r.rpName ?? "", userName: r.userName ?? "",
                 userHandle: r.userHandle ?? ""))
+        case "open_entry":
+            let entry = try entry(r, checkSite: false)
+            openEntry(entry.id)
+            return [String: String]()
         case "discard_entry":
             let id = try need(r.entryId)
             guard created.contains(id) else { throw Failure.denied }

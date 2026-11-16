@@ -125,10 +125,11 @@ const SAVE_ERRORS = {
 
 const WEAK_NOTE = 'This password contains the site\'s name, which is easy to guess. Consider a generated one.';
 
-// Group tree as select options, children indented under their parent.
-export const groupOptions = (group, depth = 0) => [
-  [group.id, '  '.repeat(depth) + group.name],
-  ...group.children.flatMap((child) => groupOptions(child, depth + 1)),
+// Group tree as select options in tree order, each labelled with its full path below the root
+// ("Internet › Shopping"), so a nested group is unambiguous and type-ahead finds it by name.
+export const groupOptions = (group, path = []) => [
+  [group.id, path.length ? path.join(' › ') : group.name],
+  ...group.children.flatMap((child) => groupOptions(child, [...path, child.name])),
 ];
 
 // view: {site, username, check, error}
@@ -144,7 +145,8 @@ export function renderChoices(view) {
     : candidates.map((c) => [c.id, c.username ? `${c.title} · ${c.username}` : c.title]);
   const keep = $('choice').value;
   $('choice').replaceChildren(...options.map(([id, label]) => new Option(label, id)));
-  if (keep && options.some(([id]) => id === keep)) $('choice').value = keep;
+  const want = keep || (kind === 'new' ? view.check.last_group : '');
+  if (want && options.some(([id]) => id === want)) $('choice').value = want;
   $('keep').hidden = kind !== 'replaces_existing';
   const note = SAVE_ERRORS[view.error] ?? (view.weak ? WEAK_NOTE : '');
   $('error').hidden = !note;
