@@ -200,7 +200,10 @@ function dropdownPort(port, sender) {
     const to = { frameId: rec.frameId };
     if (m.type === 'reload') send(rec);
     else if (m.type === 'fill' && typeof m.entry_id === 'string') fillFromDropdown(token, rec, m);
-    else if (m.type === 'close') api.tabs.sendMessage(rec.tab, { type: 'dropdown-close', token }, to).catch(() => {});
+    else if (m.type === 'open' && typeof m.entry_id === 'string') {
+      client.request('open_entry', { entry_id: m.entry_id }).catch(() => {});
+      api.tabs.sendMessage(rec.tab, { type: 'dropdown-close', token }, to).catch(() => {});
+    } else if (m.type === 'close') api.tabs.sendMessage(rec.tab, { type: 'dropdown-close', token }, to).catch(() => {});
     else if (m.type === 'resize' && Number.isFinite(m.height)) {
       api.tabs.sendMessage(rec.tab, { type: 'dropdown-resize', token, height: m.height }, to).catch(() => {});
     }

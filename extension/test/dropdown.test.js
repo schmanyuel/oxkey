@@ -10,7 +10,8 @@ globalThis.window = window;
 globalThis.document = window.document;
 globalThis.location = window.location;
 let deliver;
-globalThis.chrome = { runtime: { connect: () => ({ postMessage() {}, onMessage: { addListener: (l) => { deliver = l; } } }) } };
+const sent = [];
+globalThis.chrome = { runtime: { connect: () => ({ postMessage: (m) => sent.push(m), onMessage: { addListener: (l) => { deliver = l; } } }) } };
 const realSetInterval = globalThis.setInterval;
 globalThis.setInterval = () => 0; // the OTP ticker would keep node alive
 await import('../src/ui/dropdown.js');
@@ -27,4 +28,20 @@ test('state fade restarts only when the state value changes', () => {
   view('locked'); assert.equal(restarts, 2);
   view('locked'); assert.equal(restarts, 2);
   assert.equal(v, '');
+});
+
+test('cmd+e opens the selected login in Oxkey, but not for generated passwords', () => {
+  const view = (kind) => deliver({ type: 'view', site: 'example.com', kind, state: 'ready',
+    entries: [{ id: 'e1', title: 'Example', username: 'me' }] });
+  const press = (init) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'e', cancelable: true, ...init }));
+  view('login');
+  sent.length = 0;
+  press({});
+  assert.equal(sent.some((m) => m.type === 'open'), false, 'plain e does nothing');
+  press({ metaKey: true });
+  assert.deepEqual(sent.filter((m) => m.type === 'open'), [{ type: 'open', entry_id: 'e1' }]);
+  view('new-password');
+  sent.length = 0;
+  press({ metaKey: true });
+  assert.equal(sent.some((m) => m.type === 'open'), false);
 });

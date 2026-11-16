@@ -23,6 +23,7 @@ function render() {
   $('http').hidden = !view.http;
   $('fill-hint').textContent = gen ? 'fill and save' : 'fill';
   $('reroll-hint').hidden = !gen;
+  $('open-hint').hidden = gen;
   list.setAttribute('aria-label', otp ? `One-time codes for ${view.site}`
     : gen ? `Generate a password for ${view.site}` : `Logins for ${view.site}`);
   renderRows(list, view.entries.map((e) => ({
@@ -62,6 +63,12 @@ port.onMessage.addListener((m) => {
 document.addEventListener('keydown', (e) => {
   if (navigate(list, e)) return;
   if (e.key === 'Enter') { e.preventDefault(); fill(selected(list)); }
+  // ⌘E (Ctrl+E elsewhere) shows the selected login in the Oxkey app.
+  if (e.key.toLowerCase() === 'e' && (e.metaKey || e.ctrlKey) && !e.altKey && view?.kind !== 'new-password') {
+    e.preventDefault();
+    const li = selected(list);
+    if (li) port.postMessage({ type: 'open', entry_id: li.dataset.id });
+  }
   if (e.key.toLowerCase() === 'r' && view?.kind === 'new-password' && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
     port.postMessage({ type: 'reload' }); // new previews
