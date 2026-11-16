@@ -14,6 +14,7 @@
     }
     input:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -1px; }
     #q { flex: 1; }
+    #open { white-space: nowrap; }
     #add { width: 30px; padding: 0; justify-content: center; }
     #add svg { width: 12px; height: 12px; }
     #list { max-height: 330px; overflow-y: auto; padding: 0 5px 5px; }
@@ -69,6 +70,7 @@
     <div class="top">
       <input id="q" type="search" placeholder="Search Oxkey" aria-label="Search Oxkey" aria-controls="list"
         autocomplete="off" spellcheck="false" autofocus>
+      <button id="open" class="btn" title="Open in Oxkey (⌘E)">Open in Oxkey</button>
       <button id="add" class="btn" title="New entry (⌘N)" aria-label="New entry"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     </div>
     <div id="confirm" class="warnline" role="alert" hidden>
@@ -108,6 +110,7 @@
       <div class="buttons">
         <button id="primary" class="btn pri"><span id="primary-label">Save</span> <kbd>↵</kbd></button>
         <button id="keep" class="btn" hidden>Keep both</button>
+        <button id="open-login" class="btn">Open in Oxkey</button>
         <button id="never" class="btn">Never here</button>
         <button id="later" class="btn">Later</button>
       </div>

@@ -311,6 +311,15 @@ async function recheckPending() {
   }
 }
 
+// Before saving: show the entry the card would update (the picked candidate), or for a new login
+// Oxkey's search for the site, to merge it into an existing entry by hand.
+async function openLogin(login, choice) {
+  const { kind, candidates = [] } = login.check;
+  const id = kind === 'new' ? null : (candidates.find((c) => c.id === choice) ?? candidates[0])?.id;
+  if (id) await client.request('open_entry', { entry_id: id });
+  else await client.request('open_search', { query: new URL(login.url).host.replace(/^www\./, '') });
+}
+
 const cardView = (login, error = null) => (
   { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error,
     ...(mentionsSite(login.url, login.password) ? { weak: true } : {}) });
@@ -375,6 +384,8 @@ function cardPort(port, sender) {
     if (!login) return;
     if (m.type === 'resize' && Number.isFinite(m.height)) {
       api.tabs.sendMessage(login.tab, { type: 'card-resize', token: login.id, height: m.height }, { frameId: 0 }).catch(() => {});
+    } else if (m.type === 'open_login' && !saved) {
+      openLogin(login, m.choice).catch(() => {});
     } else if (m.type === 'open' && saved && savedId) {
       client.request('open_entry', { entry_id: savedId }).catch(() => {});
       saved = false;
@@ -465,8 +476,15 @@ const POPUP = {
     p.post({ type: 'filled' });
   },
 
-  async open(p, { entry_id: id }) {
+  // An entry, or Oxkey's search for `query` (what the popup shows when nothing is selected).
+  async open(p, { entry_id: id, query }) {
     if (isId(id)) await client.request('open_entry', { entry_id: id });
+    else await client.request('open_search', { query: typeof query === 'string' ? query : '' });
+  },
+
+  async open_login(p, { id, choice }) {
+    const login = await withPending((list) => list.find((x) => x.id === id && x.check));
+    if (login) await openLogin(login, choice).catch(() => {});
   },
 
   async copy(p, { entry_id: id, field }) {

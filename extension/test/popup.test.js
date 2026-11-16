@@ -51,6 +51,8 @@ test('lists this site, recent and pending; Enter fills, a mismatch asks first, C
 
   key('e', { metaKey: true });
   assert.deepEqual(sent.at(-1), { type: 'open', entry_id: 'e2' });
+  $('open').click();
+  assert.deepEqual(sent.at(-1), { type: 'open', entry_id: 'e2' }, 'the button does the same');
 });
 
 test('a locked status event clears the entries at once', async () => {

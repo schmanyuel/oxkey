@@ -193,6 +193,13 @@ port.onMessage.addListener((m) => {
   }
 });
 
+// The selected entry in Oxkey; without one, Oxkey's search for the query.
+function openInOxkey() {
+  const item = items.get(selected(list)?.dataset.id);
+  port.postMessage(item && !item.pending ? { type: 'open', entry_id: item.id } : { type: 'open', query: $('q').value });
+  window.close();
+}
+
 function mainKey(e) {
   if (confirming) {
     if (e.key === 'Enter') { e.preventDefault(); fill(confirming, true); return; }
@@ -208,10 +215,9 @@ function mainKey(e) {
   } else if (e.metaKey && key === 'n') {
     e.preventDefault();
     port.postMessage({ type: 'form' });
-  } else if (e.metaKey && key === 'e' && item && !item.pending) {
+  } else if (e.metaKey && key === 'e') {
     e.preventDefault();
-    port.postMessage({ type: 'open', entry_id: item.id });
-    window.close();
+    openInOxkey();
   } else if (e.metaKey && COPY[key] && item && !item.pending) {
     // Cmd+C on selected search text copies that text.
     if (key === 'c' && $('q').selectionStart !== $('q').selectionEnd) return;
@@ -255,6 +261,8 @@ list.addEventListener('click', (e) => {
   activate(items.get(li.dataset.id));
 });
 
+$('open').addEventListener('click', openInOxkey);
+$('open-login').addEventListener('click', () => port.postMessage({ type: 'open_login', id: choosing, choice: $('choice').value }));
 $('add').addEventListener('click', () => port.postMessage({ type: 'form' }));
 $('f-reroll').addEventListener('click', () => port.postMessage({ type: 'generate' }));
 $('f-cancel').addEventListener('click', () => show('main'));

@@ -363,6 +363,23 @@ test('save card: open asks the app to show the saved entry and closes the card',
   assert.deepEqual(closes().map(([, m]) => m.token), ['s1']);
 });
 
+test('save card: open before saving shows the picked entry, or searches the site for a new login', async () => {
+  const card = await cardFor('s1');
+  requests.length = 0;
+  card.send({ type: 'open_login', choice: 'root' });
+  await tick();
+  assert.deepEqual(requests.map((r) => [r.type, r.query]), [['open_search', 'example.com']]);
+  session.data.pending[0].check = { kind: 'changed', candidates: [{ id: 'c1' }, { id: 'c2' }] };
+  const second = connect('card', 'chrome-extension://ext/card.html', { id: 9 });
+  second.send({ type: 'hello', token: 's1' });
+  await tick();
+  requests.length = 0;
+  second.send({ type: 'open_login', choice: 'c2' });
+  await tick();
+  assert.deepEqual(requests.map((r) => [r.type, r.entry_id]), [['open_entry', 'c2']]);
+  assert.equal(closes().length, 0, 'the card stays so the login can still be saved');
+});
+
 test('save card: dismiss without a save does nothing; never and later close at once', async () => {
   let card = await cardFor('s2');
   card.send({ type: 'dismiss' });

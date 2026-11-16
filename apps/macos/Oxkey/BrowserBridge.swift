@@ -32,6 +32,7 @@ final class BrowserBridge {
     private let openMainWindow: () -> Void
     private let openGenerator: () -> Void
     private let openEntry: (_ id: String) -> Void
+    private let openSearch: (_ query: String) -> Void
     private let confirmOwner: (_ reason: String) async -> Bool
     private let defaults: UserDefaults
     /// Off: the extension falls back to the browser's own passkey dialog (it treats "invalid" and an empty list as "not here").
@@ -66,6 +67,7 @@ final class BrowserBridge {
          confirmPairing: @escaping (_ browser: String, _ code: String) async -> Bool,
          openMainWindow: @escaping () -> Void, openGenerator: @escaping () -> Void,
          openEntry: @escaping (_ id: String) -> Void = { _ in },
+         openSearch: @escaping (_ query: String) -> Void = { _ in },
          confirmOwner: @escaping (_ reason: String) async -> Bool = { await TouchIDStore.confirmOwner(reason: $0) },
          defaults: UserDefaults = .standard) {
         self.confirmOwner = confirmOwner
@@ -75,6 +77,7 @@ final class BrowserBridge {
         self.openMainWindow = openMainWindow
         self.openGenerator = openGenerator
         self.openEntry = openEntry
+        self.openSearch = openSearch
         self.defaults = defaults
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         encoder.keyEncodingStrategy = .convertToSnakeCase
@@ -272,6 +275,9 @@ final class BrowserBridge {
         case "open_entry":
             let entry = try entry(r, checkSite: false)
             openEntry(entry.id)
+            return [String: String]()
+        case "open_search":
+            openSearch(r.query ?? "")
             return [String: String]()
         case "discard_entry":
             let id = try need(r.entryId)

@@ -98,6 +98,12 @@ final class BrowserService {
                 NSApp.activate()
                 self?.openWindow?("main")
                 session.show(entryId: id)
+            },
+            openSearch: { [weak self] query in
+                NSApp.activate()
+                self?.openWindow?("main")
+                session.selectedGroupId = VaultSession.allEntriesId
+                session.searchText = query
             })
         socket = BrowserSocket(
             path: BridgePaths.socket,

@@ -46,6 +46,7 @@ function act(action, e) {
   port.postMessage({ type: 'act', action, choice: $('choice').value, point });
 }
 
+$('open-login').addEventListener('click', (e) => { if (e.isTrusted) port.postMessage({ type: 'open_login', choice: $('choice').value }); });
 $('open').addEventListener('click', (e) => { if (e.isTrusted) port.postMessage({ type: 'open' }); });
 
 for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['never', 'never'], ['later', 'later']]) {

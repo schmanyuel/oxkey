@@ -18,6 +18,7 @@ final class BrowserBridgeTests: XCTestCase {
     private var owner = true
     private var nextId = 0
     private var opened: [String] = []
+    private var searched: [String] = []
 
     override func setUp() async throws {
         session = await unlocked(try tempCopy())
@@ -30,6 +31,7 @@ final class BrowserBridgeTests: XCTestCase {
             },
             openMainWindow: {}, openGenerator: {},
             openEntry: { self.opened.append($0) },
+            openSearch: { self.searched.append($0) },
             confirmOwner: { _ in self.owner }, defaults: defaults)
         connection = BrowserBridge.Connection()
     }
@@ -298,6 +300,12 @@ final class BrowserBridgeTests: XCTestCase {
         XCTAssertEqual(opened, [id])
         try await expect("not_found", "open_entry", ["entry_id": "00000000-0000-0000-0000-000000000000"])
         XCTAssertEqual(opened, [id])
+    }
+
+    func testOpenSearchPassesTheQuery() async throws {
+        try await authenticate()
+        _ = try await result("open_search", ["query": "example.com"])
+        XCTAssertEqual(searched, ["example.com"])
     }
 
     func testCredentialsForEntryInRecycleBinIsNotFound() async throws {
