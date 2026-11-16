@@ -11,6 +11,7 @@ struct EntryEditorView: View {
     @State private var username: String
     @State private var password: String
     @State private var url: String
+    @State private var extraUrls: [UrlDraft]
     @State private var tags: String
     @State private var notes: String
     @State private var customFields: [FieldDraft]
@@ -36,9 +37,10 @@ struct EntryEditorView: View {
         _username = State(initialValue: e?.username ?? "")
         _password = State(initialValue: e?.password ?? "")
         _url = State(initialValue: e?.url ?? "")
+        _extraUrls = State(initialValue: (e?.extraUrls ?? []).map { UrlDraft(text: $0) })
         _notes = State(initialValue: e?.notes ?? "")
         let fields = e?.customFields ?? []
-        _customFields = State(initialValue: fields.filter { !isTotpField(key: $0.key) }.map(FieldDraft.init))
+        _customFields = State(initialValue: fields.filter { !isTotpField(key: $0.key) && !isExtraUrlKey(key: $0.key) }.map(FieldDraft.init))
         _totpFields = State(initialValue: fields.filter { isTotpField(key: $0.key) })
     }
 
@@ -75,7 +77,22 @@ struct EntryEditorView: View {
                             }
                         }
                 }
-                TextField("URL", text: $url)
+                LabeledContent("URL") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("URL", text: $url).labelsHidden()
+                        ForEach($extraUrls) { $extra in
+                            HStack {
+                                TextField("Additional URL", text: $extra.text, prompt: Text("https:// or androidapp://"))
+                                    .labelsHidden()
+                                Button { extraUrls.removeAll { $0.id == extra.id } } label: { Image(systemName: "minus.circle") }
+                                    .buttonStyle(.borderless)
+                                    .help("Remove URL")
+                            }
+                        }
+                        Button { extraUrls.append(UrlDraft(text: "")) } label: { Label("Add URL", systemImage: "plus") }
+                            .buttonStyle(.borderless)
+                    }
+                }
                 TextField("Tags", text: $tags, prompt: Text("Comma-separated"))
                 LabeledContent("Notes") {
                     TextEditor(text: $notes)
@@ -187,7 +204,7 @@ struct EntryEditorView: View {
     private func save() {
         let draft = EntryDraft(id: request.entry?.id, title: title, username: username, password: password,
                                url: url, notes: notes, customFields: customFieldList,
-                               tags: tags == initialTags ? nil : [tags])
+                               tags: tags == initialTags ? nil : [tags], extraUrls: extraUrls.map(\.text))
         do {
             let id = try session.saveEntry(groupId: request.groupId, draft: draft)
             dismiss()
@@ -198,6 +215,12 @@ struct EntryEditorView: View {
             self.error = VaultSession.message(for: error)
         }
     }
+}
+
+/// One row of the additional URLs; the core trims, de-duplicates and drops empty ones.
+private struct UrlDraft: Identifiable {
+    let id = UUID()
+    var text: String
 }
 
 extension EntryEditorView {

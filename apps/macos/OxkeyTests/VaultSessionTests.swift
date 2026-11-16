@@ -209,6 +209,17 @@ final class VaultSessionTests: XCTestCase {
         XCTAssertNotNil(session.entry(id: id))
     }
 
+    func testExtraUrlsRoundTripAndStayOutOfCustomFields() async throws {
+        let session = await unlocked(try tempCopy())
+        let root = try XCTUnwrap(session.root)
+        let id = try session.saveEntry(groupId: root.id, draft: EntryDraft(
+            id: nil, title: "Multi", username: "", password: "", url: "https://a.example", notes: "",
+            extraUrls: ["https://b.example", " androidapp://dev.b ", "https://b.example"]))
+        let e = try XCTUnwrap(session.entry(id: id))
+        XCTAssertEqual(e.extraUrls, ["https://b.example", "androidapp://dev.b"])
+        XCTAssertFalse(e.customFields.filter { !isExtraUrlKey(key: $0.key) }.contains { $0.key.hasPrefix("KP2A_URL") })
+    }
+
     func testAllEntriesIncludesRootEntriesAndSkipsRecycleBin() async throws {
         let session = await unlocked(try tempCopy())
         let root = try XCTUnwrap(session.root)

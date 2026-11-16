@@ -25,8 +25,9 @@ struct EntryDetailView: View {
                     FieldRow(label: "Password", value: entry.password, isSecret: true)
                     TotpRow(fields: entry.customFields)
                     FieldRow(label: "URL", value: entry.url)
+                    ForEach(entry.extraUrls, id: \.self) { FieldRow(label: "URL", value: $0) }
                     // TOTP settings show as the one-time code, not as raw fields
-                    ForEach(entry.customFields.filter { !isTotpField(key: $0.key) }, id: \.key) { field in
+                    ForEach(entry.customFields.filter { !isTotpField(key: $0.key) && !isExtraUrlKey(key: $0.key) }, id: \.key) { field in
                         FieldRow(label: field.key, value: field.value, isSecret: field.protected)
                     }
                 }
@@ -286,8 +287,9 @@ private struct HistoryVersionView: View {
                         FieldRow(label: "Username", value: entry.username)
                         FieldRow(label: "Password", value: entry.password, isSecret: true)
                         FieldRow(label: "URL", value: entry.url)
+                        ForEach(entry.extraUrls, id: \.self) { FieldRow(label: "URL", value: $0) }
                         // TOTP settings show as the one-time code, not as raw fields
-                        ForEach(entry.customFields.filter { !isTotpField(key: $0.key) }, id: \.key) { field in
+                        ForEach(entry.customFields.filter { !isTotpField(key: $0.key) && !isExtraUrlKey(key: $0.key) }, id: \.key) { field in
                             FieldRow(label: field.key, value: field.value, isSecret: field.protected)
                         }
                     }
