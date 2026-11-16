@@ -208,6 +208,10 @@ function mainKey(e) {
   } else if (e.metaKey && key === 'n') {
     e.preventDefault();
     port.postMessage({ type: 'form' });
+  } else if (e.metaKey && key === 'e' && item && !item.pending) {
+    e.preventDefault();
+    port.postMessage({ type: 'open', entry_id: item.id });
+    window.close();
   } else if (e.metaKey && COPY[key] && item && !item.pending) {
     // Cmd+C on selected search text copies that text.
     if (key === 'c' && $('q').selectionStart !== $('q').selectionEnd) return;

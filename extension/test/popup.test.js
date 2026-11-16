@@ -48,6 +48,9 @@ test('lists this site, recent and pending; Enter fills, a mismatch asks first, C
 
   key('b', { metaKey: true });
   assert.deepEqual(sent.at(-1), { type: 'copy', entry_id: 'e2', field: 'username' });
+
+  key('e', { metaKey: true });
+  assert.deepEqual(sent.at(-1), { type: 'open', entry_id: 'e2' });
 });
 
 test('a locked status event clears the entries at once', async () => {

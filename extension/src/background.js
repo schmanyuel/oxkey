@@ -465,6 +465,10 @@ const POPUP = {
     p.post({ type: 'filled' });
   },
 
+  async open(p, { entry_id: id }) {
+    if (isId(id)) await client.request('open_entry', { entry_id: id });
+  },
+
   async copy(p, { entry_id: id, field }) {
     if (!isId(id) || !['username', 'password', 'totp'].includes(field)) return;
     try {
