@@ -82,6 +82,7 @@ kbd {
   flex: none; width: 24px; height: 24px; border-radius: 6px; background: var(--tile); color: var(--tile-ink);
   display: grid; place-items: center; font-size: 11px; font-weight: 650;
 }
+img.tile { background: none; object-fit: contain; }
 .ox-text { min-width: 0; flex: 1; }
 .ox-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ox-sub { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

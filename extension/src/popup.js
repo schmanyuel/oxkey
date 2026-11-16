@@ -86,7 +86,7 @@ function render() {
       items.set(item.id, item);
       rows.push(item.pending
         ? { id: item.id, title: item.site, sub: item.username || '(no username)' }
-        : { id: item.id, title: item.title, sub: item.username });
+        : { id: item.id, title: item.title, icon: item.icon, sub: item.username });
     }
   }
   renderRows(list, rows);

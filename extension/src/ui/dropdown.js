@@ -26,7 +26,7 @@ function render() {
   list.setAttribute('aria-label', otp ? `One-time codes for ${view.site}`
     : gen ? `Generate a password for ${view.site}` : `Logins for ${view.site}`);
   renderRows(list, view.entries.map((e) => ({
-    id: e.id, title: e.title, sub: e.preview ?? e.username, mono: e.preview !== undefined, plain: gen,
+    id: e.id, title: e.title, icon: e.icon, sub: e.preview ?? e.username, mono: e.preview !== undefined, plain: gen,
     ...(otp && e.totp ? { code: e.totp.code, remaining: e.totp.remaining, period: e.totp.period } : {}),
   })));
   let message = STATES[view.state];

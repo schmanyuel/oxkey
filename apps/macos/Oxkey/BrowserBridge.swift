@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import OxkeyKit
 
@@ -192,11 +193,11 @@ final class BrowserBridge {
         // 3. the open database
         switch r.type {
         case "entries_for_url":
-            return Entries(session.entriesForURL(try need(r.url)))
+            return Entries(session.entriesForURL(try need(r.url)), icon: iconURI)
         case "search":
-            return Entries(session.search(try need(r.query)).prefix(50))
+            return Entries(session.search(try need(r.query)).prefix(50), icon: iconURI)
         case "recent":
-            return Entries(recentEntries())
+            return Entries(recentEntries(), icon: iconURI)
         case "credentials":
             let entry = try entry(r, checkSite: true)
             remember(entry.id)
@@ -298,6 +299,30 @@ final class BrowserBridge {
     }
 
     /// `recent` as summaries, without entries deleted since.
+    private var iconCache: [EntryIcon: String] = [:]
+
+    /// The entry icon as a transparent PNG data URI (the extension shows it as an `<img>`), nil
+    /// for the default key icon. Built-in icons are the app's SF Symbols in the accent orange.
+    private func iconURI(_ icon: EntryIcon) -> String? {
+        if icon == .builtin(index: 0) { return nil }
+        if let cached = iconCache[icon] { return cached }
+        let image: NSImage?
+        switch icon {
+        case .custom(let id):
+            image = session.iconImage(id: id)
+        case .builtin(let index):
+            let orange = NSColor(red: 1, green: 0.604, blue: 0.302, alpha: 1)
+            let config = NSImage.SymbolConfiguration(pointSize: 96, weight: .regular)
+                .applying(.init(paletteColors: [orange]))
+            image = NSImage(systemSymbolName: EntryIconView.symbol(for: index), accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+        }
+        guard let png = image.flatMap(IconImage.png128) else { return nil }
+        let uri = "data:image/png;base64," + png.base64EncodedString()
+        iconCache[icon] = uri
+        return uri
+    }
+
     private func recentEntries() -> [EntrySummary] {
         var byId: [String: EntrySummary] = [:]
         func collect(_ group: GroupNode) {
@@ -419,13 +444,15 @@ private struct Totp: Encodable {
     let remaining: UInt32
 }
 
-/// `EntrySummary` without the icon.
+/// `EntrySummary`; `icon` is a PNG data URI, nil for the default key icon (the extension draws a
+/// letter tile) and where lists carry no icons.
 private struct Summary: Encodable {
     let id, title, username, url: String
     let hasTotp: Bool
+    var icon: String?
 
-    init(_ e: EntrySummary) {
-        (id, title, username, url, hasTotp) = (e.id, e.title, e.username, e.url, e.hasTotp)
+    init(_ e: EntrySummary, icon: String? = nil) {
+        (id, title, username, url, hasTotp, self.icon) = (e.id, e.title, e.username, e.url, e.hasTotp, icon)
     }
 }
 
@@ -463,8 +490,8 @@ private struct CreatedReply: Encodable {
 private struct Entries: Encodable {
     let entries: [Summary]
 
-    init(_ list: some Sequence<EntrySummary>) {
-        entries = list.map(Summary.init)
+    init(_ list: some Sequence<EntrySummary>, icon: (EntryIcon) -> String?) {
+        entries = list.map { Summary($0, icon: icon($0.icon)) }
     }
 }
 
@@ -492,11 +519,11 @@ private struct Kinded: Encodable {
         case .unchanged(let id):
             kind = "unchanged"; entryId = id
         case .changed(let list):
-            kind = "changed"; candidates = list.map(Summary.init)
+            kind = "changed"; candidates = list.map { Summary($0) }
         case .generated(let id):
             kind = "generated"; entryId = id
         case .replacesExisting(let generated, let list):
-            kind = "replaces_existing"; generatedId = generated; candidates = list.map(Summary.init)
+            kind = "replaces_existing"; generatedId = generated; candidates = list.map { Summary($0) }
         }
     }
 

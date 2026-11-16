@@ -35,7 +35,7 @@ function ring(remaining, period) {
   return svg;
 }
 
-// rows: [{id, title, sub, mono?, plain?, code?, remaining?, period?} | {header}]: `mono` sets the
+// rows: [{id, title, sub, icon? (PNG data URI instead of the initials), mono?, plain?, code?, remaining?, period?} | {header}]: `mono` sets the
 // sub line in monospace, `plain` leaves out the tile, `header` starts a section. Keeps the
 // selection by id when possible.
 export function renderRows(list, rows) {
@@ -51,9 +51,9 @@ export function renderRows(list, rows) {
     li.className = 'ox-row';
     li.role = 'option';
     li.dataset.id = row.id;
-    const tile = document.createElement('span');
+    const tile = document.createElement(row.icon ? 'img' : 'span');
     tile.className = 'tile';
-    tile.textContent = initials(row.title || row.sub || '?');
+    if (row.icon) { tile.src = row.icon; tile.alt = ''; } else tile.textContent = initials(row.title || row.sub || '?');
     const text = document.createElement('span');
     text.className = 'ox-text';
     const title = document.createElement('div');
