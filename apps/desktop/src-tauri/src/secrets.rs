@@ -9,6 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::{Deserialize, Serialize};
 
 use crate::bridge::SecretStore;
@@ -57,7 +58,8 @@ fn entry(id: &str) -> Result<keyring::Entry, String> {
 impl SecretStore for CredentialStore {
     fn put(&self, id: &str, browser: &str, secret: &[u8]) -> Result<(), String> {
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        entry(id)?.set_secret(secret).map_err(|e| e.to_string())?;
+        // stored as base64 text: the Secret Service (KDE ksecretd) rejects non-UTF-8 values
+        entry(id)?.set_password(&B64.encode(secret)).map_err(|e| e.to_string())?;
         let mut list = self.read();
         let paired = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         list.push(Pairing { id: id.into(), browser: browser.into(), paired });
@@ -68,7 +70,12 @@ impl SecretStore for CredentialStore {
         // only pairings in the list count, so a stray credential cannot authenticate
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.read().iter().any(|p| p.id == id).then_some(())?;
-        entry(id).ok()?.get_secret().ok()
+        let e = entry(id).ok()?;
+        match e.get_password().ok().and_then(|t| B64.decode(t).ok()) {
+            Some(s) => Some(s),
+            // pairings made before the base64 format hold the raw bytes
+            None => e.get_secret().ok(),
+        }
     }
 
     fn remove(&self, id: &str) {
