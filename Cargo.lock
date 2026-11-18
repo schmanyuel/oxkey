@@ -3599,7 +3599,7 @@ dependencies = [
 
 [[package]]
 name = "oxkey-core"
-version = "0.1.0"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "oxkey-core-wasm"
-version = "0.1.0"
+version = "0.1.6"
 dependencies = [
  "getrandom 0.2.17",
  "getrandom 0.4.3",
@@ -3639,7 +3639,7 @@ dependencies = [
 
 [[package]]
 name = "oxkey-desktop"
-version = "0.1.0"
+version = "0.1.6"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -3668,7 +3668,7 @@ dependencies = [
 
 [[package]]
 name = "oxkey-native-host"
-version = "0.1.0"
+version = "0.1.6"
 dependencies = [
  "tokio",
 ]

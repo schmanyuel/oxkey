@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.6"
+    CURRENT_PROJECT_VERSION: "3"
     # Personal team: needed for the keychain access group that Touch ID unlock uses.
     DEVELOPMENT_TEAM: 95RC8W4SS9
 # The AutoFill extension needs an entitlement Apple only grants to paid Developer Program teams,
