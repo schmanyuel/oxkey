@@ -36,7 +36,7 @@ async fn connect_launching_app() -> Option<impl AsyncRead + AsyncWrite + Unpin> 
     if let Ok(s) = connect().await {
         return Some(s);
     }
-    let app = std::env::current_exe().ok()?.with_file_name(format!("oxkey-desktop{}", std::env::consts::EXE_SUFFIX));
+    let app = std::env::current_exe().ok()?.with_file_name(format!("oxkey{}", std::env::consts::EXE_SUFFIX));
     // stdout is the browser's port: nothing but frames may go there.
     let mut launch = Command::new(app);
     launch.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

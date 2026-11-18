@@ -23,16 +23,16 @@ build() {
 
 package() {
   cd "$_root"
-  install -Dm755 target/release/oxkey-desktop "$pkgdir/usr/bin/oxkey-desktop"
+  install -Dm755 target/release/oxkey "$pkgdir/usr/bin/oxkey"
   install -Dm755 target/release/oxkey-native-host "$pkgdir/usr/bin/oxkey-native-host"
-  install -Dm644 apps/desktop/src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/oxkey-desktop.png"
+  install -Dm644 apps/desktop/src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/oxkey.png"
   install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/oxkey.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Oxkey
 Comment=KeePass password manager
-Exec=oxkey-desktop
-Icon=oxkey-desktop
+Exec=oxkey
+Icon=oxkey
 Categories=Utility;Security;
 Terminal=false
 DESKTOP

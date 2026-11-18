@@ -5,6 +5,10 @@ edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
+[[bin]]
+name = "oxkey"
+path = "src/main.rs"
+
 [lib]
 name = "oxkey_desktop_lib"
 crate-type = ["lib"]
