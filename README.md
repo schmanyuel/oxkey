@@ -125,7 +125,7 @@ cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/rel
 sudo apt install ./target/release/bundle/deb/*.deb
 ```
 
-On Arch, CachyOS and Manjaro: `cd packaging/arch && makepkg -si`.
+On Arch, CachyOS and Manjaro: `cd packaging/arch && PKGDEST=../../dist/linux makepkg -sif`.
 
 On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
 
@@ -179,10 +179,10 @@ make android-install   # installs the debug build on the connected phone or emul
 Brave, Chromium and Firefox get a dropdown under login and one-time-code fields, autofill, a generator for new passwords, a save card after login forms and passkey sign-in. A fill is confirmed on the field icon with a brief ring, and the save card shows "Saved to Oxkey" with an "Open in Oxkey" button (groups by full path, the last one preselected; entries show their icons as transparent PNGs) before it closes. Reduce motion turns the animations off. The extension never holds a copy of your database: it talks to the running Oxkey app (Mac, Windows or Linux) over native messaging.
 
 ```sh
-make extension   # builds target/extension/chromium/ and the Firefox zip
+make extension   # builds dist/extension/chromium/ and the Firefox zip
 ```
 
-Turn on *Browser integration* in Oxkey's Settings, load `target/extension/chromium/` unpacked, and confirm the pairing in the app. The Firefox setup is in the [feature list](docs/FEATURES.md).
+Turn on *Browser integration* in Oxkey's Settings, load `dist/extension/chromium/` unpacked, and confirm the pairing in the app. The Firefox setup is in the [feature list](docs/FEATURES.md).
 
 ## How it fits together
 

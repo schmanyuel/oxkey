@@ -18,7 +18,7 @@ Oxkey: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + Sw
 make build        # Rust core -> XCFramework (only if core/ changed) -> xcodegen -> Release app
 make test         # cargo test + swift test + xcodebuild test
 make notices      # regenerate THIRD_PARTY_NOTICES.md from Cargo.lock (CI checks it; fails on a license outside the allowed list)
-make extension   # build the browser extension into target/extension/ (chromium/, firefox/ + zip)
+make extension   # build the browser extension into dist/extension/ (chromium/ + Firefox zip)
 make install      # build, quit running Oxkey gracefully, copy to /Applications, launch
 OXKEY_AUTOFILL=1 make build   # also build the AutoFill extension (apps/macos/autofill.yml; paid team only)
 

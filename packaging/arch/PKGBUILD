@@ -1,5 +1,5 @@
 # Maintainer: Oxkey
-# Builds the desktop app from this checkout:  cd packaging/arch && makepkg -si
+# Builds the desktop app from this checkout:  cd packaging/arch && PKGDEST=../../dist/linux makepkg -sif
 pkgname=oxkey
 pkgver=0.1.6
 pkgrel=1

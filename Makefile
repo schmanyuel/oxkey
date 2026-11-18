@@ -17,6 +17,7 @@ notices:
 
 build: $(XCFRAMEWORK) $(PROJECT)
 	$(XCODEBUILD) -configuration Release -derivedDataPath target/xcode build
+	mkdir -p dist/macos && rm -rf dist/macos/Oxkey.app && ditto $(APP) dist/macos/Oxkey.app
 
 $(XCFRAMEWORK): $(shell find core/src uniffi-bindgen/src -type f) core/Cargo.toml Cargo.lock
 	scripts/build-xcframework.sh
@@ -36,15 +37,16 @@ install: build
 	ditto $(APP) /Applications/Oxkey.app
 	open /Applications/Oxkey.app
 
-# Unpacked builds for Chromium (load the folder) and Firefox (load the zip as temporary add-on).
+# Chromium: load dist/extension/chromium/ unpacked. Firefox: dist/extension/oxkey-firefox-<version>.zip
+# (temporary add-on, or upload it for signing).
 extension:
-	rm -rf target/extension
-	mkdir -p target/extension/chromium target/extension/firefox
-	cp -R extension/src/. target/extension/chromium/
+	rm -rf dist/extension target/extension
+	mkdir -p dist/extension/chromium target/extension/firefox
+	cp -R extension/src/. dist/extension/chromium/
 	cp -R extension/src/. target/extension/firefox/
-	cp extension/manifest.chromium.json target/extension/chromium/manifest.json
+	cp extension/manifest.chromium.json dist/extension/chromium/manifest.json
 	cp extension/manifest.firefox.json target/extension/firefox/manifest.json
-	cd target/extension/firefox && zip -qr ../oxkey-firefox.zip .
+	cd target/extension/firefox && zip -qr "$(CURDIR)/dist/extension/oxkey-firefox-$$(cat $(CURDIR)/VERSION).zip" .
 
 test: $(XCFRAMEWORK) $(PROJECT)
 	test -d extension/node_modules || (cd extension && npm ci)
@@ -75,6 +77,7 @@ wasm:
 android:
 	scripts/build-android-core.sh
 	cd apps/android && ./gradlew assembleDebug
+	mkdir -p dist/android && cp apps/android/app/build/outputs/apk/debug/app-debug.apk dist/android/oxkey-$$(cat VERSION).apk
 
 # Android tooling: Android Studio's JDK and the default SDK path. Override on the command line,
 # e.g. `make android-install ANDROID_SERIAL=<adb serial>` when several devices are connected.

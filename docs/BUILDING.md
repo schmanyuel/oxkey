@@ -59,11 +59,11 @@ npm run tauri build
 
 `tauri.linux.conf.json` makes this build a `.deb` and a `.rpm` in `target/release/bundle/` and also builds `oxkey-native-host`, which the packages install next to the app in `/usr/bin`. Install with `sudo apt install ./target/release/bundle/deb/Oxkey_*.deb`. Browser pairing secrets go to the Secret Service, so a keyring (GNOME Keyring, KWallet) has to run.
 
-On a Mac, `scripts/build-linux-packages.sh` builds the same packages in an Ubuntu container and writes them to `dist-linux/`. It builds for the host architecture; `PLATFORM=linux/amd64` gives x86_64 but runs emulated and slowly.
+On a Mac, `scripts/build-linux-packages.sh` builds the same packages in an Ubuntu container and writes them to `dist/linux/`. It builds for the host architecture; `PLATFORM=linux/amd64` gives x86_64 but runs emulated and slowly.
 
-**Arch, CachyOS, Manjaro.** `cd packaging/arch && makepkg -si` builds the app from this checkout and installs it with `pacman` (needs `rust`, `nodejs`, `npm`; runtime `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`). For browser pairing a Secret Service provider (`gnome-keyring`, KWallet, KeePassXC) has to run. `scripts/test-arch-package.sh` builds the package in an Arch container (x86_64, emulated on Apple Silicon). The app writes the browser manifests itself when you switch on browser integration.
+**Arch, CachyOS, Manjaro.** `cd packaging/arch && PKGDEST=../../dist/linux makepkg -sif` builds the app from this checkout and installs it with `pacman` (needs `rust`, `nodejs`, `npm`; runtime `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator`). For browser pairing a Secret Service provider (`gnome-keyring`, KWallet, KeePassXC) has to run. `scripts/test-arch-package.sh` builds the package in an Arch container (x86_64, emulated on Apple Silicon). The app writes the browser manifests itself when you switch on browser integration.
 
-**Windows.** `npm run tauri build -- --bundles nsis --config src-tauri/tauri.installer.conf.json` in `apps/desktop` makes an unsigned per-user installer. On a Mac, `scripts/build-windows-installer.sh` cross-compiles it (setup steps are at the top of the script).
+**Windows.** `npm run tauri build -- --bundles nsis --config src-tauri/tauri.installer.conf.json` in `apps/desktop` makes an unsigned per-user installer. On a Mac, `scripts/build-windows-installer.sh` cross-compiles it and copies it to `dist/windows/` (setup steps are at the top of the script).
 
 **Tests.** `cargo test -p oxkey-desktop` after `npm run build` in `apps/desktop`, because the Tauri context embeds `apps/desktop/dist`.
 
@@ -122,3 +122,4 @@ apps/android/         Jetpack Compose app (Gradle)
 docs/                 MVP spec and roadmap
 ```
 
+**Results and versions.** Everything you install ends up in `dist/` (gitignored): `dist/extension/` (Chromium folder, Firefox zip), `dist/macos/`, `dist/linux/`, `dist/windows/`, `dist/android/`. `scripts/bump-version.sh` raises the last number of `VERSION` and writes it to all components; run it by hand before a build that should ship as a new version.
