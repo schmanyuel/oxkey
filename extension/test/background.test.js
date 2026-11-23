@@ -272,6 +272,18 @@ test('popup fill asks first for another site, then fills the active tab top fram
   assert.ok(port.out.some((m) => m.type === 'filled'));
 });
 
+test('popup fill tells a page without a form from one that does not answer', async () => {
+  answers.credentials = () => ({ username: 'me', password: 'pw' });
+  const port = connect('popup', POPUP);
+  for (const [reply, note] of [[() => false, 'nofill'], [() => undefined, 'unreachable']]) {
+    tabReply = reply;
+    port.send({ type: 'fill', entry_id: 'e1', confirmed: true });
+    await tick();
+    assert.equal(port.out.filter((m) => m.type === 'note').at(-1).note, note);
+  }
+  tabReply = (m) => m.type === 'popup-fill';
+});
+
 test('unlock re-checks parked logins: unchanged dropped, generated saved, the rest kept', async () => {
   connect('popup', POPUP).send({ type: 'list', query: '' }); // connected and unlocked
   await tick();

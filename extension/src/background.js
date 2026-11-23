@@ -421,9 +421,13 @@ function cardPort(port, sender) {
 const isPopup = (sender) => fromExtensionPage(sender) && sender.url.split(/[?#]/)[0] === api.runtime.getURL('popup.html');
 const isId = (v) => typeof v === 'string' && v.length > 0;
 
+// Some browsers (Search) have no "last focused window" while the popup is open, so ask by window too.
 async function activeTab() {
-  const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
-  return tab?.id !== undefined && /^https?:/.test(tab.url ?? '') ? tab : null;
+  for (const where of [{ lastFocusedWindow: true }, { currentWindow: true }, {}]) {
+    const tab = (await api.tabs.query({ active: true, ...where }).catch(() => [])).find((t) => t.id !== undefined && /^https?:/.test(t.url ?? ''));
+    if (tab) return tab;
+  }
+  return null;
 }
 
 // The reason a request failed, for the popup's note; a locked app asks for Touch ID.
@@ -461,7 +465,7 @@ const POPUP = {
   async fill(p, { entry_id: id, confirmed }) {
     if (!isId(id)) return;
     const tab = await activeTab();
-    if (!tab) return p.post({ type: 'note', note: 'nofill' });
+    if (!tab) return p.post({ type: 'note', note: 'nopage' });
     let values;
     try {
       values = await client.request('credentials', { entry_id: id, url: tab.url, ...(confirmed === true ? { confirmed } : {}) });
@@ -470,9 +474,13 @@ const POPUP = {
       return p.post({ type: 'note', note: popupFailure(e) });
     }
     const { username, password } = values;
-    const filled = await api.tabs.sendMessage(tab.id, { type: 'popup-fill', url: tab.url, username, password }, { frameId: 0 })
-      .catch(() => false);
-    if (filled !== true) return p.post({ type: 'note', note: 'nofill' });
+    let filled;
+    try {
+      filled = await api.tabs.sendMessage(tab.id, { type: 'popup-fill', url: tab.url, username, password }, { frameId: 0 });
+    } catch {
+      return p.post({ type: 'note', note: 'unreachable' }); // no content script in the page (reload it)
+    }
+    if (filled !== true) return p.post({ type: 'note', note: filled === undefined ? 'unreachable' : 'nofill' });
     const { lastFilled = {} } = await session.get('lastFilled');
     await session.set({ lastFilled: { ...lastFilled, [tab.id]: id } });
     p.post({ type: 'filled' });
