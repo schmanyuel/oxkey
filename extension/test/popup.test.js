@@ -35,7 +35,7 @@ test('lists this site, recent and pending; Enter fills, a mismatch asks first, C
     ['Recent', [{ id: 'e2', title: 'Other', username: 'you', url: 'https://other.org/x' }]],
   ] });
   deliver({ type: 'pending', logins: [{ id: 'p1', site: 'example.com', username: 'new' }] });
-  assert.deepEqual(rows(), ['This site', 'EXExampleme', 'Recent', 'OTOtheryou', 'Pending logins', 'EXexample.comnew']);
+  assert.deepEqual(rows(), ['This site', 'EExampleme', 'Recent', 'OOtheryou', 'Pending logins', 'example.comNot saved yet · new']);
 
   key('ArrowDown');
   key('Enter');
@@ -57,7 +57,7 @@ test('lists this site, recent and pending; Enter fills, a mismatch asks first, C
 
 test('a locked status event clears the entries at once', async () => {
   deliver({ type: 'status', state: 'locked', database: 'Test.kdbx' });
-  assert.deepEqual(rows(), ['Pending logins', 'EXexample.comnew']);
+  assert.deepEqual(rows(), ['Pending logins', 'example.comNot saved yet · new']);
   assert.equal($('state').querySelector('b').textContent, 'Oxkey is locked');
   assert.equal($('status').textContent, 'Oxkey (Mac) · Test.kdbx · locked');
 

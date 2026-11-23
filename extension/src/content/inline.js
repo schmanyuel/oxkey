@@ -312,14 +312,14 @@
     }
     if (card && m?.token === card.token) {
       if (m.type === 'card-verify') sendResponse(verify(card.host, card.frame, m.point));
-      else if (m.type === 'card-resize') card.frame.style.height = `${Math.min(Math.max(m.height, 40), 400)}px`;
+      else if (m.type === 'card-resize') card.frame.style.height = `${Math.min(Math.max(m.height, 40), 520)}px`;
       else if (m.type === 'card-close') closeCard();
       return false;
     }
     if (!open || m?.token !== open.token) return false;
     if (m.type === 'dropdown-verify') sendResponse(verify(open.host, open.frame, m.point));
     else if (m.type === 'dropdown-username') sendResponse(usernameOf(open.field));
-    else if (m.type === 'dropdown-resize') open.frame.style.height = `${Math.min(Math.max(m.height, 40), 400)}px`;
+    else if (m.type === 'dropdown-resize') open.frame.style.height = `${Math.min(Math.max(m.height, 40), 520)}px`;
     else if (m.type === 'dropdown-close') close(true);
     else if (m.type === 'fill') { fill(m); close(true); }
     return false;

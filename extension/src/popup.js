@@ -1,6 +1,6 @@
 // Toolbar popup: entries for the tab, recent ones and pending logins; search, fill, copy and a new
 // entry. The background does every request over the `popup` port and fills only the active tab.
-import { api, applyAccent, groupOptions, navigate, isPicking, renderChoices, renderRows, select, selected, setPicking } from './ui/common.js';
+import { api, applyAccent, groupPicker, navigate, renderRows, saveChoices, select, selected } from './ui/common.js';
 
 const $ = (id) => document.getElementById(id);
 const ask = (type) => api.runtime.sendMessage({ to: 'oxkey', type });
@@ -11,9 +11,10 @@ let entries = { state: 'loading', site: null, sections: [] }; // answer for the 
 let pending = []; // [{id, site, username}]
 let items = new Map(); // row id -> entry or pending login
 let confirming = null; // entry id waiting for "fill anyway?"
-let choicesView = null; // the last 'choices' message, to render the group step
 let choosing = null; // pending login id whose choices were asked for
 let pane = 'main'; // 'main' | 'form' | 'choices'
+const choices = saveChoices();
+const formGroup = groupPicker($('f-group'));
 
 const STATUS = {
   locked: 'Oxkey is locked',
@@ -86,7 +87,7 @@ function render() {
     for (const item of found) {
       items.set(item.id, item);
       rows.push(item.pending
-        ? { id: item.id, title: item.site, sub: item.username || '(no username)' }
+        ? { id: item.id, title: item.site, symbol: 'save', sub: `Not saved yet · ${item.username || 'no username'}` }
         : { id: item.id, title: item.title, icon: item.icon, sub: item.username });
     }
   }
@@ -131,10 +132,13 @@ const formValues = () => ({
   url: $('f-url').value.trim(),
   username: $('f-username').value,
   password: $('f-password').value,
-  group_id: $('f-group').value,
+  group_id: formGroup.value,
 });
 
-const act = (action) => port.postMessage({ type: 'act', id: choosing, action: action === 'save' && isPicking() ? 'save_new' : action, choice: $('choice').value });
+function act(action) {
+  const pick = choices.current();
+  port.postMessage({ type: 'act', id: choosing, action: action === 'save' ? pick.action : action, choice: pick.choice });
+}
 
 port.onMessage.addListener((m) => {
   if (m.type === 'entries') {
@@ -171,7 +175,8 @@ port.onMessage.addListener((m) => {
     $('f-url').value = m.url;
     $('f-username').value = '';
     $('f-password').value = m.password;
-    $('f-group').replaceChildren(...groupOptions(m.groups).map(([id, label]) => new Option(label, id)));
+    formGroup.reset();
+    formGroup.set(m.groups, m.last_group);
     show('form');
     $('f-username').focus();
   } else if (m.type === 'password') {
@@ -184,9 +189,7 @@ port.onMessage.addListener((m) => {
     if (m.id !== choosing) return;
     const first = pane !== 'choices';
     $('choices-site').textContent = m.site;
-    if (first) setPicking(false);
-    choicesView = m;
-    renderChoices(m);
+    choices.render(m, first);
     show('choices');
     if (first) $('primary').focus();
   } else if (m.type === 'decided') {
@@ -239,7 +242,7 @@ function formKey(e) {
 }
 
 function choicesKey(e) {
-  if (e.key === 'Escape') { e.preventDefault(); if (isPicking()) step(false); else { choosing = null; show('main'); } }
+  if (e.key === 'Escape') { e.preventDefault(); choosing = null; show('main'); }
   // On a button Enter clicks that button; everywhere else it saves.
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); act('save'); }
 }
@@ -265,12 +268,9 @@ list.addEventListener('click', (e) => {
 });
 
 $('open').addEventListener('click', openInOxkey);
-$('open-login').addEventListener('click', () => port.postMessage({ type: 'open_login', id: choosing, choice: $('choice').value }));
+$('open-login').addEventListener('click', () => port.postMessage({ type: 'open_login', id: choosing, choice: choices.entry() }));
 $('add').addEventListener('click', () => port.postMessage({ type: 'form' }));
 $('f-reroll').addEventListener('click', () => port.postMessage({ type: 'generate' }));
-const step = (on) => { setPicking(on); renderChoices(choicesView); $('primary').focus(); };
-$('create').addEventListener('click', () => step(true));
-$('back').addEventListener('click', () => step(false));
 $('f-cancel').addEventListener('click', () => show('main'));
 $('f-save').addEventListener('click', () => port.postMessage(formValues()));
 for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['never', 'never'], ['later', 'later']]) {

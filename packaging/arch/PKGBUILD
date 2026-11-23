@@ -1,7 +1,7 @@
 # Maintainer: Oxkey
 # Builds the desktop app from this checkout:  cd packaging/arch && PKGDEST=../../dist/linux makepkg -sif
 pkgname=oxkey
-pkgver=0.1.6
+pkgver=0.1.7
 pkgrel=1
 pkgdesc='KeePass (KDBX) password manager'
 arch=(x86_64 aarch64)

@@ -30,7 +30,7 @@
   --warn: #9a5b00;
   --btn: #ffffff;
   --btn-line: #ecd3c1;
-  --band: linear-gradient(100deg, #ff9a4d, #d63a4a);
+  --band: linear-gradient(100deg, #ff9a4d, #ec6a4f); /* dark ink keeps 5.6:1 at the coral end */
   --band-ink: #2b1208;
 
   --sel-bg: var(--accent);
@@ -136,12 +136,67 @@ select {
   border-radius: var(--radius-row); padding: 4px 6px; min-width: 0;
 }
 
+/* Stroked inline icons (common.js icon()). */
+.ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round; }
+.tile.sym { background: none; border: 1px dashed var(--btn-line); color: var(--accent-line); box-sizing: border-box; }
+.btn.icon { width: 28px; height: 26px; padding: 0; justify-content: center; }
+.btn.icon .ic { width: 14px; height: 14px; }
+.label { font-size: 11px; color: var(--ink-2); margin-bottom: 4px; }
+
+/* Group picker: a path field that opens a filterable tree below itself. */
+.gp-field {
+  all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 7px;
+  padding: 6px 8px; background: var(--btn); border: 1px solid var(--btn-line); border-radius: var(--radius-row);
+  color: var(--ink); cursor: default; transition: border-color var(--ease);
+}
+.gp-field:hover { border-color: var(--accent-line); }
+.gp-field:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.gp-field > .ic:first-child, .gp-row > .ic { color: var(--accent-line); }
+.gp-field > .ic:last-child { color: var(--ink-2); }
+.gp-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-path { color: var(--ink-2); }
+.gp-leaf { font-weight: 600; }
+.gp-field[aria-expanded="true"] { display: none; }
+.gp-pop {
+  background: var(--btn); border: 1.5px solid var(--accent-line); border-radius: 8px; overflow: hidden;
+  animation: ox-fade 140ms var(--ease-out);
+}
+.gp-filter { display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
+.gp-filter input { all: unset; flex: 1; min-width: 0; font: inherit; color: var(--ink); }
+.gp-filter input:focus-visible { outline: none; }
+.gp-filter input::placeholder { color: var(--ink-2); }
+.gp-list { max-height: 168px; overflow-y: auto; padding: 4px; }
+.gp-row { gap: 6px; padding-left: calc(6px + var(--depth, 0) * 14px); }
+.gp-row .ox-title { font-weight: 400; }
+.gp-row.current .ox-title { font-weight: 600; }
+.gp-dis { width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--ink-2); }
+.gp-dis .ic { width: 12px; height: 12px; transition: transform var(--ease); }
+.gp-row[aria-expanded="true"] .gp-dis .ic { transform: rotate(90deg); }
+.gp-row[aria-selected="true"] .ic, .gp-row[aria-selected="true"] .gp-dis { color: var(--sel-ink); }
+.gp-none { padding: 10px 8px; font-size: 12px; color: var(--ink-2); }
+.gp-pop .hints { border-top: 1px solid var(--rule); padding: 5px 9px; }
+
+/* Entry choice of a changed password: radio rows, the checked one carries the selection colour. */
+.entries { border: 0; margin: 0; padding: 0; min-width: 0; }
+.entries legend { padding: 0; }
+.entry-list { display: grid; padding: 4px; background: var(--btn); border: 1px solid var(--btn-line); border-radius: 8px; }
+.entry { position: relative; }
+/* While the group tree is open the entries step aside (the card's height is capped). */
+:has(.gp-pop:not([hidden])) > #entries { display: none; }
+.entry:has(input:checked) { background: var(--sel-bg); color: var(--sel-ink); }
+.entry:has(input:checked) .ox-sub { color: var(--sel-ink-2); }
+.entry:has(input:checked) .tile.sym { color: var(--sel-ink); border-color: currentColor; }
+.entry:has(input:focus-visible) { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.entry:has(input[value=""]) { margin-top: 4px; }
+.entry:has(input[value=""])::before { content: ""; position: absolute; left: 8px; right: 8px; top: -3px; height: 1px; background: var(--rule); }
+
 /* Hover and press feedback on buttons and rows. */
 .btn { transition: background-color var(--ease), border-color var(--ease), transform var(--ease); }
 .btn:hover { border-color: var(--accent-line); }
 .btn:active { transform: scale(0.97); }
 .ox-row { transition: background-color var(--ease); }
-.ox-row:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ox-row:not([aria-selected="true"]):not(:has(input:checked)):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* Save card: the error line fades in; "Saved to Oxkey" fades in and its check draws itself. */
 #error:not([hidden]) { animation: ox-fade 140ms var(--ease-out); }

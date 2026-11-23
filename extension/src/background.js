@@ -506,7 +506,8 @@ const POPUP = {
     try {
       const { root } = await client.request('groups');
       const { password } = await client.request('generate', { kind: 'password' });
-      p.post({ type: 'form', title: at ? at.host.replace(/^www\./, '') : '', url: at ? at.origin : '', password, groups: root });
+      const { lastGroup } = await api.storage.local.get('lastGroup');
+      p.post({ type: 'form', title: at ? at.host.replace(/^www\./, '') : '', url: at ? at.origin : '', password, groups: root, last_group: lastGroup });
     } catch (e) {
       p.post({ type: 'note', note: popupFailure(e) });
     }
@@ -524,6 +525,7 @@ const POPUP = {
     if (![title, url, username, password].every((v) => typeof v === 'string') || !password) return;
     try {
       await client.request('save_login', { title, url, username, password, ...(isId(group) ? { group_id: group } : {}) });
+      if (isId(group)) await api.storage.local.set({ lastGroup: group });
       p.post({ type: 'saved' });
     } catch (e) {
       p.post({ type: 'note', note: e.code === 'invalid' ? 'badurl' : popupFailure(e) });
