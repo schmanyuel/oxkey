@@ -380,7 +380,7 @@ test('save card: open before saving shows the picked entry, or searches the site
   assert.equal(closes().length, 0, 'the card stays so the login can still be saved');
 });
 
-test('save card: Save as new creates an entry in the last group when the site already has one', async () => {
+test('save card: Save as new creates an entry in the picked group when the site already has one', async () => {
   await cardFor('s1');
   session.data.pending[0].check = { kind: 'changed', candidates: [{ id: 'c1' }], last_group: 'g2',
     groups: { id: 'root', children: [{ id: 'g2', children: [] }] } };
@@ -389,7 +389,7 @@ test('save card: Save as new creates an entry in the last group when the site al
   await tick();
   requests.length = 0;
   answers.save_login = () => ({ entry_id: 'n1' });
-  card.send({ type: 'act', action: 'save_new', choice: 'c1' });
+  card.send({ type: 'act', action: 'save_new', choice: 'g2' });
   await tick();
   delete answers.save_login;
   const [save] = requests.filter((r) => r.type === 'save_login');

@@ -1,6 +1,6 @@
 // Save card at the top right of the page after a submit. Runs as an extension page in an iframe;
 // the background knows which pending login the token belongs to and does every request.
-import { api, applyAccent, contentHeight, renderChoices } from './common.js';
+import { api, applyAccent, contentHeight, isPicking, renderChoices, setPicking } from './common.js';
 
 const $ = (id) => document.getElementById(id);
 const port = api.runtime.connect({ name: 'card' });
@@ -43,19 +43,23 @@ function render(first) {
 // Keyboard activation (detail 0) acts at once; pointer clicks are checked against the page first.
 function act(action, e) {
   const point = e?.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined;
-  port.postMessage({ type: 'act', action, choice: $('choice').value, point });
+  port.postMessage({ type: 'act', action: action === 'save' && isPicking() ? 'save_new' : action, choice: $('choice').value, point });
 }
 
 $('open-login').addEventListener('click', (e) => { if (e.isTrusted) port.postMessage({ type: 'open_login', choice: $('choice').value }); });
 $('open').addEventListener('click', (e) => { if (e.isTrusted) port.postMessage({ type: 'open' }); });
 
-for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['create', 'save_new'], ['never', 'never'], ['later', 'later']]) {
+for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['never', 'never'], ['later', 'later']]) {
   $(id).addEventListener('click', (e) => { if (e.isTrusted) act(action, e); });
 }
 
+const step = (on) => { setPicking(on); render(true); };
+$('create').addEventListener('click', (e) => { if (e.isTrusted) step(true); });
+$('back').addEventListener('click', (e) => { if (e.isTrusted) step(false); });
+
 document.addEventListener('keydown', (e) => {
   if (done) { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } return; }
-  if (e.key === 'Escape') { e.preventDefault(); act('later'); }
+  if (e.key === 'Escape') { e.preventDefault(); if (isPicking()) step(false); else act('later'); }
   // On a button Enter clicks that button; everywhere else it saves.
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); act('save'); }
 });

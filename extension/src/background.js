@@ -334,9 +334,7 @@ async function decide(login, m, report, onSaved) {
   if (m.action === 'save' || (m.action === 'save_new' && kind === 'changed')) {
     const target = kind === 'new' || m.action === 'save_new' ? {}
       : { entry_id: (candidates.find((c) => c.id === m.choice) ?? candidates[0])?.id };
-    // A new entry goes into the picked group, or (saved as new next to existing ones) the last used one.
-    const group = kind === 'new' ? m.choice : login.check.last_group;
-    if (!target.entry_id && typeof group === 'string' && inTree(login.check.groups, group)) target.group_id = group;
+    if (!target.entry_id && typeof m.choice === 'string' && inTree(login.check.groups, m.choice)) target.group_id = m.choice;
     try {
       ({ entry_id: savedId } = await client.request('save_login', { url: login.url, username: login.username, password: login.password, ...target }));
     } catch (e) {

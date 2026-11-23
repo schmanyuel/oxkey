@@ -132,23 +132,32 @@ export const groupOptions = (group, path = []) => [
   ...group.children.flatMap((child) => groupOptions(child, [...path, child.name])),
 ];
 
+// "Save as new" opens a second step that asks for the group. Per page, reset by `Back` and a new view.
+let picking = false;
+export const isPicking = () => picking;
+export function setPicking(on) { picking = on; }
+
 // view: {site, username, check, error}
 export function renderChoices(view) {
   const $ = (id) => document.getElementById(id);
   const { kind, candidates = [], groups } = view.check;
-  const [question, primary] = QUESTIONS[kind](view.site);
+  const step = picking && kind === 'changed'; // second step: the group of the new entry
+  const asGroup = kind === 'new' || step;
+  const [question, primary] = step ? [`Save as new entry for ${view.site}?`, 'Save'] : QUESTIONS[kind](view.site);
   $('question').textContent = question;
   $('primary-label').textContent = primary;
   $('user').textContent = view.username || '(no username)';
-  $('pick-label').textContent = kind === 'new' ? 'Group' : 'Entry';
-  const options = kind === 'new' ? groupOptions(groups)
+  $('pick-label').textContent = asGroup ? 'Group' : 'Entry';
+  const options = asGroup ? groupOptions(groups)
     : candidates.map((c) => [c.id, c.username ? `${c.title} · ${c.username}` : c.title]);
   const keep = $('choice').value;
   $('choice').replaceChildren(...options.map(([id, label]) => new Option(label, id)));
-  const want = keep || (kind === 'new' ? view.check.last_group : '');
+  const want = keep || (asGroup ? view.check.last_group : '');
   if (want && options.some(([id]) => id === want)) $('choice').value = want;
   $('keep').hidden = kind !== 'replaces_existing';
-  $('create').hidden = kind !== 'changed';
+  $('create').hidden = kind !== 'changed' || step;
+  $('back').hidden = !step;
+  for (const id of ['open-login', 'never', 'later']) $(id).hidden = step;
   const note = SAVE_ERRORS[view.error] ?? (view.weak ? WEAK_NOTE : '');
   $('error').hidden = !note;
   $('error').textContent = note;
