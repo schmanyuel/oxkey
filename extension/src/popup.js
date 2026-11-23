@@ -267,7 +267,7 @@ $('add').addEventListener('click', () => port.postMessage({ type: 'form' }));
 $('f-reroll').addEventListener('click', () => port.postMessage({ type: 'generate' }));
 $('f-cancel').addEventListener('click', () => show('main'));
 $('f-save').addEventListener('click', () => port.postMessage(formValues()));
-for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['never', 'never'], ['later', 'later']]) {
+for (const [id, action] of [['primary', 'save'], ['keep', 'keep'], ['create', 'save_new'], ['never', 'never'], ['later', 'later']]) {
   $(id).addEventListener('click', () => act(action));
 }
 

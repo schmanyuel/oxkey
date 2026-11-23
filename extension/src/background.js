@@ -247,7 +247,7 @@ async function checkLogin({ url, username, password, generatedId }, options) {
     await client.request('save_login', { url, username, password, entry_id: check.entry_id }, options);
     return null;
   }
-  if (check.kind === 'new') {
+  if (check.kind === 'new' || check.kind === 'changed') { // `changed` can also be saved as a new entry
     check.groups = (await client.request('groups', {}, options)).root;
     check.last_group = (await api.storage.local.get('lastGroup')).lastGroup;
   }
@@ -324,15 +324,19 @@ const cardView = (login, error = null) => (
   { type: 'view', site: new URL(login.url).host, username: login.username, check: login.check, error,
     ...(mentionsSite(login.url, login.password) ? { weak: true } : {}) });
 
+const inTree = (g, id) => g?.id === id || !!g?.children?.some((c) => inTree(c, id));
+
 // Applies a choice of the save card or the popup; `report(error)` shows a failed save there.
 // True when the choice was applied. With `onSaved`, a saved login calls it instead of closing the card.
 async function decide(login, m, report, onSaved) {
   const { kind, candidates = [], generated_id: generatedId } = login.check;
   let savedId;
-  if (m.action === 'save') {
-    const target = kind === 'new' ? {}
+  if (m.action === 'save' || (m.action === 'save_new' && kind === 'changed')) {
+    const target = kind === 'new' || m.action === 'save_new' ? {}
       : { entry_id: (candidates.find((c) => c.id === m.choice) ?? candidates[0])?.id };
-    if (kind === 'new' && typeof m.choice === 'string') target.group_id = m.choice;
+    // A new entry goes into the picked group, or (saved as new next to existing ones) the last used one.
+    const group = kind === 'new' ? m.choice : login.check.last_group;
+    if (!target.entry_id && typeof group === 'string' && inTree(login.check.groups, group)) target.group_id = group;
     try {
       ({ entry_id: savedId } = await client.request('save_login', { url: login.url, username: login.username, password: login.password, ...target }));
     } catch (e) {

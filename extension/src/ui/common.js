@@ -148,6 +148,7 @@ export function renderChoices(view) {
   const want = keep || (kind === 'new' ? view.check.last_group : '');
   if (want && options.some(([id]) => id === want)) $('choice').value = want;
   $('keep').hidden = kind !== 'replaces_existing';
+  $('create').hidden = kind !== 'changed';
   const note = SAVE_ERRORS[view.error] ?? (view.weak ? WEAK_NOTE : '');
   $('error').hidden = !note;
   $('error').textContent = note;
