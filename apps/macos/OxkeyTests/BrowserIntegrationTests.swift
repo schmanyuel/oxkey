@@ -21,6 +21,20 @@ final class BrowserIntegrationTests: XCTestCase {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary)
     }
 
+    func testExtraExtensionIDsAreAllowedInChromiumManifests() throws {
+        let extra = "pooiohnlfgpkdioidkcaoaoclddfcafd"
+        XCTAssertEqual(BrowserIntegration.extensionIDs(from: "\(extra), nonsense \(extra.uppercased()) \(BrowserIntegration.chromiumExtensionID)"), [extra, extra])
+        for folder in ["Google/Chrome", "Mozilla"] {
+            try FileManager.default.createDirectory(at: support(folder), withIntermediateDirectories: true)
+        }
+        let host = URL(fileURLWithPath: "/Applications/Oxkey.app/Contents/MacOS/oxkey-native-host")
+        try BrowserIntegration.install(hostPath: host, extraIDs: [extra], home: home)
+        XCTAssertEqual(try manifest(support("Google/Chrome/NativeMessagingHosts/dev.oxkey.browser.json"))["allowed_origins"] as? [String],
+                       ["chrome-extension://\(BrowserIntegration.chromiumExtensionID)/", "chrome-extension://\(extra)/"])
+        XCTAssertEqual(try manifest(support("Mozilla/NativeMessagingHosts/dev.oxkey.browser.json"))["allowed_extensions"] as? [String],
+                       ["browser@oxkey.dev"])
+    }
+
     func testInstallWritesOnlyInstalledBrowsers() throws {
         for folder in ["BraveSoftware/Brave-Browser", "Mozilla"] {
             try FileManager.default.createDirectory(at: support(folder), withIntermediateDirectories: true)

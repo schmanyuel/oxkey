@@ -19,6 +19,8 @@ enum Preferences {
     static let downloadIcons = "downloadIcons"
     /// Bool: the browser extension may talk to the app (manifests written, socket open). Off by default.
     static let browserIntegration = "browserIntegration"
+    /// String: more extension IDs (separated by spaces or commas) the browser manifests let in, for browsers that ID an unpacked extension themselves.
+    static let browserExtensionIDs = "browserExtensionIDs"
     /// Bool: the browser extension may answer sites' passkey sign-in and creation; off hands them to the browser.
     static let browserPasskeys = "browserPasskeys"
     /// Bool: the SSH agent socket (`~/.ssh/oxkey-agent.sock`) serves the keys of the open database. Off by default.
@@ -52,6 +54,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.quickSearchKeyCode) private var keyCode = Int(Shortcut.standard.keyCode)
     @AppStorage(Preferences.quickSearchModifiers) private var modifiers = Int(Shortcut.standard.modifiers)
     @AppStorage(Preferences.browserIntegration) private var browserIntegration = false
+    @AppStorage(Preferences.browserExtensionIDs) private var browserExtensionIDs = ""
     @AppStorage(Preferences.browserPasskeys) private var browserPasskeys = true
     @AppStorage(Preferences.sshAgent) private var sshAgentOn = false
     @Environment(QuickSearch.self) private var quickSearch
@@ -197,6 +200,13 @@ struct SettingsView: View {
                     .disabled(!browserIntegration)
             } footer: {
                 note("Lets the Oxkey extension fill and save logins and sign in with passkeys (with passkeys off, sites get the browser's own dialog). The extension is installed separately; each browser is paired once.")
+            }
+            Section {
+                TextField("Extra extension IDs", text: $browserExtensionIDs)
+                    .disabled(!browserIntegration)
+                    .autocorrectionDisabled()
+            } footer: {
+                note("Only for a browser that gives the unpacked extension an ID of its own (Search shows it in its extension list): paste it here, separated by spaces, and pair again.")
             }
             Section {
                 if browser.paired.isEmpty {
