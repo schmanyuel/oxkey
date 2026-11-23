@@ -163,7 +163,10 @@
     const pop = document.createElement('div');
     pop.popover = 'manual';
     const frame = document.createElement('iframe');
-    frame.src = api.runtime.getURL(page);
+    // The theme goes along: a framed page may see another prefers-color-scheme than the page it is in.
+    const [path, hash] = page.split('#');
+    const theme = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    frame.src = `${api.runtime.getURL(path)}?theme=${theme}#${hash}`;
     pop.append(frame);
     root.append(style, pop);
     return { host, pop, frame };

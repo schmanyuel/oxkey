@@ -6,7 +6,7 @@ const SCRIPTS = ['detect.js', 'fill.js', 'submit.js', 'inline.js'];
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
 // Fake extension API; closed shadow roots are opened so the test can look inside.
-function page(fixture, pendingCard = null) {
+function page(fixture, pendingCard = null, dark = false) {
   const sent = [];
   let listener;
   const window = load(fixture, SCRIPTS, (w) => {
@@ -21,6 +21,7 @@ function page(fixture, pendingCard = null) {
         getURL: (p) => `chrome-extension://test/${p}`,
       },
     };
+    if (dark) w.matchMedia = () => ({ matches: true });
     const attach = w.Element.prototype.attachShadow;
     w.Element.prototype.attachShadow = function (o) { return attach.call(this, { ...o, mode: 'open' }); };
   });
@@ -46,7 +47,7 @@ test('a pending card shows again after a navigation and closes by token', async 
   const p = page('login-basic.html', 'abc');
   await tick();
   const frame = p.card().shadowRoot.querySelector('iframe');
-  assert.equal(frame.src, 'chrome-extension://test/ui/card.html#abc');
+  assert.equal(frame.src, 'chrome-extension://test/ui/card.html?theme=light#abc');
   p.message({ type: 'card-close', token: 'other' });
   assert.ok(p.card());
   p.message({ type: 'card-close', token: 'abc' });
@@ -58,9 +59,9 @@ test('a pending card shows again after a navigation and closes by token', async 
 test('the card slot shows the passkey picker, and no other page', async () => {
   const p = page('login-basic.html');
   p.message({ type: 'card-show', token: 'pk1', page: 'ui/passkey.html' });
-  assert.equal(p.card().shadowRoot.querySelector('iframe').src, 'chrome-extension://test/ui/passkey.html#pk1');
+  assert.equal(p.card().shadowRoot.querySelector('iframe').src, 'chrome-extension://test/ui/passkey.html?theme=light#pk1');
   p.message({ type: 'card-show', token: 'pk2', page: 'ui/dropdown.html' });
-  assert.equal(p.card().shadowRoot.querySelector('iframe').src, 'chrome-extension://test/ui/card.html#pk2');
+  assert.equal(p.card().shadowRoot.querySelector('iframe').src, 'chrome-extension://test/ui/card.html?theme=light#pk2');
   p.message({ type: 'card-resize', token: 'pk2', height: 90 });
   assert.equal(p.card().shadowRoot.querySelector('iframe').style.height, '90px');
 });
@@ -81,6 +82,14 @@ test('an untrusted click on the icon does not open the dropdown', async () => {
   assert.equal(p.dropdown(), null);
 });
 
+test('the frame gets the page\'s own dark setting', async () => {
+  const p = page('login-basic.html', null, true);
+  p.doc.getElementById('pw').focus();
+  p.message({ type: 'open-dropdown' });
+  await tick();
+  assert.match(p.dropdown().shadowRoot.querySelector('iframe').src, /dropdown\.html\?theme=dark#/);
+});
+
 test('shortcut opens the dropdown, close returns focus to the field', async () => {
   const p = page('login-basic.html');
   const pw = p.doc.getElementById('pw');
@@ -91,7 +100,7 @@ test('shortcut opens the dropdown, close returns focus to the field', async () =
   const { token, kind } = p.sent[0];
   assert.equal(kind, 'password');
   const frame = p.dropdown().shadowRoot.querySelector('iframe');
-  assert.equal(frame.src, `chrome-extension://test/ui/dropdown.html#${token}`);
+  assert.equal(frame.src, `chrome-extension://test/ui/dropdown.html?theme=light#${token}`);
   assert.notEqual(p.doc.activeElement, pw);
 
   p.message({ type: 'dropdown-close', token: 'someone-else' });

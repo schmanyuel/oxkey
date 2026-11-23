@@ -5,6 +5,8 @@ export const api = globalThis.browser ?? globalThis.chrome;
 
 // Applies the selection colour the user picked on the options page.
 export async function applyAccent() {
+  const theme = new URLSearchParams(globalThis.location?.search).get('theme');
+  if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
   try {
     const { accent } = await api.storage.local.get('accent');
     if (accent === 'system') document.documentElement.dataset.accent = 'system';
