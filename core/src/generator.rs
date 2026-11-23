@@ -177,8 +177,9 @@ mod tests {
 
     #[test]
     fn passphrase_uses_wordlist_words() {
-        let g = generate_passphrase(6, "-".into()).unwrap();
-        let words: Vec<&str> = g.password.split('-').collect();
+        // a space, not "-": the list has "drop-down", "t-shirt" and "yo-yo"
+        let g = generate_passphrase(6, " ".into()).unwrap();
+        let words: Vec<&str> = g.password.split(' ').collect();
         assert_eq!(words.len(), 6);
         // line by line: a Windows checkout may have CRLF line endings
         assert!(words.iter().all(|w| WORDLIST.lines().any(|l| l.split('\t').nth(1) == Some(*w))));
