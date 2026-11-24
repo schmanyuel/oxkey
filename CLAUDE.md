@@ -8,9 +8,8 @@ Oxkey: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + Sw
 
 - **Clean-room, GPL-3.0.** Strongbox, MacPass, KeePassium, KeePassXC are UX/feature references only. Never read or copy their code. Reject GPL/AGPL dependencies (allowed: MIT, Apache-2.0, BSD; ISC only for `rqrr` (the QR decoder of the Tauri desktop app in `apps/desktop/`, never in `core/`); MPL-2.0 only for unmodified UniFFI and for unmodified transitive dependencies of the Tauri desktop app in `apps/desktop/` (never in `core/`); Unicode-3.0 only for Unicode data tables, as in `idna_mapping`/`unicode-normalization`; dev-only dependencies of `extension/` may also be MIT-0, ISC, 0BSD, CC0-1.0 or BlueOak-1.0.0).
 - **Format, crypto and edit logic live in `core/` only.** The Swift UI has none, so Android and WASM reuse the same core.
-- **Feature workflow:** branch `feat/<name>`, implement with tests, run `make test` and `make build`, update `README.md` (Features) and tick the item in `docs/ROADMAP.md`, commit, `git merge --ff-only` into `main`, delete the branch, continue with the next roadmap item. Do not push without asking.
-- **Design work** (new or changed UI, themes, layout, motion, copy): use the `/impeccable`, `/ui-ux-pro-max` and `/hallmark` skills.
-- Commit style: Conventional Commits (`feat:`, `feat(core):`, `fix(macos):`, `docs:`, `chore:`); the body explains user-visible behavior. No `Co-Authored-By` trailer and no other Claude attribution lines in commits or PRs.
+- **Feature workflow** (on top of the global Git rules): run `make test` and `make build`, update `README.md` (Features) and tick the item in `docs/ROADMAP.md` before committing; after the merge into `main`, continue with the next roadmap item.
+- Commit scopes: `core`, `macos`, `extension`, `desktop`.
 
 ## Commands
 
