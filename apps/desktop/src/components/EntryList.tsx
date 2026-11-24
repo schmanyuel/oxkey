@@ -2,6 +2,7 @@ import { ComponentChildren, Ref } from "preact";
 import { useEffect } from "preact/hooks";
 import { EntrySummary } from "../api";
 import { EntryIcon } from "./EntryIcon";
+import { groupColorIndex, groupSymbol } from "../logic";
 import { Icon } from "./Icon";
 
 export type EmptyKind = "search" | "database" | "group" | "bin" | "smart";
@@ -29,6 +30,8 @@ export function EntryList(p: {
   title: string; items: EntrySummary[]; selectedId: string | null; onSelect: (id: string) => void;
   onOpen: () => void; query: string; onQuery: (q: string) => void; searchRef: Ref<HTMLInputElement>;
   groupsToggle: ComponentChildren; emptyKind: EmptyKind; onNew: () => void; extra?: ComponentChildren;
+  /** When set, each row shows the group its entry is in. */
+  groupOf?: Map<string, { id: string; name: string }>;
 }) {
   const i = p.items.findIndex((e) => e.id === p.selectedId);
   useEffect(() => {
@@ -74,7 +77,9 @@ export function EntryList(p: {
           id="entry-list" class="entries" role="listbox" tabIndex={0} aria-label="Entries"
           aria-activedescendant={i >= 0 ? `opt-${p.selectedId}` : undefined} onKeyDown={onKey}
         >
-          {p.items.map((e) => (
+          {p.items.map((e) => {
+            const g = p.groupOf?.get(e.id);
+            return (
             <li
               key={e.id} id={`opt-${e.id}`} role="option" aria-selected={e.id === p.selectedId}
               class={`entry${e.id === p.selectedId ? " selected" : ""}`}
@@ -86,9 +91,16 @@ export function EntryList(p: {
                 <span class="entry-title">{e.title || "(untitled)"}</span>
                 <span class="entry-sub muted">{e.username || e.url || " "}</span>
               </span>
+              {g && (
+                <span class="group-chip" title={`Group: ${g.name}`}>
+                  <span class={`gicon g-${groupColorIndex(g.name)}`}><Icon name={groupSymbol(g.name)} /></span>
+                  <span class="group-chip-name">{g.name}</span>
+                </span>
+              )}
               {e.has_totp && <span class="totp muted" title="Has a one-time code"><Icon name="clock" /><span class="sr-only">Has a one-time code</span></span>}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>

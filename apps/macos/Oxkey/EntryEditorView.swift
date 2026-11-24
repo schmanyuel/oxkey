@@ -24,12 +24,15 @@ struct EntryEditorView: View {
     @State private var iconChoice: IconChoice?
     @State private var showIconPicker = false
     @State private var error: String?
+    /// Where a new entry goes; an existing entry stays in its group.
+    @State private var groupId: String
 
     /// The Tags field as prefilled; only a change is sent, so tags other apps wrote stay untouched.
     private let initialTags: String
 
     init(request: EditorRequest) {
         self.request = request
+        _groupId = State(initialValue: request.groupId)
         let e = request.entry
         initialTags = (e?.tags ?? []).joined(separator: ", ")
         _tags = State(initialValue: initialTags)
@@ -54,6 +57,13 @@ struct EntryEditorView: View {
             Form {
                 TextField("Title", text: $title)
                     .focused($titleFocused)
+                if request.entry == nil, let root = session.root {
+                    Picker("Group", selection: $groupId) {
+                        ForEach(groupChoices(root, depth: 0), id: \.group.id) { choice in
+                            Text(String(repeating: "    ", count: choice.depth) + choice.group.name).tag(choice.group.id)
+                        }
+                    }
+                }
                 TextField("Username", text: $username)
                 HStack {
                     Group {
@@ -201,12 +211,17 @@ struct EntryEditorView: View {
                                  account: username.trimmingCharacters(in: .whitespaces))
     }
 
+    /// Every group a new entry may go into, depth-first; the recycle bin is left out.
+    private func groupChoices(_ g: GroupNode, depth: Int) -> [(group: GroupNode, depth: Int)] {
+        [(g, depth)] + g.children.filter { $0.id != session.recycleBinId }.flatMap { groupChoices($0, depth: depth + 1) }
+    }
+
     private func save() {
         let draft = EntryDraft(id: request.entry?.id, title: title, username: username, password: password,
                                url: url, notes: notes, customFields: customFieldList,
                                tags: tags == initialTags ? nil : [tags], extraUrls: extraUrls.map(\.text))
         do {
-            let id = try session.saveEntry(groupId: request.groupId, draft: draft)
+            let id = try session.saveEntry(groupId: groupId, draft: draft)
             dismiss()
             // The entry is saved by now; a failed icon change is reported, not retried here (a
             // second Done on a new entry would create a duplicate).

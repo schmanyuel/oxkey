@@ -73,6 +73,13 @@ export const SMART = {
 export type SmartId = keyof typeof SMART;
 export const isSmart = (id: string): id is SmartId => id in SMART;
 
+/** Entry id -> the group it sits in (for the group chip in All Entries and search results). */
+export function entryGroups<T extends Node<T>>(g: T, out = new Map<string, { id: string; name: string }>()) {
+  for (const e of g.entries as { id: string }[]) out.set(e.id, { id: g.id, name: g.name });
+  g.children.forEach((c) => entryGroups(c, out));
+  return out;
+}
+
 export function groupIds<T extends Node<T>>(g: T): Set<string> {
   const ids = new Set([g.id]);
   g.children.forEach((c) => groupIds(c).forEach((i) => ids.add(i)));

@@ -23,7 +23,7 @@ function initial(d: EntryDetail | null): Draft {
 }
 
 export function Editor(p: {
-  detail: EntryDetail | null; onSave: (draft: Draft, extras: { icon: IconChoice | null; totp: string | null }) => Promise<boolean>; onCancel: () => void;
+  detail: EntryDetail | null; groups: { id: string; label: string }[]; groupId: string; onGroup: (id: string) => void; onSave: (draft: Draft, extras: { icon: IconChoice | null; totp: string | null }) => Promise<boolean>; onCancel: () => void;
   /** Browser calls this on Esc: closes at once when nothing changed, otherwise asks first. */
   escRef: { current: () => void };
 }) {
@@ -111,6 +111,14 @@ export function Editor(p: {
         <label for="ed-title">Title</label>
         <input id="ed-title" class="input" autoFocus value={f.title} onInput={(e) => set("title", e.currentTarget.value)} />
       </div>
+      {!p.detail && (
+        <div class="field">
+          <label for="ed-group">Group</label>
+          <select id="ed-group" class="input" value={p.groupId} onChange={(e) => p.onGroup(e.currentTarget.value)}>
+            {p.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+        </div>
+      )}
       <div class="field">
         <label for="ed-user">Username</label>
         <input id="ed-user" class="input" autoComplete="off" spellcheck={false} value={f.username} onInput={(e) => set("username", e.currentTarget.value)} />

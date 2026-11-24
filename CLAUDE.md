@@ -10,7 +10,7 @@ Oxkey: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + Sw
 - **Format, crypto and edit logic live in `core/` only.** The Swift UI has none, so Android and WASM reuse the same core.
 - **Feature workflow:** branch `feat/<name>`, implement with tests, run `make test` and `make build`, update `README.md` (Features) and tick the item in `docs/ROADMAP.md`, commit, `git merge --ff-only` into `main`, delete the branch, continue with the next roadmap item. Do not push without asking.
 - **Design work** (new or changed UI, themes, layout, motion, copy): use the `/impeccable`, `/ui-ux-pro-max` and `/hallmark` skills.
-- Commit style: Conventional Commits (`feat:`, `feat(core):`, `fix(macos):`, `docs:`, `chore:`); the body explains user-visible behavior.
+- Commit style: Conventional Commits (`feat:`, `feat(core):`, `fix(macos):`, `docs:`, `chore:`); the body explains user-visible behavior. No `Co-Authored-By` trailer and no other Claude attribution lines in commits or PRs.
 
 ## Commands
 

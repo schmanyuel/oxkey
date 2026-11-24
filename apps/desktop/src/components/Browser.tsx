@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, CopyTarget, CsvTable, Edited, EntryDetail, EntrySummary, errorOf, GroupNode, Saved } from "../api";
 import { Audit } from "./Audit";
 import { Import } from "./Import";
-import { allEntries, Draft, isSmart, SMART, findBin, findGroup, groupIds, groupPaths } from "../logic";
+import { allEntries, Draft, isSmart, SMART, findBin, findGroup, groupIds, groupPaths, entryGroups } from "../logic";
 import { IconButton } from "./Buttons";
 import { Database, saveCopyDialog } from "./Database";
 import { Detail, DetailEmpty } from "./Detail";
@@ -47,6 +47,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
   const binSet = useMemo(() => (bin ? groupIds(bin) : new Set<string>()), [tree, binId]);
   const group = groupId === "all" || isSmart(groupId) ? null : findGroup(tree, groupId);
 
+  const groupOf = useMemo(() => entryGroups(tree), [tree]);
   const q = query.trim();
   const items: EntrySummary[] = q
     ? results ?? []
@@ -339,7 +340,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
         />
         <EntryList
           title={title} items={items} selectedId={selectedId} onSelect={(id) => void select(id)} onOpen={openEditor}
-          query={query} onQuery={setQuery} searchRef={searchRef} emptyKind={emptyKind} onNew={newEntry}
+          query={query} onQuery={setQuery} searchRef={searchRef} emptyKind={emptyKind} onNew={newEntry} groupOf={q || groupId === "all" ? groupOf : undefined}
           groupsToggle={
             <button class="btn groups-toggle" aria-expanded={groupsOpen} onClick={() => setGroupsOpen((o) => !o)}>
               <Icon name="list" />Groups
@@ -349,7 +350,7 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
         />
         <section class="detail-pane" aria-label="Entry details">
           {editing
-            ? <Editor key={editing.detail?.id ?? "new"} detail={editing.detail} onSave={saveDraft} escRef={escEditor} onCancel={() => setEditing(null)} />
+            ? <Editor key={editing.detail?.id ?? "new"} detail={editing.detail} groups={groupPaths(tree, binId)} groupId={editing.groupId} onGroup={(id) => setEditing({ ...editing, groupId: id })} onSave={saveDraft} escRef={escEditor} onCancel={() => setEditing(null)} />
             : detail && detail.id === selectedId
             ? <Detail
                 key={detail.id} d={detail} hasTotp={detail.has_totp} inBin={inBin} copy={copy}

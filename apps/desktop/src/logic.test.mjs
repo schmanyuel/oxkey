@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitTags, validateFields, allEntries, findBin, buildDraft, draftChanged, groupSymbol, groupColorIndex, changedFields, groupPaths } from "./logic.ts";
+import { splitTags, validateFields, allEntries, findBin, buildDraft, draftChanged, groupSymbol, groupColorIndex, changedFields, groupPaths, entryGroups } from "./logic.ts";
 
 test("splitTags trims, splits on , and ; and dedupes", () => {
   assert.deepEqual(splitTags(" a, B;b ;; c "), ["a", "B", "c"]);
