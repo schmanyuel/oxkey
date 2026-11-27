@@ -87,7 +87,7 @@ A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quit
         <key>StartInterval</key>
         <integer>432000</integer>
         <key>RunAtLoad</key>
-        <true></true>
+        <true/>
         <!-- Keep logs -->
         <key>StandardOutPath</key>
         <string>/Users/you/Library/Logs/oxkey/reinstall-oxkey-cron.out.log</string>
