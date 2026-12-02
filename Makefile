@@ -9,7 +9,7 @@ APP := target/xcode/Build/Products/Release/Oxkey.app
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
 XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
 
-.PHONY: build install test extension notices push cron wasm android android-install android-test
+.PHONY: build install test extension notices push cron cron-setup wasm android android-install android-test
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -62,6 +62,10 @@ cron: build
 	  if pgrep -xq Oxkey; then echo "Oxkey is still running; quit it and run make install again."; exit 1; fi
 	rm -rf /Applications/Oxkey.app
 	ditto $(APP) /Applications/Oxkey.app
+
+# Installs and loads the LaunchAgent that runs `make cron` every 5 days (skips if loaded; FORCE=1 reinstalls)
+cron-setup:
+	scripts/install-launchagent.sh
 
 push:
 	git push && git push github

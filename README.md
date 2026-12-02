@@ -67,41 +67,15 @@ Open a `.kdbx` file, or create a new one with File > New. To try it without risk
 
 ### Rebuild automatically with launchd
 
-A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quits a running instance, replaces `/Applications/Oxkey.app` and leaves it closed, so a LaunchAgent can run it unattended. Create the log folder with `mkdir -p ~/Library/Logs/oxkey`, then save this as `~/Library/LaunchAgents/local.reinstall-oxkey.plist`. Replace `/Users/you` with your home directory and `/Users/you/path/to/oxkey` with your checkout:
+A free-team build stops launching after 7 days. `make cron` rebuilds Oxkey, quits a running instance, replaces `/Applications/Oxkey.app` and leaves it closed, so a LaunchAgent can run it unattended.
 
-```xml
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-
-<plist version="1.0">
-    <dict>
-        <key>Label</key>
-        <string>local.reinstall-oxkey</string>
-        <key>ProgramArguments</key>
-        <array>
-            <string>/bin/zsh</string>
-            <string>-c</string>
-            <string>export PATH="/opt/homebrew/bin:/usr/local/bin:/Users/you/.cargo/bin:$PATH"; cd /Users/you/path/to/oxkey &amp;&amp; make cron</string>
-        </array>
-        <!-- Every 5 days -->
-        <key>StartInterval</key>
-        <integer>432000</integer>
-        <key>RunAtLoad</key>
-        <true/>
-        <!-- Keep logs -->
-        <key>StandardOutPath</key>
-        <string>/Users/you/Library/Logs/oxkey/reinstall-oxkey-cron.out.log</string>
-        <key>StandardErrorPath</key>
-        <string>/Users/you/Library/Logs/oxkey/reinstall-oxkey-cron.err.log</string>
-    </dict>
-</plist>
-```
-
-Load it:
+Set the agent up with one command:
 
 ```sh
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.reinstall-oxkey.plist
+make cron-setup
 ```
+
+It writes `~/Library/LaunchAgents/local.reinstall-oxkey.plist` for this checkout, creates the log folder `~/Library/Logs/oxkey/` (`reinstall-oxkey-cron.out.log` and `.err.log`) and loads the agent. If the agent is already loaded it does nothing; `FORCE=1 make cron-setup` rewrites the plist and reloads it (for example after you moved the checkout). The first run starts right away and quits a running Oxkey.
 
 Stop it (by label, so it also works after you edited the plist):
 
@@ -109,7 +83,7 @@ Stop it (by label, so it also works after you edited the plist):
 launchctl bootout gui/$(id -u)/local.reinstall-oxkey
 ```
 
-The job runs at every load and then every 5 days, inside the 7-day limit. launchd does not expand `$HOME` or `~` in the plist, so write out full paths. The job does not pull; run `git pull` in the checkout yourself.
+The job runs at every load and then every 5 days, inside the 7-day limit. The job does not pull; run `git pull` in the checkout yourself.
 
 ## Windows and Linux
 
