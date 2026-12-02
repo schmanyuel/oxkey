@@ -393,21 +393,21 @@ private struct IdleView: View {
     }
 }
 
-/// The Oxkey mark without the app-icon plate: a vault-door ring around a keyhole, on the same
-/// 100-unit grid as `scripts/make-app-icon.swift`.
+/// The Oxkey mark without the app-icon plate: a vault-door disc with the keyhole punched out, on
+/// the same 100-unit grid as `scripts/make-app-icon.swift` (y flipped: SwiftUI's y points down).
 private struct OxkeyMark: View {
     var body: some View {
         Canvas { ctx, size in
             let k = size.width / 100
             func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * k, y: y * k) }
-            let ember = GraphicsContext.Shading.color(HorizonBackground.glow)
-            ctx.stroke(Path(ellipseIn: CGRect(x: 23 * k, y: 23 * k, width: 54 * k, height: 54 * k)),
-                       with: ember, lineWidth: 7 * k)
-            ctx.fill(Path(ellipseIn: CGRect(x: 42 * k, y: 36 * k, width: 16 * k, height: 16 * k)), with: ember)
-            var stem = Path()
-            stem.move(to: p(46, 47)); stem.addLine(to: p(54, 47))
-            stem.addLine(to: p(57, 66)); stem.addLine(to: p(43, 66)); stem.closeSubpath()
-            ctx.fill(stem, with: ember)
+            let drop = (81.0 - 16.0).squareRoot()
+            var mark = Path(ellipseIn: CGRect(x: 20 * k, y: 20 * k, width: 60 * k, height: 60 * k))
+            // keyhole as one outline: head (r 9, centre y 42) over the top into the widening stem
+            mark.move(to: p(46, 42 + drop))
+            mark.addArc(center: p(50, 42), radius: 9 * k, startAngle: .radians(atan2(drop, -4)),
+                        endAngle: .radians(atan2(drop, 4)), clockwise: false)
+            mark.addLine(to: p(56.5, 67)); mark.addLine(to: p(43.5, 67)); mark.closeSubpath()
+            ctx.fill(mark, with: .color(HorizonBackground.glow), style: FillStyle(eoFill: true))
         }
     }
 }

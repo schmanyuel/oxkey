@@ -112,7 +112,7 @@ The test databases are synthetic. See [`core/tests/fixtures/README.md`](core/tes
 ```
 core/                 Rust core (crate oxkey-core) and its tests and fixtures
 uniffi-bindgen/       Binding generator used by the build script
-scripts/              build-xcframework.sh, build-android-core.sh, make-app-icon.swift/.sh (draws the AppIcon.icon layers)
+scripts/              build-xcframework.sh, build-android-core.sh, make-app-icon.swift/.sh (renders every logo asset: AppIcon.icon layers, docs, extension, desktop, Android)
 apps/macos/
   project.yml         XcodeGen spec for the app
   Oxkey/              SwiftUI app
