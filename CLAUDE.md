@@ -35,7 +35,7 @@ KEEPASSXC_CLI=/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli cargo tes
 
 Generated, gitignored: `apps/macos/Oxkey.xcodeproj/` (from `apps/macos/project.yml` via XcodeGen; new Swift files need a regenerate, which `make` does), the XCFramework and `OxkeyKit/Sources/OxkeyKit/Generated/` (from `scripts/build-xcframework.sh`). After changing the core's exported API, rebuild before touching Swift code.
 
-CI (`.github/workflows/rust.yml`) only runs `cargo build`/`cargo test` on Linux, so the core must stay platform-neutral.
+CI (`.gitea/workflows/ci.yml`) only runs `cargo build`/`cargo test` on Linux, so the core must stay platform-neutral.
 
 ## Architecture
 

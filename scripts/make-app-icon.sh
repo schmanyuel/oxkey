@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders every Oxkey logo asset from scripts/make-app-icon.swift:
 # - the mark layers of the Icon Composer icon (apps/macos/Oxkey/AppIcon.icon); its background
-#   gradients (light and dark) live in icon.json, actool turns the .icon into the macOS 26
+#   gradient lives in icon.json, actool turns the .icon into the macOS 26
 #   light/dark/tinted icon plus an AppIcon.icns for older macOS
 # - docs (icon, avatar, the icon embedded in the README banners)
 # - browser extension toolbar icons, Tauri desktop icons and logo, Android launcher and splash
@@ -20,15 +20,14 @@ draw "$TMP/icon.png"
 draw "$TMP/avatar.png" --avatar
 draw "$TMP/tile.png" --tile
 draw "$TMP/layer.png" --layer
-draw "$TMP/layer-dark.png" --layer --dark
+draw "$TMP/layer-white.png" --layer --light
 
 # macOS: Icon Composer layers
 ASSETS="$ROOT/apps/macos/Oxkey/AppIcon.icon/Assets"
 mkdir -p "$ASSETS"
 cp "$TMP/layer.png" "$ASSETS/keyhole.png"
-cp "$TMP/layer-dark.png" "$ASSETS/keyhole-dark.png"
 
-# docs and README banners (both banners show the light icon at 160 pt, embedded at 256 px)
+# docs and README banners (both banners show the main icon at 160 pt, embedded at 256 px)
 resize "$TMP/icon.png" 512 "$ROOT/docs/assets/icon.png"
 cp "$TMP/avatar.png" "$ROOT/docs/assets/avatar.png"
 resize "$TMP/icon.png" 256 "$TMP/banner-icon.png"
@@ -48,5 +47,5 @@ resize "$TMP/icon.png" 256 "$DESKTOP/src/assets/logo.png"
 
 # Android: white mask for the adaptive icon (tinted in ic_launcher.xml), gradient mark for the splash
 RES="$ROOT/apps/android/app/src/main/res/drawable-nodpi"
-resize "$TMP/layer.png" 432 "$RES/ic_launcher_foreground.png"
-resize "$TMP/layer-dark.png" 864 "$RES/ic_splash.png"
+resize "$TMP/layer-white.png" 432 "$RES/ic_launcher_foreground.png"
+resize "$TMP/layer.png" 864 "$RES/ic_splash.png"

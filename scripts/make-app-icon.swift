@@ -1,8 +1,8 @@
 // Draws the Oxkey app icon with CoreGraphics: a solid disc with a keyhole punched out of it (a
-// vault door seen from the front) on a warm gradient squircle (--dark: graphite background, disc in
-// the warm gradient). Own artwork on purpose: SF Symbols may not be used in app icons.
+// vault door seen from the front) on a graphite squircle, the disc in the warm gradient (the main
+// logo; --light: warm gradient background, white disc). Own artwork on purpose: SF Symbols may not be used in app icons.
 // scripts/make-app-icon.sh renders every logo asset of the repo from this script:
-//   swift scripts/make-app-icon.swift /tmp/preview.png [--dark] [--layer | --avatar | --tile]
+//   swift scripts/make-app-icon.swift /tmp/preview.png [--light] [--layer | --avatar | --tile]
 // --layer: only the mark on a transparent canvas (Icon Composer foreground layer, Android masks)
 // --avatar: the icon full-bleed on a square (repo/org avatar; the host rounds the corners)
 // --tile: the icon filling the canvas with rounded, transparent corners (browser toolbar)
@@ -10,7 +10,7 @@
 import AppKit
 import CoreGraphics
 
-let dark = CommandLine.arguments.contains("--dark")
+let dark = !CommandLine.arguments.contains("--light")
 let layerOnly = CommandLine.arguments.contains("--layer")
 let avatar = CommandLine.arguments.contains("--avatar")
 let tile = CommandLine.arguments.contains("--tile")
