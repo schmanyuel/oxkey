@@ -61,7 +61,7 @@ git clone https://github.com/schmanyuel/oxkey.git && cd oxkey
 make install
 ```
 
-`make install` builds the app, copies it to `/Applications` and launches it. Touch ID needs a team-signed build, so set `DEVELOPMENT_TEAM` in `apps/macos/project.yml` to your own team ID. Builds from a free team stop launching after 7 days; run `make install` again.
+`make install` builds the app, copies it to `/Applications` and launches it. Touch ID needs a team-signed build, so put your own team ID in `apps/macos/Local.xcconfig` (gitignored) as `DEVELOPMENT_TEAM = ABCDE12345`. Builds from a free team stop launching after 7 days; run `make install` again.
 
 Open a `.kdbx` file, or create a new one with File > New. To try it without risking anything, use a synthetic database from `core/tests/fixtures/` (password `weakbox-test`) and work on a copy.
 

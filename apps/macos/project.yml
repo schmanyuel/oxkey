@@ -3,13 +3,15 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
+# DEVELOPMENT_TEAM comes from Local.xcconfig (gitignored, see Config.xcconfig).
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.7"
     CURRENT_PROJECT_VERSION: "4"
-    # Personal team: needed for the keychain access group that Touch ID unlock uses.
-    DEVELOPMENT_TEAM: 95RC8W4SS9
 # The AutoFill extension needs an entitlement Apple only grants to paid Developer Program teams,
 # so it is built only with OXKEY_AUTOFILL=1 (see autofill.yml).
 include:

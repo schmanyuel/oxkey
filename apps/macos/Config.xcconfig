@@ -1,0 +1,4 @@
+// Project-wide build settings. Your own Apple team goes in Local.xcconfig (gitignored), one line:
+//   DEVELOPMENT_TEAM = ABCDE12345
+// Touch ID needs a team-signed build for its keychain access group; a free personal team is enough.
+#include? "Local.xcconfig"

@@ -7,7 +7,7 @@
   ```sh
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   ```
-- Xcode (with command line tools), signed in with an Apple ID (Xcode > Settings > Accounts). A free personal team is enough. Touch ID needs a team-signed build for its keychain access group; set `DEVELOPMENT_TEAM` in `apps/macos/project.yml` to your own team ID. Free-team builds expire after 7 days, then build again.
+- Xcode (with command line tools), signed in with an Apple ID (Xcode > Settings > Accounts). A free personal team is enough. Touch ID needs a team-signed build for its keychain access group; put your own team ID in `apps/macos/Local.xcconfig` (gitignored) as `DEVELOPMENT_TEAM = ABCDE12345`. Free-team builds expire after 7 days, then build again.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - Optional, for regenerating fixtures and the compatibility tests: `brew install --cask keepassxc`
 

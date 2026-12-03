@@ -171,5 +171,6 @@ apps/android/.gradle/
 apps/android/build/
 apps/android/app/build/
 apps/android/local.properties
+apps/macos/Local.xcconfig
 # Installable build results (make extension, scripts/build-*.sh)
 /dist
