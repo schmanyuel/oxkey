@@ -51,17 +51,40 @@ The [complete feature list](docs/FEATURES.md) covers the details.
 
 ## Quickstart
 
-You need macOS 14 or later, [Rust](https://rustup.rs), Xcode signed in with an Apple ID (a free personal team works) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Oxkey builds from source on macOS 14 or later. Set up once:
 
 ```sh
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
+# Needs Xcode (App Store) and Rust (https://rustup.rs)
 brew install xcodegen
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
 git clone https://github.com/schmanyuel/oxkey.git && cd oxkey
+```
+
+Then pick one:
+
+| | **A. Without an Apple team** | **B. With your Apple team** |
+|---|---|---|
+| Command | `make install-basic` | `make install` |
+| Setup | none | your team ID in `apps/macos/Local.xcconfig` (below) |
+| Touch ID unlock | no | yes |
+| Browser extension pairing | no | yes |
+| Expires | never | after 7 days with a free team, run it again (or see [launchd](#rebuild-automatically-with-launchd)) |
+| AutoFill | no | only with a paid Developer Program team |
+
+Both build the app, copy it to `/Applications` and launch it. `make build-basic` and `make build` only build, into `dist/macos/`.
+
+**Your team ID (option B).** Sign in with any Apple ID in Xcode (Settings > Accounts), which creates a free personal team, and build once so Xcode makes a signing certificate. Then print the team ID and save it:
+
+```sh
+echo "DEVELOPMENT_TEAM = $(security find-certificate -c 'Apple Development' -p \
+  | openssl x509 -noout -subject | sed -n 's/.*OU=\([A-Z0-9]*\).*/\1/p')" > apps/macos/Local.xcconfig
 make install
 ```
 
-`make install` builds the app, copies it to `/Applications` and launches it. Touch ID needs a team-signed build, so put your own team ID in `apps/macos/Local.xcconfig` (gitignored) as `DEVELOPMENT_TEAM = ABCDE12345`. Builds from a free team stop launching after 7 days; run `make install` again.
+`Local.xcconfig` is gitignored, so the ID stays on your machine. Without it, `make install` stops at signing; use `make install-basic` instead. Each new checkout or worktree needs its own copy.
+
+All requirements, tests and the other platforms are in [docs/BUILDING.md](docs/BUILDING.md), and [Windows and Linux](#windows-and-linux) and [Android](#android) have their own sections below.
 
 Open a `.kdbx` file, or create a new one with File > New. To try it without risking anything, use a synthetic database from `core/tests/fixtures/` (password `weakbox-test`) and work on a copy.
 

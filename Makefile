@@ -7,9 +7,12 @@ PROJECT := apps/macos/Oxkey.xcodeproj/project.pbxproj
 APP := target/xcode/Build/Products/Release/Oxkey.app
 # CI replaces the flags to build ad-hoc signed, without a team (see .gitea/workflows/ci.yml).
 XCODEBUILD_FLAGS ?= -allowProvisioningUpdates
-XCODEBUILD := xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
+XCODEBUILD = xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCODEBUILD_FLAGS)
+# Ad-hoc signed, no Apple team and no Local.xcconfig needed. The app works, but the keychain
+# access group is missing, so no Touch ID unlock and no browser pairing; no AutoFill either.
+BASIC_FLAGS := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS=
 
-.PHONY: build install test extension notices push cron cron-setup wasm android android-install android-test
+.PHONY: build install build-basic install-basic test extension notices push cron cron-setup wasm android android-install android-test
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -36,6 +39,11 @@ install: build
 	rm -rf /Applications/Oxkey.app
 	ditto $(APP) /Applications/Oxkey.app
 	open /Applications/Oxkey.app
+
+# Same as build / install, without an Apple team (see BASIC_FLAGS).
+build-basic install-basic: XCODEBUILD_FLAGS = $(BASIC_FLAGS)
+build-basic: build
+install-basic: install
 
 # Chromium: load dist/extension/chromium/ unpacked. Firefox: dist/extension/oxkey-firefox-<version>.zip
 # (temporary add-on, or upload it for signing).
