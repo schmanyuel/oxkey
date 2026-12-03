@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Foundation
 import OxkeyKit
+import Security
 
 /// Hands the database to the AutoFill extension. The extension is sandboxed and cannot read the
 /// database at its own path, so the app copies the encrypted file into the app group container
@@ -8,9 +9,16 @@ import OxkeyKit
 /// No password or key goes there. While Oxkey is off in the AutoFill settings nothing is shared
 /// and an earlier copy is deleted.
 struct AutoFillShare: Sendable {
-    /// `$(TeamIdentifierPrefix)dev.oxkey.Oxkey`, as in both entitlements files; the team is
-    /// DEVELOPMENT_TEAM in project.yml.
-    static let appGroup = "95RC8W4SS9.dev.oxkey.Oxkey"
+    /// The app group this process is signed with (`$(TeamIdentifierPrefix)dev.oxkey.Oxkey` in both
+    /// entitlements files), read from its own entitlements so no team ID lives in the source.
+    /// nil in a build signed without the entitlement.
+    static var appGroup: String? {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let groups = SecTaskCopyValueForEntitlement(
+                  task, "com.apple.security.application-groups" as CFString, nil) as? [String]
+        else { return nil }
+        return groups.first
+    }
 
     struct Source: Codable, Sendable {
         /// Path of the original database file.
@@ -24,8 +32,8 @@ struct AutoFillShare: Sendable {
     let usesSystemStore: Bool
 
     init() {
-        directory = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)?
+        directory = Self.appGroup
+            .flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }?
             .appendingPathComponent("AutoFill", isDirectory: true)
         usesSystemStore = true
     }
