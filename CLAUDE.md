@@ -10,6 +10,7 @@ Oxkey: native KeePass (KDBX) password manager for macOS. Rust core + UniFFI + Sw
 - **Format, crypto and edit logic live in `core/` only.** The Swift UI has none, so Android and WASM reuse the same core.
 - **Feature workflow** (on top of the global Git rules): run `make test` and `make build`, update `README.md` (Features) and tick the item in `docs/ROADMAP.md` before committing; after the merge into `main`, continue with the next roadmap item.
 - Commit scopes: `core`, `macos`, `extension`, `desktop`.
+- **Remotes.** `github` (private, `schmanyuel/oxkey`) carries only `main` plus release tags, never other branches. `gitea` carries `main`, tags and `backup/pre-clean-main` (the history before the 2026-12-03 rewrite that replaced a private commit email and a Tailscale hostname). That backup branch exists only on `gitea` and locally; never push it to `github`. History was rewritten once, so use `git push --force-with-lease` for `main` only after asking; the release tags still point at pre-rewrite commits.
 
 ## Commands
 
