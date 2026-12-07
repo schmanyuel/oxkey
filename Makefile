@@ -12,7 +12,7 @@ XCODEBUILD = xcodebuild -project apps/macos/Oxkey.xcodeproj -scheme Oxkey $(XCOD
 # access group is missing, so no Touch ID unlock and no browser pairing; no AutoFill either.
 BASIC_FLAGS := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS=
 
-.PHONY: build install build-basic install-basic test extension notices push cron cron-setup wasm android android-install android-test
+.PHONY: build install build-basic install-basic test extension notices push cron cron-setup wasm android android-install android-test website website-dev
 
 # Regenerate THIRD_PARTY_NOTICES.md after changing Cargo.lock; fails on a license that is not allowed.
 notices:
@@ -56,9 +56,18 @@ extension:
 	cp extension/manifest.firefox.json target/extension/firefox/manifest.json
 	cd target/extension/firefox && zip -qr "$(CURDIR)/dist/extension/oxkey-firefox-$$(cat $(CURDIR)/VERSION).zip" .
 
+# Static website into dist/website/ (German at /, English at /en/). No npm packages needed.
+website:
+	node website/build.mjs
+
+# Preview on http://localhost:4321/, rebuilt on every change in website/.
+website-dev:
+	node website/serve.mjs
+
 test: $(XCFRAMEWORK) $(PROJECT)
 	test -d extension/node_modules || (cd extension && npm ci)
 	cd extension && npm test
+	node --test website/test/
 	cargo test -p oxkey-core
 	swift test --package-path apps/macos/OxkeyKit
 	$(XCODEBUILD) -destination 'platform=macOS' -derivedDataPath target/xcode test

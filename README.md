@@ -193,6 +193,17 @@ oxkey-core             Rust, core/   ->   keepass crate
 
 The core owns the KDBX format, crypto, the edit model and the atomic save. It wraps the MIT-licensed [`keepass`](https://crates.io/crates/keepass) crate, and UniFFI generates the Swift and Kotlin (Android) bindings. [docs/BUILDING.md](docs/BUILDING.md) has the build steps, the tests and the repository layout.
 
+## Website
+
+`website/` holds the project website, German at `/` and English at `/en/`. It is static HTML and CSS with a few lines of JavaScript (header on scroll, active section, mobile menu), built by a small Node script without any npm packages. The design lives in `design/oxkey.pen`.
+
+```sh
+make website       # build into dist/website/
+make website-dev   # preview on http://localhost:4321/, rebuilt on every change
+```
+
+Links the pages point to (download, source, imprint, privacy) are in `website/site.config.mjs`; the download link is a placeholder until there is a release. The pages load nothing from other hosts and bring no third-party assets: they use the system fonts (SF Pro and SF Mono on Apple devices) and icons drawn for the site in `website/src/assets/icons/`.
+
 ## Roadmap
 
 The [roadmap](docs/ROADMAP.md) lists what comes next: a self-hosted sync server that stores only the encrypted `.kdbx`, a browser extension built on a WASM build of the core, and on Android Autofill that links apps to their websites. The scope and design decisions are in the [MVP spec](docs/specs/2026-10-20-weakbox-mvp.md).
