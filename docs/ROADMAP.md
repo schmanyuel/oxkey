@@ -95,6 +95,9 @@ KeePassXC-Browser would need the Mac app running and cannot reach a remote vault
 - [x] Browser extension: visual feedback and motion (field icon states, dropdown open/close, fill
   confirmation, locked/unlocked and error states, save-login prompt, toolbar popup); respect
   `prefers-reduced-motion`
+- [x] Browser extension: new password on pages whose signup form is not recognised (dice button in the
+  popup, right click on the toolbar icon, both turn the page's password fields into new-password
+  fields and open the generator); orange border on dropdown, save card and popup
 - [x] Browser extension polish: filterable group tree instead of a select (save card and popup),
   entry choice as a list with "New entry", fewer buttons on the save card, one-letter tiles, marked
   pending logins, shorter key hints

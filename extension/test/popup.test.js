@@ -67,3 +67,10 @@ test('a locked status event clears the entries at once', async () => {
   await tick();
   assert.deepEqual(sent, [{ type: 'list', query: '' }]);
 });
+
+test('the new-password button asks for a generated password; a page without a field says so', () => {
+  $('generate').click();
+  assert.deepEqual(sent.at(-1), { type: 'generate_page' });
+  deliver({ type: 'note', note: 'nopassword' });
+  assert.equal($('note').textContent, 'No password field on this page');
+});

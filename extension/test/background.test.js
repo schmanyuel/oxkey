@@ -23,6 +23,9 @@ let host;
 let connects = 0;
 let onConnect;
 let onMessage;
+let onInstalled;
+let onMenu;
+const menus = [];
 
 function nativePort() {
   connects += 1;
@@ -53,7 +56,9 @@ globalThis.chrome = {
     connectNative: nativePort,
     onConnect: { addListener: (l) => { onConnect = l; } },
     onMessage: { addListener: (l) => { onMessage = l; } },
+    onInstalled: { addListener: (l) => { onInstalled = l; } },
   },
+  contextMenus: { create: (o) => menus.push(o), onClicked: { addListener: (l) => { onMenu = l; } } },
   storage: { local, session },
   tabs: {
     query: async () => [{ id: 7, url: 'https://example.com/login' }],
@@ -433,4 +438,31 @@ test('popup save still answers decided and sends card-close at once', async () =
   assert.ok(popup.out.some((m) => m.type === 'decided' && m.action === 'save'));
   assert.equal(closes().length, 1);
   assert.ok(!popup.out.some((m) => m.done));
+});
+
+test('new password from the popup: the active tab top frame gets generate-here, the popup closes', async () => {
+  const port = connect('popup', POPUP);
+  tabReply = (m) => m.type === 'generate-here';
+  port.send({ type: 'generate_page' });
+  await tick();
+  assert.deepEqual(tabMessages.at(-1), [7, { type: 'generate-here', url: 'https://example.com/login' }, { frameId: 0 }]);
+  assert.ok(port.out.some((m) => m.type === 'filled'));
+  for (const [reply, note] of [[() => false, 'nopassword'], [() => undefined, 'unreachable']]) {
+    tabReply = reply;
+    port.send({ type: 'generate_page' });
+    await tick();
+    assert.equal(port.out.filter((m) => m.type === 'note').at(-1).note, note);
+  }
+  tabReply = (m) => m.type === 'popup-fill';
+});
+
+test('right click on the icon: a menu entry that does the same for the clicked tab', async () => {
+  onInstalled();
+  assert.deepEqual(menus, [{ id: 'generate-password', title: 'New password for this page', contexts: ['action'] }]);
+  tabReply = (m) => m.type === 'generate-here';
+  onMenu({ menuItemId: 'other' }, { id: 7, url: 'https://example.com/login' });
+  onMenu({ menuItemId: 'generate-password' }, { id: 7, url: 'https://example.com/login' });
+  await tick();
+  assert.deepEqual(tabMessages.at(-1), [7, { type: 'generate-here', url: 'https://example.com/login' }, { frameId: 0 }]);
+  tabReply = (m) => m.type === 'popup-fill';
 });

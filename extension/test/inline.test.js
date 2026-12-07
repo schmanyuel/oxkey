@@ -262,3 +262,58 @@ test('without matchMedia the fill only toggles data-filled', async () => {
   assert.equal(overlays(p).length, 0);
   assert.ok(p.icons().some((b) => 'filled' in b.dataset));
 });
+
+test('generate-here turns the password field into a new-password field and opens the dropdown', async () => {
+  const p = page('login-basic.html');
+  let answer;
+  p.message({ type: 'generate-here', url: 'https://example.com/login' }, (r) => { answer = r; });
+  await tick();
+  assert.equal(answer, true);
+  assert.equal(p.sent[0].kind, 'new-password');
+  assert.ok(p.dropdown());
+  p.message({ type: 'fill', token: p.sent[0].token, kind: 'new-password', password: 'generated-1' });
+  assert.equal(p.doc.getElementById('pw').value, 'generated-1');
+  assert.equal(p.doc.getElementById('email').value, '');
+});
+
+test('generate-here answers false without a password field or for another origin', async () => {
+  const none = page('login-two-step.html');
+  let answer;
+  none.message({ type: 'generate-here', url: 'https://example.com/' }, (r) => { answer = r; });
+  assert.equal(answer, false);
+  const other = page('login-basic.html');
+  other.message({ type: 'generate-here', url: 'https://other.example/' }, (r) => { answer = r; });
+  assert.equal(answer, false);
+  await tick();
+  assert.equal(none.sent.length + other.sent.length, 0);
+});
+
+test('every frame of the Oxkey UI has the orange border, in the page\'s dark setting too', async () => {
+  const light = page('login-basic.html');
+  light.message({ type: 'card-show', token: 'c1' });
+  assert.match(light.card().shadowRoot.querySelector('style').textContent, /border: 1\.5px solid #e0661a/);
+  assert.match(light.card().shadowRoot.querySelector('style').textContent, /prefers-color-scheme: dark[^}]*\{[^}]*#ff9a4d/);
+});
+
+test('generate-here with focus on an email field uses the password fields of that form', async () => {
+  const p = page('two-forms.html');
+  p.doc.getElementById('join-email').focus();
+  p.message({ type: 'generate-here', url: 'https://example.com/' }, () => {});
+  await tick();
+  p.message({ type: 'fill', token: p.sent[0].token, kind: 'new-password', password: 'generated-2' });
+  assert.equal(p.doc.getElementById('join-pw').value, 'generated-2');
+  assert.equal(p.doc.getElementById('join-pw2').value, 'generated-2');
+  assert.equal(p.doc.getElementById('login-pw').value, '');
+});
+
+test('generate-here skips a field the page marked as the current password', async () => {
+  const p = page('change-password.html');
+  let answer;
+  p.message({ type: 'generate-here', url: 'https://example.com/' }, (r) => { answer = r; });
+  await tick();
+  assert.equal(answer, true);
+  const current = p.doc.getElementById('cur');
+  p.message({ type: 'fill', token: p.sent[0].token, kind: 'new-password', password: 'generated-3' });
+  assert.equal(current.value, '');
+  assert.equal(p.doc.getElementById('new').value, 'generated-3');
+});

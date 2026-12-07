@@ -12,6 +12,8 @@
     attributeFilter: ['type', 'hidden', 'style', 'class', 'disabled', 'readonly', 'autocomplete', 'aria-hidden'],
   };
 
+  // Password fields the user marked as new ones (toolbar or icon menu); the page gave no hint.
+  const forced = new WeakSet();
   const tokens = (el) => (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/);
   // Steps out of shadow roots to their host.
   const parent = (n) => n.parentElement ?? n.getRootNode().host ?? null;
@@ -46,9 +48,10 @@
     passwords.forEach((el, i) => {
       const ac = tokens(el);
       const text = ownText(el);
+      // What the page says about a field wins over the user's mark, so a current password stays one.
       const isNew = ac.includes('new-password') ? true
         : ac.includes('current-password') || CURRENT_HINT.test(text) ? false
-        : NEW_HINT.test(text) || i > 0 || formIsNew;
+        : forced.has(el) || NEW_HINT.test(text) || i > 0 || formIsNew;
       out.set(el, { el, kind: isNew ? 'new-password' : 'password', form });
     });
 
@@ -117,5 +120,5 @@
     return () => { clearTimeout(timer); observer.disconnect(); };
   }
 
-  globalThis.OxkeyDetect = { findFields, watch };
+  globalThis.OxkeyDetect = { findFields, watch, force: (els) => els.forEach((el) => forced.add(el)) };
 })();

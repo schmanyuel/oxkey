@@ -46,7 +46,11 @@ prepares for it only by keeping the extension's data access behind one small req
    preview) plus "Options…". Enter fills every new-password field of the form (password and
    confirmation) and **immediately** saves the entry (title and URL from the page, username from the
    form if present), without waiting for the submit. Agreed trade-off: an abandoned signup leaves an
-   entry the user deletes by hand. Generator settings are the Mac app's (`generator.*` in
+   entry the user deletes by hand. A signup form that gives no hint is marked by hand: the popup's
+   dice button and a right click on the toolbar icon ("New password for this page") send
+   `generate-here` to the tab's top frame, which treats the focused password field (else the first)
+   and the other password fields of its form as new-password fields until the page reloads and
+   opens this dropdown. Generator settings are the Mac app's (`generator.*` in
    UserDefaults, `PasswordGeneratorView.swift`).
 5. **Toolbar popup** (mockup `popup.html`). Opens with the toolbar icon or its own shortcut, focus
    in the search field. Shows entries for the current tab first, then recently used ones; typing

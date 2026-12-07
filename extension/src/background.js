@@ -438,7 +438,25 @@ function popupFailure(e) {
   return state;
 }
 
+// Toolbar button and icon menu: the active tab's top frame turns its password field into a new
+// one and opens the generator. Resolves to true, false (no password field) or undefined (page silent).
+async function generateHere(tab) {
+  try {
+    return await api.tabs.sendMessage(tab.id, { type: 'generate-here', url: tab.url }, { frameId: 0 });
+  } catch {
+    return undefined;
+  }
+}
+
 const POPUP = {
+  async generate_page(p) {
+    const tab = await activeTab();
+    if (!tab) return p.post({ type: 'note', note: 'nopage' });
+    const done = await generateHere(tab);
+    if (done !== true) return p.post({ type: 'note', note: done === undefined ? 'unreachable' : 'nopassword' });
+    p.post({ type: 'filled' }); // closes the popup; the dropdown has the focus now
+  },
+
   async list(p, { query }) {
     if (typeof query !== 'string') return;
     const tab = await activeTab();
@@ -724,6 +742,14 @@ api.commands?.onCommand.addListener(async (command, tab) => {
   tab ??= (await api.tabs.query({ active: true, currentWindow: true }))[0];
   // Every frame gets it; only the one whose focused field is known opens the dropdown.
   if (tab?.id !== undefined) api.tabs.sendMessage(tab.id, { type: 'open-dropdown' }).catch(() => {});
+});
+
+// Right click on the toolbar icon: the same as the popup's button, for the tab it was clicked in.
+api.runtime.onInstalled?.addListener(() => {
+  api.contextMenus?.create({ id: 'generate-password', title: 'New password for this page', contexts: ['action'] });
+});
+api.contextMenus?.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === 'generate-password' && tab?.id !== undefined && /^https?:/.test(tab.url ?? '')) generateHere(tab);
 });
 
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {

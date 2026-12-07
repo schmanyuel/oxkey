@@ -36,6 +36,7 @@ const NOTES = {
   saved: 'Saved',
   stored: 'Already in Oxkey',
   nofill: 'No login form to fill on this page',
+  nopassword: 'No password field on this page',
   nopage: 'Open a web page first',
   unreachable: 'The page does not answer. Reload it, then try again.',
   nototp: 'This entry has no one-time code',
@@ -272,6 +273,7 @@ list.addEventListener('click', (e) => {
 $('open').addEventListener('click', openInOxkey);
 $('open-login').addEventListener('click', () => port.postMessage({ type: 'open_login', id: choosing, choice: choices.entry() }));
 $('add').addEventListener('click', () => port.postMessage({ type: 'form' }));
+$('generate').addEventListener('click', () => port.postMessage({ type: 'generate_page' }));
 $('f-reroll').addEventListener('click', () => port.postMessage({ type: 'generate' }));
 $('f-cancel').addEventListener('click', () => show('main'));
 $('f-save').addEventListener('click', () => port.postMessage(formValues()));

@@ -4,7 +4,7 @@
 // background through runtime messages.
 (() => {
   const api = globalThis.browser ?? globalThis.chrome;
-  const { findFields, watch } = globalThis.OxkeyDetect;
+  const { findFields, watch, force } = globalThis.OxkeyDetect;
   const KINDS = new Set(['username', 'password', 'new-password', 'otp']);
   const ICON = 20;
   const KEYHOLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="188 188 648 648" aria-hidden="true"><circle cx="512" cy="512" r="277" fill="none" stroke="currentColor" stroke-width="72"/><path fill="currentColor" d="M512 368a82 82 0 0 1 47 149l25 159H440l25-159a82 82 0 0 1 47-149z"/></svg>';
@@ -43,8 +43,9 @@
     @starting-style { :host(oxkey-card) [popover]:popover-open { opacity: 0; transform: translateY(-8px); } }
     :host(oxkey-card) [popover][data-state="leaving"] { transform: translateY(-4px); transition-duration: 140ms; }
     @media (prefers-reduced-motion: reduce) { [popover], :host(oxkey-card) [popover] { transition: none; } }
-    iframe { display: block; width: ${width}px; height: ${height}px; border: 0; border-radius: 10px; color-scheme: normal;
-      box-shadow: 0 14px 34px rgba(110, 50, 20, 0.22), 0 1px 3px rgba(0, 0, 0, 0.12); }`;
+    iframe { display: block; width: ${width}px; height: ${height}px; border: 1.5px solid #e0661a; border-radius: 10px; color-scheme: normal;
+      box-shadow: 0 14px 34px rgba(110, 50, 20, 0.22), 0 1px 3px rgba(0, 0, 0, 0.12); }
+    @media (prefers-color-scheme: dark) { iframe { border-color: #ff9a4d; } }`;
 
   let fields = [];
   const icons = new Map(); // input element -> {button, field}
@@ -282,6 +283,26 @@
     return true;
   }
 
+  // From the toolbar or the icon menu: the focused password field (else the first) and the other
+  // password fields of its form count as new passwords, and the generator opens under it. For pages
+  // whose signup form gives no hint. Only on the page the background looked at.
+  function generateHere(m) {
+    if (window !== top || typeof m.url !== 'string' || location.origin !== new URL(m.url).origin) return false;
+    const all = findFields(document);
+    const passwords = all.filter((f) => f.el.type === 'password');
+    const near = all.find((f) => f.el === focused()); // a focused email field points at its form
+    const at = passwords.find((f) => f.el === focused())
+      ?? (near && passwords.find((f) => globalThis.OxkeyFill.sameForm(f, near))) ?? passwords[0];
+    if (!at) return false;
+    force(passwords.filter((f) => globalThis.OxkeyFill.sameForm(f, at)).map((f) => f.el));
+    scan();
+    // The page's own current-password field stays a login field; the dropdown opens on a new one.
+    const isNew = (f) => f.kind === 'new-password' && globalThis.OxkeyFill.sameForm(f, at);
+    const field = fields.find((f) => f.el === at.el && isNew(f)) ?? fields.find(isNew);
+    if (field) openDropdown(field);
+    return !!field;
+  }
+
   // Save card at the top right of the top frame. It takes the focus; the background closes it.
   // The same card slot also shows the passkey picker (`ui/passkey.html`).
   function showCard(token, page = 'ui/card.html') {
@@ -309,6 +330,7 @@
       return false;
     }
     if (m?.type === 'popup-fill') { sendResponse(popupFill(m)); return false; }
+    if (m?.type === 'generate-here') { sendResponse(generateHere(m)); return false; }
     if (m?.type === 'card-show' && typeof m.token === 'string') {
       showCard(m.token, m.page === 'ui/passkey.html' ? m.page : undefined);
       return false;

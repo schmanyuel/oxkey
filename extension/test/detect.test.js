@@ -86,3 +86,19 @@ test('watch reports changes once per burst, also inside shadow roots', async () 
   await tick();
   assert.equal(calls, 2);
 });
+
+test('force: a password field without hints becomes a new password', () => {
+  const window = load('login-basic.html', ['detect.js']);
+  const { findFields, force } = window.OxkeyDetect;
+  assert.deepEqual(brief(findFields(window.document)), [['email', 'username'], ['pw', 'password']]);
+  force([window.document.getElementById('pw')]);
+  assert.deepEqual(brief(findFields(window.document)), [['email', 'username'], ['pw', 'new-password']]);
+});
+
+test('force never turns a field the page marked as the current password into a new one', () => {
+  const window = load('change-password.html', ['detect.js']);
+  const { findFields, force } = window.OxkeyDetect;
+  const before = brief(findFields(window.document));
+  force(Array.from(window.document.querySelectorAll('input[type=password]')));
+  assert.deepEqual(brief(findFields(window.document)), before);
+});
