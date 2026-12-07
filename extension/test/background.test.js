@@ -447,11 +447,15 @@ test('new password from the popup: the active tab top frame gets generate-here, 
   await tick();
   assert.deepEqual(tabMessages.at(-1), [7, { type: 'generate-here', url: 'https://example.com/login' }, { frameId: 0 }]);
   assert.ok(port.out.some((m) => m.type === 'filled'));
-  for (const [reply, note] of [[() => false, 'nopassword'], [() => undefined, 'unreachable']]) {
+  // no password field, or a page that does not answer: a new entry with a generated password
+  answers.groups = () => ({ root: { id: 'root', name: 'Root', children: [] } });
+  answers.generate = () => ({ password: 'Gen3rated' });
+  for (const reply of [() => false, () => undefined]) {
     tabReply = reply;
     port.send({ type: 'generate_page' });
     await tick();
-    assert.equal(port.out.filter((m) => m.type === 'note').at(-1).note, note);
+    const form = port.out.filter((m) => m.type === 'form').at(-1);
+    assert.deepEqual([form.title, form.url, form.password], ['example.com', 'https://example.com', 'Gen3rated']);
   }
   tabReply = (m) => m.type === 'popup-fill';
 });

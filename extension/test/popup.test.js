@@ -68,9 +68,10 @@ test('a locked status event clears the entries at once', async () => {
   assert.deepEqual(sent, [{ type: 'list', query: '' }]);
 });
 
-test('the new-password button asks for a generated password; a page without a field says so', () => {
+test('the new-password button asks the background, which answers with the new entry form', () => {
   $('generate').click();
   assert.deepEqual(sent.at(-1), { type: 'generate_page' });
-  deliver({ type: 'note', note: 'nopassword' });
-  assert.equal($('note').textContent, 'No password field on this page');
+  deliver({ type: 'form', title: 'example.com', url: 'https://example.com', password: 'Gen3rated', groups: { id: 'root', name: 'Root', children: [] } });
+  assert.equal($('f-password').value, 'Gen3rated');
+  assert.ok(!$('form').hidden);
 });

@@ -449,12 +449,12 @@ async function generateHere(tab) {
 }
 
 const POPUP = {
+  // A password field on the page gets the generator; anywhere else the popup shows a new entry with
+  // a generated password, so the toolbar can always make and save one.
   async generate_page(p) {
     const tab = await activeTab();
-    if (!tab) return p.post({ type: 'note', note: 'nopage' });
-    const done = await generateHere(tab);
-    if (done !== true) return p.post({ type: 'note', note: done === undefined ? 'unreachable' : 'nopassword' });
-    p.post({ type: 'filled' }); // closes the popup; the dropdown has the focus now
+    if (tab && await generateHere(tab) === true) return p.post({ type: 'filled' }); // closes the popup
+    return POPUP.form(p);
   },
 
   async list(p, { query }) {
@@ -749,7 +749,10 @@ api.runtime.onInstalled?.addListener(() => {
   api.contextMenus?.create({ id: 'generate-password', title: 'New password for this page', contexts: ['action'] });
 });
 api.contextMenus?.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === 'generate-password' && tab?.id !== undefined && /^https?:/.test(tab.url ?? '')) generateHere(tab);
+  if (info.menuItemId !== 'generate-password') return;
+  const open = () => api.action?.openPopup?.()?.catch?.(() => {}); // no field to fill: the popup's new entry
+  if (tab?.id !== undefined && /^https?:/.test(tab.url ?? '')) generateHere(tab).then((done) => { if (done !== true) open(); });
+  else open();
 });
 
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {

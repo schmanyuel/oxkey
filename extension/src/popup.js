@@ -36,7 +36,6 @@ const NOTES = {
   saved: 'Saved',
   stored: 'Already in Oxkey',
   nofill: 'No login form to fill on this page',
-  nopassword: 'No password field on this page',
   nopage: 'Open a web page first',
   unreachable: 'The page does not answer. Reload it, then try again.',
   nototp: 'This entry has no one-time code',
