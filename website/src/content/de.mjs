@@ -13,7 +13,7 @@ export default {
     download: "Download",
   },
   hero: {
-    title: ["Ein Passwort-Manager,", "der nichts von dir will."],
+    title: ["Ein Passwort‑Manager,", "der nichts von dir will."],
     sub: "Kein Konto, keine Cloud, kein Abo. Oxkey öffnet deine KeePass-Datei, entsperrt sie mit Touch ID und bleibt dann aus dem Weg.",
     primary: "Download für macOS",
     secondary: "Quellcode ansehen",

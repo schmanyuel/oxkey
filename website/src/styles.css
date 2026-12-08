@@ -91,10 +91,13 @@ img, svg { display: block; }
   padding: 20px var(--pad-x);
 }
 .brand { display: flex; align-items: center; gap: 9px; width: 220px; font-family: var(--mono); font-size: 15px; font-weight: 600; }
+/* --island (0 to 1) and --fade (0 to 1) follow the scroll position, set in main.js. */
 .nav-links {
   display: flex; align-items: center; gap: 28px; height: 44px; padding: 0 24px;
-  border: 1px solid transparent; border-radius: 99px;
-  transition: background-color 220ms var(--ease), border-color 220ms var(--ease), box-shadow 220ms var(--ease);
+  border: 1px solid rgb(255 255 255 / calc(var(--island, 0) * 0.08)); border-radius: 99px;
+  background: rgb(20 13 12 / calc(var(--island, 0) * 0.7));
+  box-shadow: 0 8px 28px rgb(0 0 0 / calc(var(--island, 0) * 0.3));
+  -webkit-backdrop-filter: blur(calc(var(--island, 0) * 16px)); backdrop-filter: blur(calc(var(--island, 0) * 16px));
 }
 .nav-links a { position: relative; display: block; font-size: 14px; font-weight: 500; color: var(--ink-nav); transition: color 160ms; }
 .nav-links a:hover, .nav-links a[aria-current="true"] { color: var(--ink); }
@@ -102,20 +105,14 @@ img, svg { display: block; }
   content: ""; position: absolute; left: 50%; bottom: -8px; width: 4px; height: 4px; margin-left: -2px;
   border-radius: 50%; background: var(--accent);
 }
-.is-scrolled .nav-links {
-  background: #140d0cd9; border-color: #ffffff17; box-shadow: 0 8px 28px #00000066;
-  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-}
 /* Content fades out under the free-standing logo and button instead of running into them. */
 .site-header::before {
-  content: ""; position: absolute; inset: 0 0 -32px; z-index: -1; pointer-events: none; opacity: 0;
-  background: linear-gradient(to bottom, var(--bg) 0%, #0d0909d9 55%, #0d090900 100%);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
-  mask-image: linear-gradient(to bottom, #000 60%, transparent);
-  transition: opacity 220ms var(--ease);
+  content: ""; position: absolute; inset: 0 0 -40px; z-index: -1; pointer-events: none; opacity: var(--fade, 0);
+  background: linear-gradient(to bottom, var(--bg) 0%, #0d0909bf 50%, #0d090900 100%);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent);
+  mask-image: linear-gradient(to bottom, #000 50%, transparent);
 }
-.is-scrolled::before { opacity: 1; }
 .nav-right { display: flex; align-items: center; justify-content: flex-end; gap: 20px; width: 220px; }
 .lang { display: flex; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .lang [aria-current] { color: var(--ink); font-weight: 600; }
@@ -251,7 +248,8 @@ h2 { font-size: 42px; font-weight: 700; line-height: 1.1; letter-spacing: -0.022
   :root { --pad-x: 48px; --section-y: 96px; }
   .brand, .nav-right { width: auto; }
   .nav-links { gap: 20px; padding: 0 18px; }
-  .feature-grid, .platform-grid { grid-template-columns: repeat(2, 1fr); }
+  .feature { padding: 28px 24px; }
+  .platform { padding: 28px 24px; }
   .split { flex-direction: column; gap: 40px; }
   .split-left { width: auto; }
   .site-footer { margin: 0 var(--pad-x); }
@@ -265,10 +263,13 @@ h2 { font-size: 42px; font-weight: 700; line-height: 1.1; letter-spacing: -0.022
   .nav-links, .nav-right .btn-small { display: none; }
   .nav-right { gap: 16px; }
   .menu-button { display: grid; }
-  .site-header.is-scrolled .nav, .site-header.is-open .nav {
-    background: #140d0cd9; border-bottom: 1px solid #ffffff12;
-    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  .site-header::before { display: none; }
+  .nav {
+    background: rgb(20 13 12 / calc(var(--island, 0) * 0.78));
+    box-shadow: 0 1px 0 rgb(255 255 255 / calc(var(--island, 0) * 0.07));
+    -webkit-backdrop-filter: blur(calc(var(--island, 0) * 16px)); backdrop-filter: blur(calc(var(--island, 0) * 16px));
   }
+  .site-header.is-open .nav { --island: 1; }
 
   .glow-top { height: 640px; background: radial-gradient(ellipse 110% 100% at 50% 0%, #f25c3ce0 0%, #b3323a8c 28%, #5a1a1a4d 55%, #2a101014 80%, #0d090900 100%); }
   .glow-bottom { height: 520px; background: radial-gradient(ellipse 110% 80% at 50% 100%, #f25c3cb3 0%, #b3323a70 30%, #5a1a1a40 58%, #2a101010 82%, #0d090900 100%); }
@@ -334,7 +335,23 @@ h2 { font-size: 42px; font-weight: 700; line-height: 1.1; letter-spacing: -0.022
   .site-footer ul { justify-content: center; }
 }
 
+/* Hero comes in once on load, gently and staggered. */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.hero > * { animation: rise 700ms var(--ease) backwards; }
+.hero > :nth-child(2) { animation-delay: 60ms; }
+.hero > :nth-child(3) { animation-delay: 120ms; }
+.hero > :nth-child(4) { animation-delay: 160ms; }
+.hero > :nth-child(5) { animation-delay: 240ms; animation-duration: 900ms; }
+
+/* FAQ answers open smoothly where the browser supports it; elsewhere they simply appear. */
+:root { interpolate-size: allow-keywords; }
+.faq details::details-content {
+  block-size: 0; overflow: hidden;
+  transition: block-size 260ms var(--ease), content-visibility 260ms allow-discrete;
+}
+.faq details[open]::details-content { block-size: auto; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }

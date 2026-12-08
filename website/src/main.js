@@ -3,9 +3,20 @@ const header = document.querySelector("[data-header]");
 const button = document.querySelector("[data-menu-button]");
 const menu = document.querySelector("[data-menu]");
 
-const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 8);
+// The links island fades in over the first 320 px. The dark fade behind logo and button only
+// starts once the hero text leaves, so the glow at the top is never cut off.
+const hero = document.querySelector(".hero");
+const clamp = (v) => Math.min(1, Math.max(0, v));
+let frame = 0;
+const onScroll = () => {
+  frame = 0;
+  const y = window.scrollY;
+  const fadeStart = hero ? hero.offsetHeight * 0.6 : 600;
+  header.style.setProperty("--island", clamp((y - 40) / 280).toFixed(3));
+  header.style.setProperty("--fade", clamp((y - fadeStart) / 240).toFixed(3));
+};
 onScroll();
-window.addEventListener("scroll", onScroll, { passive: true });
+window.addEventListener("scroll", () => (frame ||= requestAnimationFrame(onScroll)), { passive: true });
 
 const links = new Map([...document.querySelectorAll("[data-spy]")].map((a) => [a.dataset.spy, a]));
 const visible = new Set();
