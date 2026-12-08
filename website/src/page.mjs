@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { filter, row } from "./quick-search.mjs";
 
 const ICONS = new URL("./assets/icons/", import.meta.url);
 
@@ -48,6 +49,7 @@ export function render(t, other, links) {
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/main.js" defer></script>
+  <script src="/assets/quick-search.mjs" type="module"></script>
 </head>
 <body>
   <a class="skip" href="#main">${esc(t.skip)}</a>
@@ -94,24 +96,24 @@ export function render(t, other, links) {
       <ul class="hero-meta" aria-label="${esc(t.hero.metaLabel)}">
         ${t.hero.meta.map((m) => `<li>${esc(m)}</li>`).join("")}
       </ul>
-      <figure class="quick-search" role="img" aria-label="${esc(t.quickSearch.label)}">
-        <div class="qs-input" aria-hidden="true">
+      <div class="quick-search" role="search" aria-label="${esc(t.quickSearch.label)}" data-qs>
+        <div class="qs-input">
           ${icon("search")}
-          <span class="qs-query">${esc(t.quickSearch.query)}</span>
+          <input type="search" value="${esc(t.quickSearch.query)}" placeholder="${esc(t.quickSearch.placeholder)}"
+            aria-label="${esc(t.quickSearch.inputLabel)}" role="combobox" aria-expanded="true" aria-controls="qs-list"
+            aria-autocomplete="list" autocomplete="off" spellcheck="false" data-qs-input>
           <kbd>⇧⌘Space</kbd>
         </div>
-        <ul class="qs-results" aria-hidden="true">
-          ${t.quickSearch.rows
-            .map(
-              (r, i) => `<li class="${i === 0 ? "is-active" : ""}">
-            <span class="qs-avatar">${esc(r.name[0])}</span>
-            <span class="qs-text"><span class="qs-name">${esc(r.name)}</span><span class="qs-sub">${esc(r.sub)}</span></span>
-            ${r.otp ? `<span class="qs-otp">${esc(r.otp)}</span><span class="qs-hint">${esc(t.quickSearch.copy)}</span>` : ""}
-          </li>`,
-            )
+        <ul class="qs-results" id="qs-list" role="listbox" aria-label="${esc(t.quickSearch.inputLabel)}" data-qs-list>
+          ${filter(t.quickSearch.entries, t.quickSearch.query)
+            .map((i, k) => row(t.quickSearch.entries[i], i, k === 0, t.quickSearch))
             .join("\n          ")}
         </ul>
-      </figure>
+        <p class="qs-empty" hidden data-qs-empty></p>
+        <p class="visually-hidden" aria-live="polite" data-qs-status></p>
+        <script type="application/json" data-qs-data>${JSON.stringify(t.quickSearch).replace(/</g, "\\u003c")}</script>
+      </div>
+      <p class="qs-caption">${esc(t.quickSearch.caption)}</p>
     </section>
 
     <section class="section" id="${t.features.id}" aria-labelledby="${t.features.id}-title">

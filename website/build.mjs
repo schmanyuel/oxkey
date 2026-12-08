@@ -17,6 +17,7 @@ export function build(out = OUT) {
   writeFileSync(`${out}en/index.html`, render(en, de, links));
   cpSync(`${root}src/styles.css`, `${out}assets/styles.css`);
   cpSync(`${root}src/main.js`, `${out}assets/main.js`);
+  cpSync(`${root}src/quick-search.mjs`, `${out}assets/quick-search.mjs`);
   cpSync(`${root}src/assets/logo.svg`, `${out}assets/logo.svg`);
   return out;
 }

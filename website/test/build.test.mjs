@@ -58,3 +58,32 @@ test("copy is escaped", () => {
   assert.match(html, /&lt;script&gt;&quot;x&quot;&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script>"x"/);
 });
+
+test("quick search finds by name, user and group, names first", async () => {
+  const { filter } = await import("../src/quick-search.mjs");
+  const e = de.quickSearch.entries;
+  const names = (q) => filter(e, q).map((i) => e[i][0]);
+  assert.deepEqual(names("github"), ["GitHub", "GitHub Enterprise", "GitHub Gist"]);
+  assert.deepEqual(names("STEAM"), ["Steam"]);
+  assert.deepEqual(names("finanzen"), ["Bank", "PayPal"]);
+  assert.deepEqual(names("example.org paypal"), ["PayPal"]);
+  assert.deepEqual(names("nichts-davon"), []);
+  assert.equal(names("  ").length, e.length);
+});
+
+test("one-time codes look real and change every 30 seconds", async () => {
+  const { code } = await import("../src/quick-search.mjs");
+  const t = 1_700_000_000_000;
+  assert.match(code("GitHub", "totp", t), /^\d{3} \d{3}$/);
+  assert.match(code("Steam", "steam", t), /^[2-9BCDFGHJKMNPQRTVWXY]{5}$/);
+  const start = t - (t % 30000);
+  assert.equal(code("GitHub", "totp", start), code("GitHub", "totp", start + 29_999));
+  assert.notEqual(code("GitHub", "totp", start), code("GitHub", "totp", start + 30_000));
+});
+
+test("the search data in the page parses and contains no raw '<'", () => {
+  const html = page("index.html");
+  const json = html.match(/<script type="application\/json" data-qs-data>(.*?)<\/script>/s)[1];
+  assert.doesNotMatch(json, /</);
+  assert.equal(JSON.parse(json).entries.length, de.quickSearch.entries.length);
+});
