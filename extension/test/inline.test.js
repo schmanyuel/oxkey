@@ -288,13 +288,6 @@ test('generate-here answers false without a password field or for another origin
   assert.equal(none.sent.length + other.sent.length, 0);
 });
 
-test('every frame of the Oxkey UI has the orange border, in the page\'s dark setting too', async () => {
-  const light = page('login-basic.html');
-  light.message({ type: 'card-show', token: 'c1' });
-  assert.match(light.card().shadowRoot.querySelector('style').textContent, /border: 1\.5px solid #e0661a/);
-  assert.match(light.card().shadowRoot.querySelector('style').textContent, /prefers-color-scheme: dark[^}]*\{[^}]*#ff9a4d/);
-});
-
 test('generate-here with focus on an email field uses the password fields of that form', async () => {
   const p = page('two-forms.html');
   p.doc.getElementById('join-email').focus();

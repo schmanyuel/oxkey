@@ -43,9 +43,8 @@
     @starting-style { :host(oxkey-card) [popover]:popover-open { opacity: 0; transform: translateY(-8px); } }
     :host(oxkey-card) [popover][data-state="leaving"] { transform: translateY(-4px); transition-duration: 140ms; }
     @media (prefers-reduced-motion: reduce) { [popover], :host(oxkey-card) [popover] { transition: none; } }
-    iframe { display: block; width: ${width}px; height: ${height}px; border: 1.5px solid #e0661a; border-radius: 10px; color-scheme: normal;
-      box-shadow: 0 14px 34px rgba(110, 50, 20, 0.22), 0 1px 3px rgba(0, 0, 0, 0.12); }
-    @media (prefers-color-scheme: dark) { iframe { border-color: #ff9a4d; } }`;
+    iframe { display: block; width: ${width}px; height: ${height}px; border: 0; border-radius: 10px; color-scheme: normal;
+      box-shadow: 0 14px 34px rgba(110, 50, 20, 0.22), 0 1px 3px rgba(0, 0, 0, 0.12); }`;
 
   let fields = [];
   const icons = new Map(); // input element -> {button, field}
