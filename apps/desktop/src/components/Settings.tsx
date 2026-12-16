@@ -45,84 +45,91 @@ export function Settings({ open, prefs, onPrefs, onClose }: {
     try { onPrefs(await api.setSettings({ ...prefs, ...patch })); } catch (e) { setError(errorOf(e).message); }
   }
 
-  const select = (id: string, label: string, value: number, options: [number, string][], key: "idle_lock_secs" | "clipboard_clear_secs") => (
-    <div class="field">
-      <label for={id}>{label}</label>
+  const select = (id: string, label: string, hint: string, value: number, options: [number, string][], key: "idle_lock_secs" | "clipboard_clear_secs") => (
+    <div class="pref">
+      <div class="pref-text">
+        <label for={id}>{label}</label>
+        {hint && <span class="muted">{hint}</span>}
+      </div>
       <select id={id} class="input" value={value} disabled={!prefs} onChange={(e) => void change({ [key]: +e.currentTarget.value })}>
         {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
     </div>
   );
 
+  const toggle = (label: string, hint: string, checked: boolean, disabled: boolean, onChange: (on: boolean) => void) => (
+    <label class="pref">
+      <span class="pref-text">
+        <span>{label}</span>
+        <span class="muted">{hint}</span>
+      </span>
+      <input type="checkbox" class="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)} />
+    </label>
+  );
+
   return (
     <dialog ref={ref} class="settings" aria-labelledby="settings-title" onClose={onClose}>
       <h2 id="settings-title">Settings</h2>
-      <section>
-        {select("set-lock", "Lock after no activity for", prefs?.idle_lock_secs ?? 300, LOCK, "idle_lock_secs")}
-        <p class="muted">The database also locks when the computer sleeps or the screen locks. Unsaved changes are saved first.</p>
-        {select("set-clip", "Clear the clipboard after", prefs?.clipboard_clear_secs ?? 30, CLIP, "clipboard_clear_secs")}
-        <label class="check">
-          <input type="checkbox" checked={prefs?.autosave ?? true} disabled={!prefs} onChange={(e) => void change({ autosave: e.currentTarget.checked })} />
-          <span>Save automatically after every edit</span>
-        </label>
-        <p class="muted">When off, save with Ctrl+S. Locking still saves first.</p>
-        <label class="check">
-          <input type="checkbox" checked={prefs?.download_icons ?? true} disabled={!prefs} onChange={(e) => void change({ download_icons: e.currentTarget.checked })} />
-          <span>Download website icons automatically</span>
-        </label>
-        <p class="muted">Contacts the entry's website after saving. Entries with a custom icon are left alone.</p>
-        <div class="field">
-          <label for="set-quick">Quick Search shortcut</label>
-          <button
-            id="set-quick" type="button" class="btn" disabled={!prefs} aria-live="polite"
-            onClick={() => setRecording(true)} onBlur={() => setRecording(false)}
-            onKeyDown={(e) => {
-              if (!recording) return;
-              e.preventDefault();
-              e.stopPropagation();
-              if (e.key === "Escape") return setRecording(false);
-              const c = combo(e);
-              if (c) { setRecording(false); void change({ quick_shortcut: c }); }
-            }}
-          >
-            {recording ? "Press the new shortcut…" : (prefs?.quick_shortcut ?? "").replace("Key", "").replace("Digit", "")}
-          </button>
+      <section aria-labelledby="set-sec">
+        <h3 id="set-sec" class="pref-group">Security</h3>
+        <div class="pref-card">
+          {select("set-lock", "Lock after no activity for", "Also locks when the computer sleeps or the screen locks. Unsaved changes are saved first.", prefs?.idle_lock_secs ?? 300, LOCK, "idle_lock_secs")}
+          {select("set-clip", "Clear the clipboard after", "", prefs?.clipboard_clear_secs ?? 30, CLIP, "clipboard_clear_secs")}
         </div>
       </section>
-      <hr />
-      {saveOnly !== null && (
-        <>
-          <section>
-            <label class="check">
-              <input type="checkbox" checked={saveOnly} onChange={(e) => void run(api.setSaveOnly(e.currentTarget.checked))} />
-              <span>Save only (never fill from this database)</span>
-            </label>
-            <p class="muted">For customer vaults: the browser extension and the system never get logins or passkeys from it. You can still save new logins, search and copy.</p>
-          </section>
-          <hr />
-        </>
-      )}
-      <section>
-        <label class="check">
-          <input
-            type="checkbox" checked={s?.enabled ?? false} disabled={!s}
-            onChange={(e) => void run(api.setBrowserIntegration(e.currentTarget.checked))}
-          />
-          <span>Browser integration</span>
-        </label>
-        <p class="muted">Lets the Oxkey browser extension fill logins from this app. Off until you turn it on.</p>
-        {s?.enabled && (s.pairings.length === 0 ? (
-          <p class="muted">No browser paired yet. Open the extension and choose Connect.</p>
-        ) : (
-          <ul class="pairings" aria-label="Paired browsers">
-            {s.pairings.map((p) => (
-              <li key={p.id}>
-                <span>{p.browser}<span class="muted"> · {new Date(p.paired * 1000).toLocaleDateString()}</span></span>
-                <button type="button" class="btn quiet small" onClick={() => void run(api.removePairing(p.id))}>Remove</button>
-              </li>
-            ))}
-          </ul>
-        ))}
+      <section aria-labelledby="set-gen">
+        <h3 id="set-gen" class="pref-group">General</h3>
+        <div class="pref-card">
+          {toggle("Save automatically after every edit", "When off, save with Ctrl+S. Locking still saves first.", prefs?.autosave ?? true, !prefs, (on) => void change({ autosave: on }))}
+          {toggle("Download website icons automatically", "Contacts the entry's website after saving. Entries with a custom icon are left alone.", prefs?.download_icons ?? true, !prefs, (on) => void change({ download_icons: on }))}
+          <div class="pref">
+            <div class="pref-text">
+              <label for="set-quick">Quick Search shortcut</label>
+              <span class="muted">Opens the search window from anywhere.</span>
+            </div>
+            <button
+              id="set-quick" type="button" class="btn" disabled={!prefs} aria-live="polite"
+              onClick={() => setRecording(true)} onBlur={() => setRecording(false)}
+              onKeyDown={(e) => {
+                if (!recording) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === "Escape") return setRecording(false);
+                const c = combo(e);
+                if (c) { setRecording(false); void change({ quick_shortcut: c }); }
+              }}
+            >
+              {recording ? "Press the new shortcut…" : (prefs?.quick_shortcut ?? "").replace("Key", "").replace("Digit", "")}
+            </button>
+          </div>
+        </div>
+      </section>
+      <section aria-labelledby="set-browser">
+        <h3 id="set-browser" class="pref-group">Browser</h3>
+        <div class="pref-card">
+          {saveOnly !== null && toggle(
+            "Save only (never fill from this database)",
+            "For customer vaults: the browser extension and the system never get logins or passkeys from it. You can still save new logins, search and copy.",
+            saveOnly, false, (on) => void run(api.setSaveOnly(on)),
+          )}
+          {toggle("Browser integration", "Lets the Oxkey browser extension fill logins from this app. Off until you turn it on.", s?.enabled ?? false, !s, (on) => void run(api.setBrowserIntegration(on)))}
+          {s?.enabled && (
+            <div class="pref-sub">
+              {s.pairings.length === 0 ? (
+                <p class="muted">No browser paired yet. Open the extension and choose Connect.</p>
+              ) : (
+                <ul class="pairings" aria-label="Paired browsers">
+                  {s.pairings.map((p) => (
+                    <li key={p.id}>
+                      <span>{p.browser}<span class="muted"> · {new Date(p.paired * 1000).toLocaleDateString()}</span></span>
+                      <button type="button" class="btn quiet small" onClick={() => void run(api.removePairing(p.id))}>Remove</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       </section>
       <p class="inline-error" role="alert">{error}</p>
       <div class="dialog-actions"><button type="button" class="btn primary" onClick={onClose}>Done</button></div>

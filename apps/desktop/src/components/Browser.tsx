@@ -14,6 +14,7 @@ import { EmptyKind, EntryList } from "./EntryList";
 import { Groups } from "./Groups";
 import { clearIconCache } from "./EntryIcon";
 import { Icon } from "./Icon";
+import logo from "../assets/logo.png";
 import type { IconChoice } from "./IconPicker";
 import { Notice, SaveBanner, SaveState, Shortcuts, StatusBar } from "./StatusBar";
 
@@ -320,15 +321,20 @@ export function Browser({ initial, autosave, onLocked, onSettings }: { initial: 
   return (
     <div class="shell">
       <header class="toolbar">
-        <span class="brand">Oxkey</span>
+        <span class="brand">
+          <img class="brand-mark" src={logo} alt="" width={22} height={22} />
+          <span class="brand-name" title={tree.name}>{tree.name || "Oxkey"}</span>
+        </span>
         <div class="toolbar-actions">
-          <button class="btn primary" onClick={newEntry}><Icon name="plus" />New Entry</button>
-          <IconButton icon="save" label="Save now (Ctrl+S)" onClick={() => void saveNow()} />
-          <button class="btn quiet" onClick={() => void startImport()}>Import…</button>
-          <button class="btn quiet" onClick={() => setAuditing(true)}>Audit</button>
-          <button class="btn quiet" onClick={() => setDbOpen(true)}>Database</button>
-          <button class="btn quiet" onClick={onSettings}>Settings</button>
+          <div class="tool-group" role="group" aria-label="Database tools">
+            <IconButton icon="save" label="Save now (Ctrl+S)" onClick={() => void saveNow()} />
+            <IconButton icon="import" label="Import…" onClick={() => void startImport()} />
+            <IconButton icon="shield" label="Audit" onClick={() => setAuditing(true)} />
+            <IconButton icon="database" label="Database" onClick={() => setDbOpen(true)} />
+            <IconButton icon="gear" label="Settings" onClick={onSettings} />
+          </div>
           <IconButton icon="lock" label="Lock database (Ctrl+L)" onClick={() => void lock()} />
+          <button class="btn primary" onClick={newEntry}><Icon name="plus" />New Entry</button>
         </div>
       </header>
       {saveError && <SaveBanner message={saveError} busy={saving} onRetry={() => void saveNow()} onCopy={() => void saveCopyDialog(notify)} />}

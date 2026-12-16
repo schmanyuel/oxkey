@@ -1,61 +1,85 @@
 /* "Horizont", the Mac app's identity: near-black ground, one orange accent, translucent blocks.
-   Light mode keeps the accent and rounded blocks on neutral light surfaces. */
+   Light mode keeps the accent and rounded blocks on neutral light surfaces.
+   Orange is reserved for the one primary action, the selection bar and focus; everything else is neutral. */
 :root {
   color-scheme: light dark;
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Cantarell", "Ubuntu", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+  --fs-xs: 11px;
   --fs-s: 12px;
   --fs: 13px;
   --fs-l: 15px;
+  --fs-title: 21px;
   --fs-xl: 28px;
-  --r: 6px;
-  --r-block: 10px;
+  --r: 7px;
+  --r-block: 12px;
   --t: 150ms cubic-bezier(0.2, 0, 0, 1);
   --glow: #f08a4b;
 
   --ground: #f4f4f6;
   --pane: #ffffff;
-  --side: #ececef;
-  --block: rgb(0 0 0 / 0.045);
-  --block-line: rgb(0 0 0 / 0.14);
-  --hover: rgb(0 0 0 / 0.06);
-  --line: rgb(0 0 0 / 0.1);
+  --side: transparent;
+  --panel: #ffffff;
+  --block: rgb(0 0 0 / 0.03);
+  --block-line: rgb(0 0 0 / 0.11);
+  --field: #ffffff;
+  --hover: rgb(0 0 0 / 0.045);
+  --line: rgb(0 0 0 / 0.09);
+  --line-soft: rgb(0 0 0 / 0.06);
   --text: #1d1d1f;
-  --text-2: #636368;
+  --text-2: #5f5f66;
+  --text-3: #74747b;
   --accent: #c4510e;
   --on-accent: #ffffff;
   --accent-hover: #ad460a;
-  --select: rgb(196 81 14 / 0.14);
+  --accent-fill: linear-gradient(#d35d17, #bb4b0b);
+  --accent-shadow: 0 1px 2px rgb(196 81 14 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --ring: rgb(196 81 14 / 0.22);
+  --select: rgb(0 0 0 / 0.055);
   --danger: #b3261e;
-  --danger-bg: rgb(179 38 30 / 0.1);
-  --tile: #e4e4e8;
-  --shadow: 0 6px 16px rgb(0 0 0 / 0.14), 0 1px 3px rgb(0 0 0 / 0.1);
+  --danger-bg: rgb(179 38 30 / 0.08);
+  --ok: #2e8f58;
+  --tile: rgb(0 0 0 / 0.05);
+  --tile-text: #3f3f46;
+  --dialog: #fbfbfc;
+  --shadow: 0 6px 16px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.08);
 
   /* group colours (light / dark pairs from GroupStyle.swift) */
   --g0: #2f76b8; --g1: #6f55c4; --g2: #2e8f58; --g3: #228f8f;
   --g4: #a87a00; --g5: #be4a86; --g6: #c04a38; --g7: #b86a1f;
 }
 
-
-/* dark: the OS setting, or forced (the unlock screen is always dark) */
+/* dark: the OS setting, or forced (the unlock screen is always dark). Keep both blocks in sync. */
 @media (prefers-color-scheme: dark) {
   :root {
     --ground: #0e0e10;
     --pane: transparent;
-    --side: rgb(255 255 255 / 0.04);
-    --block: rgb(255 255 255 / 0.07);
-    --block-line: rgb(255 255 255 / 0.14);
-    --hover: rgb(255 255 255 / 0.08);
-    --line: rgb(255 255 255 / 0.1);
+    --side: transparent;
+    --panel: rgb(255 255 255 / 0.022);
+    --block: rgb(255 255 255 / 0.035);
+    --block-line: rgb(255 255 255 / 0.09);
+    --field: rgb(255 255 255 / 0.045);
+    --hover: rgb(255 255 255 / 0.05);
+    --line: rgb(255 255 255 / 0.08);
+    --line-soft: rgb(255 255 255 / 0.05);
     --text: #f4f4f5;
     --text-2: #a1a1a8;
+    --text-3: #7d7d85;
     --accent: #d0581a;
     --accent-hover: #e06a2c;
-    --select: rgb(208 88 26 / 0.26);
+    --accent-fill: linear-gradient(#e36d2e, #c9521a);
+    --accent-shadow: 0 2px 8px rgb(208 88 26 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.16);
+    --ring: rgb(208 88 26 / 0.28);
+    --select: rgb(255 255 255 / 0.065);
     --danger: #ff9a93;
-    --danger-bg: rgb(255 90 80 / 0.14);
-    --tile: #2a2a2e;
+    --danger-bg: rgb(255 90 80 / 0.12);
+    --ok: #6cc492;
+    --tile: rgb(255 255 255 / 0.06);
+    --tile-text: #d4d4d8;
+    --dialog: rgb(24 24 27 / 0.97);
     --shadow: 0 6px 16px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+    --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.4);
     --g0: #6aa8e0; --g1: #a18ce6; --g2: #6cc492; --g3: #5ec4c4;
     --g4: #e5b53a; --g5: #e07bb0; --g6: #e07a6a; --g7: #e39a55;
   }
@@ -65,20 +89,31 @@
   color-scheme: dark;
   --ground: #0e0e10;
   --pane: transparent;
-  --side: rgb(255 255 255 / 0.04);
-  --block: rgb(255 255 255 / 0.07);
-  --block-line: rgb(255 255 255 / 0.14);
-  --hover: rgb(255 255 255 / 0.08);
-  --line: rgb(255 255 255 / 0.1);
+  --side: transparent;
+  --panel: rgb(255 255 255 / 0.022);
+  --block: rgb(255 255 255 / 0.035);
+  --block-line: rgb(255 255 255 / 0.09);
+  --field: rgb(255 255 255 / 0.045);
+  --hover: rgb(255 255 255 / 0.05);
+  --line: rgb(255 255 255 / 0.08);
+  --line-soft: rgb(255 255 255 / 0.05);
   --text: #f4f4f5;
   --text-2: #a1a1a8;
+  --text-3: #7d7d85;
   --accent: #d0581a;
   --accent-hover: #e06a2c;
-  --select: rgb(208 88 26 / 0.26);
+  --accent-fill: linear-gradient(#e36d2e, #c9521a);
+  --accent-shadow: 0 2px 8px rgb(208 88 26 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.16);
+  --ring: rgb(208 88 26 / 0.28);
+  --select: rgb(255 255 255 / 0.065);
   --danger: #ff9a93;
-  --danger-bg: rgb(255 90 80 / 0.14);
-  --tile: #2a2a2e;
+  --danger-bg: rgb(255 90 80 / 0.12);
+  --ok: #6cc492;
+  --tile: rgb(255 255 255 / 0.06);
+  --tile-text: #d4d4d8;
+  --dialog: rgb(24 24 27 / 0.97);
   --shadow: 0 6px 16px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.4);
 }
 
 @media (prefers-reduced-motion: reduce) {

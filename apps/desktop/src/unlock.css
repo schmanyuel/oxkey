@@ -6,42 +6,45 @@
   background: transparent; color: var(--text);
 }
 .unlock-screen > .spacer { flex: 1; min-height: 24px; }
-.unlock { width: min(17.5rem, 100%); display: grid; justify-items: stretch; text-align: center; }
-.unlock h1 { font-size: var(--fs-xl); font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unlock { width: min(22rem, 100%); display: grid; justify-items: stretch; text-align: center; }
+.unlock h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip {
   justify-self: center; margin-top: 10px; max-width: 100%; display: inline-flex; align-items: center;
-  border-radius: 999px; background: rgb(255 255 255 / 0.08); padding: 0 4px;
+  border-radius: 999px; background: transparent; padding: 0 4px; transition: background var(--t);
 }
 .chip input {
   width: 15rem; max-width: 100%; border: 0; background: transparent; text-align: center; min-height: 26px;
-  font-size: var(--fs-s); padding: 0 8px; border-radius: 999px; text-overflow: ellipsis;
+  font: var(--fs-s) var(--mono); color: var(--text-3); padding: 0 8px; border-radius: 999px; text-overflow: ellipsis;
 }
+.chip:hover, .chip:focus-within { background: var(--block); }
+.chip input:focus { color: var(--text); }
 .chip input::placeholder { color: var(--text-2); opacity: 1; }
 .chip input:focus-visible { outline: 2px solid var(--accent); }
 .pw-field {
-  margin-top: 28px; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 5px 0 12px;
-  border-radius: var(--r-block); background: var(--block); border: 1px solid var(--block-line);
+  margin-top: 28px; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px 0 16px;
+  border-radius: 11px; background: var(--field); border: 1px solid var(--block-line); font-size: 14px;
   transition: border-color var(--t), box-shadow var(--t);
 }
-.pw-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pw-field:focus-within { border-color: color-mix(in srgb, var(--accent) 65%, transparent); box-shadow: 0 0 0 4px var(--ring); }
+.pw-field input::placeholder { color: var(--text-3); opacity: 1; }
 .pw-field input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; height: 100%; }
 .go {
-  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: var(--r);
-  background: var(--accent); color: #fff; transition: opacity var(--t), background var(--t);
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: var(--accent-fill); color: #fff; box-shadow: var(--accent-shadow); transition: opacity var(--t), background var(--t);
 }
 .go:hover { background: var(--accent-hover); }
 .go:disabled { opacity: 0.4; }
 .go .icon { stroke-width: 2; }
 .unlock .inline-error { margin-top: 12px; min-height: 1.4em; display: flex; gap: 6px; align-items: flex-start; text-align: left; }
-.unlock-links { display: flex; gap: 6px; align-items: center; font-size: var(--fs-s); color: var(--text-2); margin-top: 24px; }
+.unlock-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; align-items: center; font-size: var(--fs-s); color: var(--text-3); margin-top: 24px; }
 .unlock-links .link { border: 0; background: none; padding: 2px 4px; color: inherit; border-radius: 4px; }
 .unlock-links .link:hover { color: var(--text); }
 .recent { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font-size: var(--fs-s); color: var(--text-2); }
 .recent .link { border: 0; background: none; padding: 2px 4px; color: inherit; border-radius: 4px; }
 .recent .link:hover, .recent .link[aria-current="true"] { color: var(--text); }
 .keyfile-field { margin-top: 10px; }
-.keyfile-field .input { min-height: 30px; font-size: var(--fs-s); }
-.unlock-logo { width: 72px; height: 72px; justify-self: center; margin-bottom: 14px; border-radius: 16px; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.45)); }
+.keyfile-field .input { min-height: 32px; font-size: var(--fs-s); }
+.unlock-logo { width: 72px; height: 72px; justify-self: center; margin-bottom: 22px; border-radius: 18px; filter: drop-shadow(0 12px 28px rgb(0 0 0 / 0.5)); }
 .unlock .pw-field + .pw-field { margin-top: 10px; }
 .unlock .chip button { border: 0; background: none; color: var(--accent); font-size: var(--fs-s); padding: 0 8px; }
 .keyfile-field { display: flex; gap: 6px; }
