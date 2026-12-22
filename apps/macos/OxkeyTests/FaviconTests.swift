@@ -39,6 +39,17 @@ final class FaviconTests: XCTestCase {
         XCTAssertEqual(links(html), [])
     }
 
+    func testInlineDataIcon() throws {
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32'/></svg>"
+        let encoded = try XCTUnwrap(svg.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        for href in ["data:image/svg+xml,\(encoded)", "data:image/svg+xml;base64,\(Data(svg.utf8).base64EncodedString())"] {
+            let url = try XCTUnwrap(Favicon.iconLinks(html: "<link rel=\"icon\" href=\"\(href)\">", base: base).first)
+            let data = try XCTUnwrap(Favicon.inlineData(url))
+            XCTAssertNotNil(NSImage(data: data).flatMap(IconImage.png128(from:)))
+        }
+        XCTAssertNil(Favicon.inlineData(URL(fileURLWithPath: "/etc/hosts")))
+    }
+
     /// Cancelled before it starts, `fetch` must throw before any request goes out.
     func testFetchRethrowsCancellation() async {
         let task = Task { try await Favicon.fetch(for: URL(string: "https://example.org")!) }

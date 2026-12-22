@@ -22,7 +22,8 @@ enum Favicon {
     }
 
     /// The site's icon as a 128×128 PNG: the best `<link rel="icon">` of its start page, else
-    /// `/favicon.ico`. https only; an http URL is upgraded.
+    /// `/favicon.ico`. A `data:` icon is
+    /// decoded locally. Requests are https only; an http URL is upgraded.
     static func fetch(for url: URL) async throws -> Data {
         try Task.checkCancellation()
         guard let host = url.host(), !host.isEmpty else { throw NotFound(host: url.absoluteString) }
@@ -50,8 +51,11 @@ enum Favicon {
 
         for candidate in candidates {
             try Task.checkCancellation()
-            guard let secure = httpsURL(candidate),
-                  let data = try await loadOrNil(secure, with: session),
+            // bundlers inline small icons into the page, so there is nothing to request
+            let data = candidate.scheme?.lowercased() == "data"
+                ? inlineData(candidate)
+                : try await download(candidate, with: session)
+            guard let data,
                   let image = NSImage(data: data),
                   let png = IconImage.png128(from: image)
             else { continue }
@@ -86,6 +90,16 @@ enum Favicon {
                 return a.offset < b.offset
             }
             .map(\.element.url)
+    }
+
+    /// The payload of a `data:` URL; nil for every other scheme, so `file:` is never read.
+    static func inlineData(_ url: URL) -> Data? {
+        url.scheme?.lowercased() == "data" ? try? Data(contentsOf: url) : nil
+    }
+
+    private static func download(_ url: URL, with session: URLSession) async throws -> Data? {
+        guard let secure = httpsURL(url) else { return nil }
+        return try await loadOrNil(secure, with: session)
     }
 
     private static func httpsURL(_ url: URL) -> URL? {
