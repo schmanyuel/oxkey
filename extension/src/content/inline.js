@@ -79,6 +79,21 @@
     return el;
   }
 
+  // A page CSP without 'unsafe-inline' drops a <style> element (WebKit), leaving the browser's
+  // default frames. A constructed sheet is not covered by it. Where a content script cannot
+  // adopt one (Firefox's wrappers), the <style> element remains.
+  function addStyle(root, css) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = document.createElement('style');
+      style.textContent = css;
+      root.append(style);
+    }
+  }
+
   function ensureIconRoot() {
     if (iconRoot) return iconRoot;
     const host = document.createElement('oxkey-icons');
@@ -89,9 +104,7 @@
     host.style.setProperty('z-index', '2147483647', 'important');
     host.style.setProperty('pointer-events', 'none', 'important');
     iconRoot = host.attachShadow({ mode: 'closed' });
-    const style = document.createElement('style');
-    style.textContent = ICON_CSS;
-    iconRoot.append(style);
+    addStyle(iconRoot, ICON_CSS);
     document.documentElement.append(host);
     return iconRoot;
   }
@@ -158,8 +171,7 @@
   function frameHost(tag, page, width, height) {
     const host = document.createElement(tag);
     const root = host.attachShadow({ mode: 'closed' });
-    const style = document.createElement('style');
-    style.textContent = FRAME_CSS(width, height);
+    addStyle(root, FRAME_CSS(width, height));
     const pop = document.createElement('div');
     pop.popover = 'manual';
     const frame = document.createElement('iframe');
@@ -168,7 +180,7 @@
     const theme = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     frame.src = `${api.runtime.getURL(path)}?theme=${theme}#${hash}`;
     pop.append(frame);
-    root.append(style, pop);
+    root.append(pop);
     return { host, pop, frame };
   }
 

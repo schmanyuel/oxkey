@@ -310,3 +310,12 @@ test('generate-here skips a field the page marked as the current password', asyn
   assert.equal(current.value, '');
   assert.equal(p.doc.getElementById('new').value, 'generated-3');
 });
+
+test('icons and frames are styled without a <style> element, which a strict page CSP drops', () => {
+  const p = page('login-basic.html');
+  p.window.CSSStyleSheet = class { replaceSync(css) { this.css = css; } };
+  p.message({ type: 'card-show', token: 'c1' });
+  const root = p.card().shadowRoot;
+  assert.equal(root.querySelector('style'), null);
+  assert.match(root.adoptedStyleSheets[0].css, /iframe \{/);
+});
