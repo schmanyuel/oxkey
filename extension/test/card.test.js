@@ -20,6 +20,26 @@ const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clear
 globalThis.setTimeout = (f, ms) => { timers.push({ f, ms, live: true }); return timers.length - 1; };
 globalThis.clearTimeout = (i) => { if (timers[i]) timers[i].live = false; };
 
+test('login known elsewhere: add the URL to an entry, or save a new one with a group', () => {
+  const $ = (id) => document.getElementById(id);
+  document.documentElement.matches = () => false;
+  deliver({ type: 'view', site: 'example.com', username: 'me', error: null, check: { kind: 'elsewhere',
+    candidates: [{ id: 'k1', title: 'Shop', username: 'me', url: 'https://shop.example/in' },
+      { id: 'k2', title: 'App', username: 'me', url: 'androidapp://com.example.shop' }],
+    groups: { id: 'root', name: 'Root', children: [] } } });
+  assert.equal($('question').textContent, 'Add example.com to an existing entry?');
+  assert.equal($('primary-label').textContent, 'Add URL');
+  assert.equal($('entry-list').querySelector('input:checked').value, 'k1');
+  assert.deepEqual([...$('entry-list').querySelectorAll('.ox-sub')].map((e) => e.textContent).slice(0, 2),
+    ['shop.example', 'com.example.shop']);
+  assert.equal($('group-box').hidden, true);
+  const fresh = $('entry-list').querySelector('input[value=""]');
+  fresh.checked = true;
+  fresh.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal($('group-box').hidden, false);
+  assert.equal($('primary-label').textContent, 'Save');
+});
+
 test('saved view: status text, 4s hold, hover pauses, escape dismisses', (ctx) => {
   ctx.after(() => Object.assign(globalThis, real));
   document.documentElement.matches = () => true; // the pointer is still over the card after the click

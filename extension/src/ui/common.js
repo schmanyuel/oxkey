@@ -388,7 +388,7 @@ export function saveChoices(onResize = () => {}) {
       $('user').textContent = view.username || '(no username)';
       const keep = fresh ? null : checked()?.value;
       // for another site's entry the address says which one it is; all usernames are the same
-      const sub = (c) => (kind === 'elsewhere' && c.url?.replace(/^https?:\/\//, '').split('/')[0]) || c.username || '(no username)';
+      const sub = (c) => (kind === 'elsewhere' && c.url?.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0]) || c.username || '(no username)';
       const rows = candidates.map((c) => entryRow(c.id, c.title || '(no title)', sub(c)));
       if (kind === 'changed' || kind === 'elsewhere') rows.push(entryRow(NEW, 'New entry', 'Keep the old one, save this separately', 'plus'));
       $('entry-list').replaceChildren(...rows);
