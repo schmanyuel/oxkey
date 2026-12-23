@@ -580,6 +580,16 @@ const POPUP = {
     p.post({ type: 'choices', id, ...cardView({ ...login, check }) });
   },
 
+  async forget(p, { id }) {
+    const login = await withPending((list) => list.find((x) => x.id === id));
+    if (!login) return;
+    await withPending((list) => {
+      const i = list.findIndex((x) => x.id === id);
+      if (i >= 0) list.splice(i, 1);
+    });
+    closeCard(login);
+  },
+
   async act(p, m) {
     const login = await withPending((list) => list.find((x) => x.id === m.id && x.check));
     if (!login || p.busy) return;

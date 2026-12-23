@@ -25,6 +25,7 @@ const ICONS = {
   search: '<circle cx="7" cy="7" r="4"/><path d="m10 10 3 3"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   save: '<path d="M8 3v7M5 7.5 8 10.5l3-3M3.5 12.5h9"/>',
+  x: '<path d="m4.5 4.5 7 7m0-7-7 7"/>',
 };
 export function icon(name) {
   const t = document.createElement('template');

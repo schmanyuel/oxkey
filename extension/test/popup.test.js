@@ -10,6 +10,7 @@ const { window } = new JSDOM(html, { url: 'chrome-extension://ext/popup.html', p
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.Option = window.Option;
+window.close = () => {}; // the popup closes itself; jsdom would then drop all key events
 
 const sent = [];
 let deliver;
@@ -74,4 +75,17 @@ test('the new-password button asks the background, which answers with the new en
   deliver({ type: 'form', title: 'example.com', url: 'https://example.com', password: 'Gen3rated', groups: { id: 'root', name: 'Root', children: [] } });
   assert.equal($('f-password').value, 'Gen3rated');
   assert.ok(!$('form').hidden);
+});
+
+test('a pending login can be discarded by its ✕ or Cmd+Backspace, without opening it', () => {
+  deliver({ type: 'status', state: 'unlocked', database: 'Test.kdbx' });
+  deliver({ type: 'entries', query: $('q').value.trim(), state: 'ready', site: 'example.com', sections: [] });
+  deliver({ type: 'pending', logins: [{ id: 'p1', site: 'example.com', username: 'new' }] });
+  deliver({ type: 'saved' }); // back to the list, whatever pane the tests before left open
+  sent.length = 0;
+  $('list').querySelector('.forget').click();
+  assert.deepEqual(sent, [{ type: 'forget', id: 'p1' }]);
+  key('Backspace', { metaKey: true });
+  assert.deepEqual(sent.at(-1), { type: 'forget', id: 'p1' });
+  assert.equal(sent.length, 2);
 });

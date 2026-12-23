@@ -28,6 +28,13 @@
     #choices .buttons { justify-content: flex-start; }
     #more { margin-left: auto; }
     .warnline { padding: 0; }
+    .forget {
+      flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; padding: 0;
+      border: 0; border-radius: 6px; background: none; color: inherit; opacity: 0.6; cursor: pointer;
+    }
+    .forget:hover, .forget:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }
+    .forget:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    .forget .ic { width: 14px; height: 14px; }
     #confirm { padding: 6px 12px; }
     #note { padding: 0 12px; font-size: 12px; color: var(--accent-line); min-height: 0; }
     #note:not(:empty) { padding: 6px 12px; }

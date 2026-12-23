@@ -1,6 +1,6 @@
 // Toolbar popup: entries for the tab, recent ones and pending logins; search, fill, copy and a new
 // entry. The background does every request over the `popup` port and fills only the active tab.
-import { api, applyAccent, groupPicker, navigate, renderRows, saveChoices, select, selected } from './ui/common.js';
+import { api, applyAccent, groupPicker, icon, navigate, renderRows, saveChoices, select, selected } from './ui/common.js';
 
 const $ = (id) => document.getElementById(id);
 const ask = (type) => api.runtime.sendMessage({ to: 'oxkey', type });
@@ -94,6 +94,7 @@ function render() {
     }
   }
   renderRows(list, rows);
+  for (const li of list.querySelectorAll('.ox-row')) if (items.get(li.dataset.id).pending) li.append(forgetButton(li.dataset.id));
   list.hidden = !rows.length;
   let message = STATES[entries.state];
   if (entries.state === 'ready' && !rows.length) {
@@ -105,6 +106,16 @@ function render() {
     $('state').querySelector('b').textContent = message[0];
     $('state').querySelector('span').textContent = message[1];
   }
+}
+
+// The ✕ on a pending login: throw it away without saving.
+const forget = (id) => port.postMessage({ type: 'forget', id });
+function forgetButton(id) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'forget', title: 'Discard (⌘⌫)' });
+  button.setAttribute('aria-label', `Discard pending login for ${items.get(id).site}`);
+  button.append(icon('x'));
+  button.addEventListener('click', () => forget(id));
+  return button;
 }
 
 // Where an entry belongs, for "fill anyway?".
@@ -214,10 +225,15 @@ function mainKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); closeConfirm(); return; }
     closeConfirm();
   }
+  // Enter on a focused ✕ presses it, not the selected row.
+  if (e.key === 'Enter' && e.target.className === 'forget') return;
   if (navigate(list, e)) return;
   const item = items.get(selected(list)?.dataset.id);
   const key = e.key.toLowerCase();
-  if (e.key === 'Enter') {
+  if (e.metaKey && e.key === 'Backspace' && item?.pending) {
+    e.preventDefault();
+    forget(item.id);
+  } else if (e.key === 'Enter') {
     e.preventDefault();
     activate(item);
   } else if (e.metaKey && key === 'n') {
@@ -264,7 +280,7 @@ $('q').addEventListener('input', () => {
 
 list.addEventListener('click', (e) => {
   const li = e.target.closest('.ox-row');
-  if (!li) return;
+  if (!li || e.target.closest('.forget')) return;
   select(list, li);
   activate(items.get(li.dataset.id));
 });

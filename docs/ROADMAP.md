@@ -102,6 +102,7 @@ KeePassXC-Browser would need the Mac app running and cannot reach a remote vault
   entry choice as a list with "New entry", fewer buttons on the save card, one-letter tiles, marked
   pending logins, shorter key hints
 - [x] Browser extension: a login already stored for another site can add the new URL to that entry
+- [x] Browser extension: discard a pending login from the popup
 - [ ] Later: own browser extension with WASM core and server source: see "Self-hosted sync server
   + browser extension"
 - [ ] Maybe later: KeePassXC-Browser native-messaging protocol in the Mac app (reuse the existing

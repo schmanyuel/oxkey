@@ -494,3 +494,15 @@ test('save card: a login known from another site adds the URL to that entry, or 
   assert.deepEqual([save.type, save.entry_id, save.group_id], ['save_login', undefined, 'root']);
   for (const k of ['check_login', 'groups', 'add_login_url', 'save_login']) delete answers[k];
 });
+
+test('popup forget drops only that pending login and closes its card', async () => {
+  const login = (id) => ({ id, tab: 9, url: 'https://example.com/login', username: id, password: 'pw', created: Date.now(), card: true });
+  session.data.pending = [login('f1'), login('f2')];
+  tabMessages.length = 0;
+  requests.length = 0;
+  connect('popup', POPUP).send({ type: 'forget', id: 'f1' });
+  await tick();
+  assert.deepEqual(session.data.pending.map((p) => p.id), ['f2']);
+  assert.deepEqual(closes().map(([, m]) => m.token), ['f1']);
+  assert.equal(requests.length, 0);
+});
