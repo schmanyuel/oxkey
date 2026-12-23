@@ -618,6 +618,11 @@ final class VaultSession {
         try mutate { try $0.saveLogin(login: login) }
     }
 
+    /// Adds the page a browser login was used on to the entry that already holds that login.
+    func addLoginURL(entryId: String, url: String, username: String, password: String) throws -> LoginSaved {
+        try mutate { try $0.addLoginUrl(entryId: entryId, url: url, username: username, password: password) }
+    }
+
     func setEntryIcon(entryId: String, icon: EntryIcon) throws {
         try mutate { try $0.setEntryIcon(entryId: entryId, icon: icon) }
     }

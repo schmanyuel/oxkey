@@ -47,6 +47,9 @@ pub enum LoginCheck {
     /// Entries for the site with this username and another password, exact host first:
     /// offer "Update password?" (the user picks when there are several).
     Changed { candidates: Vec<EntrySummary> },
+    /// No entry for the site, but entries of other sites have exactly this username and password:
+    /// offer "Add this URL?" (`Vault::add_login_url`) besides "Save login".
+    KnownElsewhere { candidates: Vec<EntrySummary> },
     /// The generated entry's password was submitted and no other entry fits: update it silently.
     Generated { entry_id: String },
     /// The generated entry's password was submitted where entries for this username already exist

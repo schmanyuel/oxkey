@@ -719,6 +719,8 @@ impl Vault {
     ///   `ReplacesExisting` with the site's entries for the username, or `Generated` if none.
     /// - Otherwise an entry for the username with `password`: `Unchanged`; entries for the
     ///   username: `Changed` (exact host first); none: `New`.
+    /// - Instead of `New`, on a web page: `KnownElsewhere` with the entries that have this
+    ///   username and password (both non-empty; never in a save-only vault).
     pub fn check_login(
         &self,
         url: String,
@@ -733,6 +735,7 @@ impl Vault {
         let generated = generated_id
             .and_then(|id| Uuid::parse_str(&id).ok())
             .map(|u| u.to_string());
+        let web = app.is_none();
         let site_entries = match app {
             Some(package) => self.entries_for_android_app(package),
             None => self.entries_for_url(url),
@@ -749,7 +752,7 @@ impl Vault {
                 .and_then(|u| live_entry(&st.db, EntryId::from_uuid(u)))
                 .is_some_and(|e| e.get(fields::PASSWORD).unwrap_or_default() == password)
         };
-        if let Some(g) = generated.filter(|g| has_password(g)) {
+        if let Some(g) = generated.clone().filter(|g| has_password(g)) {
             return Ok(if same_user.is_empty() {
                 LoginCheck::Generated { entry_id: g }
             } else {
@@ -763,7 +766,25 @@ impl Vault {
             Some(e) => LoginCheck::Unchanged {
                 entry_id: e.id.clone(),
             },
-            None if same_user.is_empty() => LoginCheck::New,
+            None if same_user.is_empty() => {
+                let mut candidates = Vec::new();
+                if web && !username.trim().is_empty() && !password.is_empty() && !is_save_only(&st.db) {
+                    let bin = st.db.recycle_bin().map(|g| g.id());
+                    visit_group(st.db.root(), bin, &mut |e| {
+                        if same_username(&field(e, fields::USERNAME), &username)
+                            && field(e, fields::PASSWORD) == password
+                            && Some(e.id().uuid().to_string()) != generated
+                        {
+                            candidates.push(entry_summary(e));
+                        }
+                    });
+                }
+                if candidates.is_empty() {
+                    LoginCheck::New
+                } else {
+                    LoginCheck::KnownElsewhere { candidates }
+                }
+            }
             None => LoginCheck::Changed {
                 candidates: same_user,
             },
@@ -851,6 +872,59 @@ impl Vault {
                 } else {
                     e.set_unprotected(fields::USERNAME, username);
                 }
+            }
+            e.times.last_modification = Some(Times::now());
+        });
+        move_snapshot_last(&mut st.db, eid);
+        st.touch();
+        Ok(LoginSaved::Updated {
+            entry_id: eid.uuid().to_string(),
+        })
+    }
+
+    /// Adds the origin of `url` to an entry, for a login used on another site (`KnownElsewhere`):
+    /// as `URL` when that is empty, else as an additional URL; the old version goes to history.
+    /// The caller must know the entry's login: `username` (trimmed, case-insensitive) and
+    /// `password` must be the entry's, else `InvalidOperation`, as for a non-web `url` and a
+    /// save-only vault. The URL already fits: `Unchanged`.
+    pub fn add_login_url(
+        &self,
+        entry_id: String,
+        url: String,
+        username: String,
+        password: String,
+    ) -> Result<LoginSaved, VaultError> {
+        let page = url_site(&url).ok_or_else(not_a_web_address)?;
+        let origin = new_entry_url(&url).ok_or_else(not_a_web_address)?;
+        // one lock from check to write, as in `save_login`
+        let mut st = self.lock();
+        let eid = parse_entry_id(&entry_id)?;
+        let e = live_entry(&st.db, eid)
+            .ok_or_else(|| VaultError::NotFound { id: entry_id.clone() })?;
+        if is_save_only(&st.db)
+            || password.is_empty()
+            || field(&e, fields::PASSWORD) != password
+            || !same_username(&field(&e, fields::USERNAME), &username)
+        {
+            return Err(VaultError::InvalidOperation {
+                message: "not this entry's login".into(),
+            });
+        }
+        let fits = entry_urls(&e)
+            .iter()
+            .any(|u| url_site(u).is_some_and(|s| site_matches(&s, &page)));
+        if fits {
+            return Ok(LoginSaved::Unchanged { entry_id });
+        }
+        let mut e = st.db.entry_mut(eid).expect("entry checked above");
+        e.edit_tracking(|e| {
+            let main = e.get(fields::URL).unwrap_or_default().to_string();
+            if main.trim().is_empty() {
+                e.set_unprotected(fields::URL, &origin);
+            } else {
+                let mut list = extra_urls(e, &main);
+                list.push(origin.clone());
+                set_extra_urls(e, &main, &list);
             }
             e.times.last_modification = Some(Times::now());
         });

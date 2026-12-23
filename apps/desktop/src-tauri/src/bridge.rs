@@ -271,6 +271,10 @@ impl<R: Runtime> Bridge<R> {
                     LoginCheck::Changed { candidates } => {
                         json!({ "kind": "changed", "candidates": summaries(candidates) })
                     }
+                    // "new" with candidates: an older extension still shows its normal save card
+                    LoginCheck::KnownElsewhere { candidates } => {
+                        json!({ "kind": "new", "candidates": summaries(candidates) })
+                    }
                     LoginCheck::Generated { entry_id } => json!({ "kind": "generated", "entry_id": entry_id }),
                     LoginCheck::ReplacesExisting { generated_id, candidates } => json!({
                         "kind": "replaces_existing",
@@ -295,6 +299,16 @@ impl<R: Runtime> Bridge<R> {
                     }
                     LoginSaved::Updated { entry_id } => json!({ "kind": "updated", "entry_id": entry_id }),
                     LoginSaved::Unchanged { entry_id } => json!({ "kind": "unchanged", "entry_id": entry_id }),
+                })
+            }
+            "add_login_url" => {
+                let id = need("entry_id")?.to_string();
+                let (url, username, password) = (need("url")?.into(), need("username")?.into(), need("password")?.into());
+                Ok(match self.edit(|v| v.add_login_url(id, url, username, password))? {
+                    LoginSaved::Unchanged { entry_id } => json!({ "kind": "unchanged", "entry_id": entry_id }),
+                    LoginSaved::Updated { entry_id } | LoginSaved::Created { entry_id } => {
+                        json!({ "kind": "updated", "entry_id": entry_id })
+                    }
                 })
             }
             "discard_entry" => {

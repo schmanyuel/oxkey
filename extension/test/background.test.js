@@ -470,3 +470,27 @@ test('right click on the icon: a menu entry that does the same for the clicked t
   assert.deepEqual(tabMessages.at(-1), [7, { type: 'generate-here', url: 'https://example.com/login' }, { frameId: 0 }]);
   tabReply = (m) => m.type === 'popup-fill';
 });
+
+test('save card: a login known from another site adds the URL to that entry, or saves a new one', async () => {
+  answers.check_login = () => ({ kind: 'new', candidates: [{ id: 'k1', title: 'Shop', username: 'me', url: 'https://shop.example' }] });
+  answers.groups = () => ({ root: { id: 'root', name: 'Root', children: [] } });
+  answers.add_login_url = () => ({ kind: 'updated', entry_id: 'k1' });
+  answers.save_login = () => ({ kind: 'created', entry_id: 'n1' });
+  const run = async (id, act) => {
+    session.data.pending = [{ id, tab: 9, url: 'https://example.com/login', username: 'me', password: 'pw',
+      created: Date.now(), card: true }];
+    const popup = connect('popup', POPUP);
+    popup.send({ type: 'pending', id });
+    await tick();
+    assert.equal(popup.out.find((m) => m.type === 'view').check.kind, 'elsewhere');
+    requests.length = 0;
+    popup.send({ type: 'act', id, ...act });
+    await tick();
+    return requests.filter((r) => r.type === 'save_login' || r.type === 'add_login_url');
+  };
+  const [add, ...more] = await run('e1', { action: 'save', choice: 'k1' });
+  assert.deepEqual([add.type, add.entry_id, add.password, more.length], ['add_login_url', 'k1', 'pw', 0]);
+  const [save] = await run('e2', { action: 'save_new', choice: 'root' });
+  assert.deepEqual([save.type, save.entry_id, save.group_id], ['save_login', undefined, 'root']);
+  for (const k of ['check_login', 'groups', 'add_login_url', 'save_login']) delete answers[k];
+});

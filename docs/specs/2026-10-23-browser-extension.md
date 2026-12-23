@@ -187,6 +187,7 @@ events. This set is the seam a later server/WASM source implements as well.
 | `generate(kind)` | password | app's generator settings |
 | `groups()` | group tree | for save card and new-entry form |
 | `save_login(url, username, password, group_id?, entry_id?)` | `created` / `updated` / `unchanged` | create or update with history; `entry_id` targets a known entry |
+| `add_login_url(entry_id, url, username, password)` | `updated` / `unchanged` | adds the page's origin to an entry of another site; only with that entry's own username and password. `check_login` offers it as `new` with `candidates` |
 
 `EntrySummary` never carries a password. Matching (which entries belong to a URL, whether a
 submitted login is new, changed or unchanged) belongs in the core: add a core function for the

@@ -50,7 +50,8 @@ sealed interface SaveStep {
 }
 
 fun stepFor(check: LoginCheck): SaveStep = when (check) {
-    LoginCheck.New -> SaveStep.Save
+    // adding the URL to a known login is only offered in the browser extension
+    LoginCheck.New, is LoginCheck.KnownElsewhere -> SaveStep.Save
     is LoginCheck.Unchanged -> SaveStep.Nothing
     is LoginCheck.Changed -> SaveStep.Update(check.candidates)
     // only with a generated entry, which a fill never reports; treated like a plain check

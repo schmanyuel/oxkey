@@ -320,6 +320,7 @@ export function groupPicker(host, { label = 'Group', onResize = () => {} } = {})
 const QUESTIONS = {
   new: (site) => [`Save login for ${site}?`, 'Save'],
   changed: () => ['Update password?', 'Update'],
+  elsewhere: (site) => [`Add ${site} to an existing entry?`, 'Add URL'],
   replaces_existing: (site) => [`Update the existing entry for ${site}?`, 'Update'],
 };
 
@@ -359,7 +360,7 @@ export function saveChoices(onResize = () => {}) {
   function update() {
     const { kind } = view.check;
     const fresh = isNew();
-    const [question, primary] = kind === 'changed' && fresh ? [`Save as new entry for ${view.site}?`, 'Save'] : QUESTIONS[kind](view.site);
+    const [question, primary] = (kind === 'changed' || kind === 'elsewhere') && fresh ? [`Save as new entry for ${view.site}?`, 'Save'] : QUESTIONS[kind](view.site);
     $('question').textContent = question;
     $('primary-label').textContent = primary;
     $('group-box').hidden = !fresh;
@@ -386,8 +387,10 @@ export function saveChoices(onResize = () => {}) {
       }
       $('user').textContent = view.username || '(no username)';
       const keep = fresh ? null : checked()?.value;
-      const rows = candidates.map((c) => entryRow(c.id, c.title || '(no title)', c.username || '(no username)'));
-      if (kind === 'changed') rows.push(entryRow(NEW, 'New entry', 'Keep the old one, save this separately', 'plus'));
+      // for another site's entry the address says which one it is; all usernames are the same
+      const sub = (c) => (kind === 'elsewhere' && c.url?.replace(/^https?:\/\//, '').split('/')[0]) || c.username || '(no username)';
+      const rows = candidates.map((c) => entryRow(c.id, c.title || '(no title)', sub(c)));
+      if (kind === 'changed' || kind === 'elsewhere') rows.push(entryRow(NEW, 'New entry', 'Keep the old one, save this separately', 'plus'));
       $('entry-list').replaceChildren(...rows);
       const radios = [...$('entry-list').querySelectorAll('input')];
       const pick = radios.find((r) => r.value === keep) ?? radios[0];

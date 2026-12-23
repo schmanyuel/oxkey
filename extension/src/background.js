@@ -247,7 +247,9 @@ async function checkLogin({ url, username, password, generatedId }, options) {
     await client.request('save_login', { url, username, password, entry_id: check.entry_id }, options);
     return null;
   }
-  if (check.kind === 'new' || check.kind === 'changed') { // `changed` can also be saved as a new entry
+  // the login is stored for another site: offer to add this page to that entry
+  if (check.kind === 'new' && check.candidates?.length) check.kind = 'elsewhere';
+  if (['new', 'changed', 'elsewhere'].includes(check.kind)) { // the last two can also be saved as a new entry
     check.groups = (await client.request('groups', {}, options)).root;
     check.last_group = (await api.storage.local.get('lastGroup')).lastGroup;
   }
@@ -331,12 +333,13 @@ const inTree = (g, id) => g?.id === id || !!g?.children?.some((c) => inTree(c, i
 async function decide(login, m, report, onSaved) {
   const { kind, candidates = [], generated_id: generatedId } = login.check;
   let savedId;
-  if (m.action === 'save' || (m.action === 'save_new' && kind === 'changed')) {
+  if (m.action === 'save' || (m.action === 'save_new' && (kind === 'changed' || kind === 'elsewhere'))) {
     const target = kind === 'new' || m.action === 'save_new' ? {}
       : { entry_id: (candidates.find((c) => c.id === m.choice) ?? candidates[0])?.id };
     if (!target.entry_id && typeof m.choice === 'string' && inTree(login.check.groups, m.choice)) target.group_id = m.choice;
     try {
-      ({ entry_id: savedId } = await client.request('save_login', { url: login.url, username: login.username, password: login.password, ...target }));
+      const type = kind === 'elsewhere' && target.entry_id ? 'add_login_url' : 'save_login';
+      ({ entry_id: savedId } = await client.request(type, { url: login.url, username: login.username, password: login.password, ...target }));
     } catch (e) {
       const state = failState(e.code);
       if (state === 'locked') client.request('unlock').catch(() => {});

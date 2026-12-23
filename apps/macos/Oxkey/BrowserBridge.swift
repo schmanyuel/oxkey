@@ -237,6 +237,9 @@ final class BrowserBridge {
                 groupId: r.groupId, entryId: r.entryId))
             if case .created(let id) = saved { created.insert(id) }
             return Kinded(saved)
+        case "add_login_url":
+            return Kinded(try session.addLoginURL(
+                entryId: need(r.entryId), url: need(r.url), username: need(r.username), password: need(r.password)))
         case "passkey_list":
             guard passkeysOn else { return ["passkeys": [PasskeyChoice]()] }
             let found = try session.passkeys(url: need(r.url), rpId: need(r.rpId), allowIds: r.allowIds ?? [])
@@ -533,6 +536,9 @@ private struct Kinded: Encodable {
             kind = "unchanged"; entryId = id
         case .changed(let list):
             kind = "changed"; candidates = list.map { Summary($0) }
+        case .knownElsewhere(let list):
+            // "new" with candidates: an older extension still shows its normal save card
+            kind = "new"; candidates = list.map { Summary($0) }
         case .generated(let id):
             kind = "generated"; entryId = id
         case .replacesExisting(let generated, let list):

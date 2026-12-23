@@ -194,7 +194,7 @@ fn check_login_respects_ports() {
     let v = open();
     add_pw(&v, "Jellyfin", "me", "pw", "https://h.ts.net:5005");
     assert_eq!(
-        check(&v, "https://h.ts.net:4005", "me", "pw", None),
+        check(&v, "https://h.ts.net:4005", "me", "other", None),
         LoginCheck::New
     );
 }
@@ -737,4 +737,49 @@ fn a_new_entry_can_be_created_with_a_list() {
         .unwrap();
     assert_eq!(app_titles(&v, "com.shop.app"), ["Shop"]);
     assert_eq!(v.entry(id).unwrap().extra_urls, ["androidapp://com.shop.app"]);
+}
+
+#[test]
+fn a_login_known_from_another_site_can_add_the_page_to_that_entry() {
+    let v = open();
+    let id = add_pw(&v, "Shop", "me@mail.test", "s3cret", "https://shop.example");
+    let page = "https://account.other.test/login?next=1";
+    let check = |user: &str, pw: &str| v.check_login(page.into(), user.into(), pw.into(), None).unwrap();
+
+    let LoginCheck::KnownElsewhere { candidates } = check(" Me@Mail.test ", "s3cret") else {
+        panic!("expected KnownElsewhere");
+    };
+    assert_eq!(candidates.iter().map(|c| &c.id).collect::<Vec<_>>(), [&id]);
+    assert_eq!(check("me@mail.test", "wrong"), LoginCheck::New);
+    assert_eq!(check("", "s3cret"), LoginCheck::New);
+
+    let add_url = |url: &str, pw: &str| v.add_login_url(id.clone(), url.into(), "me@mail.test".into(), pw.into());
+    assert!(add_url(page, "wrong").is_err(), "only with the entry's own login");
+    assert!(add_url("file:///etc/passwd", "s3cret").is_err());
+    assert_eq!(v.entry(id.clone()).unwrap().extra_urls, Vec::<String>::new());
+
+    assert_eq!(add_url(page, "s3cret").unwrap(), LoginSaved::Updated { entry_id: id.clone() });
+    let e = v.entry(id.clone()).unwrap();
+    assert_eq!(e.url, "https://shop.example");
+    assert_eq!(e.extra_urls, ["https://account.other.test"]);
+    assert_eq!(v.entry_history(id.clone()).unwrap().len(), 1);
+    assert!(matches!(check("me@mail.test", "s3cret"), LoginCheck::Unchanged { .. }));
+    assert_eq!(add_url(page, "s3cret").unwrap(), LoginSaved::Unchanged { entry_id: id.clone() });
+
+    // a second address keeps the first one; an empty main URL is filled instead
+    add_url("https://third.test", "s3cret").unwrap();
+    assert_eq!(v.entry(id.clone()).unwrap().extra_urls, ["https://account.other.test", "https://third.test"]);
+    let bare = add_pw(&v, "Bare", "bare", "pw9", "");
+    v.add_login_url(bare.clone(), page.into(), "bare".into(), "pw9".into()).unwrap();
+    assert_eq!(v.entry(bare.clone()).unwrap().url, "https://account.other.test");
+
+    // recycled entries and save-only vaults are never offered
+    v.delete_entry(id.clone()).unwrap();
+    let elsewhere = "https://fourth.test";
+    let again = || v.check_login(elsewhere.into(), "me@mail.test".into(), "s3cret".into(), None).unwrap();
+    assert_eq!(again(), LoginCheck::New);
+    assert!(add_url(elsewhere, "s3cret").is_err());
+    v.set_save_only(true);
+    assert_eq!(v.check_login(elsewhere.into(), "bare".into(), "pw9".into(), None).unwrap(), LoginCheck::New);
+    assert!(v.add_login_url(bare, elsewhere.into(), "bare".into(), "pw9".into()).is_err());
 }
