@@ -1,6 +1,6 @@
 export default {
   lang: "en",
-  path: "/en/",
+  path: "/",
   title: "Oxkey · Password manager for KeePass files",
   description:
     "Oxkey is a free KeePass manager for macOS, Windows, Linux and Android. No account, no cloud, no subscription: your passwords stay in your .kdbx file.",

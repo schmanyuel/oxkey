@@ -1,4 +1,4 @@
-// Builds the static site into dist/website/: German at /, English at /en/. No dependencies.
+// Builds the static site into dist/website/: English at /, German at /de/. No dependencies.
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import links from "./site.config.mjs";
@@ -11,10 +11,10 @@ export const OUT = fileURLToPath(new URL("../dist/website/", import.meta.url));
 
 export function build(out = OUT) {
   rmSync(out, { recursive: true, force: true });
-  mkdirSync(`${out}en`, { recursive: true });
+  mkdirSync(`${out}de`, { recursive: true });
   mkdirSync(`${out}assets`, { recursive: true });
-  writeFileSync(`${out}index.html`, render(de, en, links));
-  writeFileSync(`${out}en/index.html`, render(en, de, links));
+  writeFileSync(`${out}index.html`, render(en, de, links));
+  writeFileSync(`${out}de/index.html`, render(de, en, links));
   cpSync(`${root}src/styles.css`, `${out}assets/styles.css`);
   cpSync(`${root}src/main.js`, `${out}assets/main.js`);
   cpSync(`${root}src/quick-search.mjs`, `${out}assets/quick-search.mjs`);

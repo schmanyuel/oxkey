@@ -25,18 +25,18 @@ test("German and English content have the same shape", () => {
 });
 
 test("builds both languages with their assets", () => {
-  for (const f of ["index.html", "en/index.html", "assets/styles.css", "assets/main.js", "assets/logo.svg"]) {
+  for (const f of ["index.html", "de/index.html", "assets/styles.css", "assets/main.js", "assets/logo.svg"]) {
     assert.ok(existsSync(join(out, f)), f);
   }
-  assert.match(page("index.html"), /<html lang="de">/);
-  assert.match(page("en/index.html"), /<html lang="en">/);
-  assert.match(page("index.html"), /href="\/en\/" hreflang="en"/);
-  assert.match(page("en/index.html"), /href="\/" hreflang="de"/);
+  assert.match(page("index.html"), /<html lang="en">/);
+  assert.match(page("de/index.html"), /<html lang="de">/);
+  assert.match(page("index.html"), /href="\/de\/" hreflang="de"/);
+  assert.match(page("de/index.html"), /href="\/" hreflang="en"/);
 });
 
 test("every in-page link points at an element on that page", () => {
   const placeholders = new Set(Object.values(links).filter((h) => h.startsWith("#") && h !== "#download"));
-  for (const f of ["index.html", "en/index.html"]) {
+  for (const f of ["index.html", "de/index.html"]) {
     const html = page(f);
     const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
     for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
@@ -47,7 +47,7 @@ test("every in-page link points at an element on that page", () => {
 });
 
 test("pages load nothing from other hosts", () => {
-  for (const f of ["index.html", "en/index.html"]) {
+  for (const f of ["index.html", "de/index.html"]) {
     assert.doesNotMatch(page(f), /<(script|link|img)[^>]+(src|href)="https?:/);
   }
   assert.doesNotMatch(page("assets/styles.css"), /url\(|@font-face|@import/);
@@ -82,7 +82,7 @@ test("one-time codes look real and change every 30 seconds", async () => {
 });
 
 test("the search data in the page parses and contains no raw '<'", () => {
-  const html = page("index.html");
+  const html = page("de/index.html");
   const json = html.match(/<script type="application\/json" data-qs-data>(.*?)<\/script>/s)[1];
   assert.doesNotMatch(json, /</);
   assert.equal(JSON.parse(json).entries.length, de.quickSearch.entries.length);

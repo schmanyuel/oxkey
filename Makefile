@@ -56,7 +56,7 @@ extension:
 	cp extension/manifest.firefox.json target/extension/firefox/manifest.json
 	cd target/extension/firefox && zip -qr "$(CURDIR)/dist/extension/oxkey-firefox-$$(cat $(CURDIR)/VERSION).zip" .
 
-# Static website into dist/website/ (German at /, English at /en/). No npm packages needed.
+# Static website into dist/website/ (English at /, German at /de/). No npm packages needed.
 website:
 	node website/build.mjs
 
