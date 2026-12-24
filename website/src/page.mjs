@@ -28,6 +28,16 @@ const head = (t) => `
         ${t.aside ? `<p class="aside">${lines(t.aside)}</p>` : ""}
       </div>`;
 
+const footer = (t, links) => {
+  const hrefs = { ...links, privacy: t.privacy.path };
+  return `  <footer class="site-footer">
+    <p>${esc(t.footer.copyright)}</p>
+    <nav aria-label="${esc(t.footer.label)}">
+      <ul>${t.footer.links.map(([label, key]) => `<li><a href="${esc(hrefs[key])}">${esc(label)}</a></li>`).join("")}</ul>
+    </nav>
+  </footer>`;
+};
+
 export function render(t, other, links) {
   const sections = [t.features, t.platforms, t.security, t.faq];
   const github = (cls, label) => `<a class="${cls}" href="${esc(links.source)}"><span>${esc(label)}</span></a>`;
@@ -185,13 +195,35 @@ export function render(t, other, links) {
     </section>
   </main>
 
-  <footer class="site-footer">
-    <p>${esc(t.footer.copyright)}</p>
-    <nav aria-label="${esc(t.footer.label)}">
-      <ul>${t.footer.links.map(([label, key]) => `<li><a href="${esc(links[key])}">${esc(label)}</a></li>`).join("")}</ul>
-    </nav>
-  </footer>
+${footer(t, links)}
   <div class="glow glow-bottom" aria-hidden="true"></div>
+</body>
+</html>
+`;
+}
+
+export function renderPrivacy(t, other, links) {
+  return `<!doctype html>
+<html lang="${t.lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(t.privacy.title)} · Oxkey</title>
+  <meta name="theme-color" content="#0D0909">
+  <link rel="alternate" hreflang="${other.lang}" href="${other.privacy.path}">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div class="glow glow-top" aria-hidden="true"></div>
+  <main class="section">
+    <div class="container legal">
+      <p class="body"><a href="${t.path}">← Oxkey</a> · <a href="${other.privacy.path}" hreflang="${other.lang}" lang="${other.lang}">${other.lang.toUpperCase()}</a></p>
+      <h2>${esc(t.privacy.title)}</h2>
+      ${t.privacy.body.map((line) => `<p class="body">${esc(line)}</p>`).join("\n      ")}
+    </div>
+  </main>
+${footer(t, links)}
 </body>
 </html>
 `;

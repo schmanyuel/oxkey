@@ -112,6 +112,15 @@ export default {
     title: "Bring your .kdbx.",
     sub: "Free and open source. Build it yourself for macOS, Windows, Linux and Android.",
   },
+  privacy: {
+    path: "/privacy/",
+    title: "Privacy",
+    body: [
+      "This website is a static page hosted on Vercel.",
+      "It sets no cookies, has no analytics or tracking and loads nothing from other hosts.",
+      "Like every web host, Vercel processes technical data such as your IP address to deliver the page. See Vercel's privacy policy for details.",
+    ],
+  },
   footer: {
     copyright: "© 2026 Oxkey · GPL-3.0",
     label: "Footer",
@@ -119,7 +128,6 @@ export default {
       ["Source", "source"],
       ["Roadmap", "roadmap"],
       ["Security", "securityDoc"],
-      ["Imprint", "imprint"],
       ["Privacy", "privacy"],
     ],
   },

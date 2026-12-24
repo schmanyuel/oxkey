@@ -112,6 +112,15 @@ export default {
     title: "Bring deine .kdbx mit.",
     sub: "Kostenlos und quelloffen. Selbst bauen für macOS, Windows, Linux und Android.",
   },
+  privacy: {
+    path: "/de/datenschutz/",
+    title: "Datenschutz",
+    body: [
+      "Diese Website ist eine statische Seite, gehostet bei Vercel.",
+      "Sie setzt keine Cookies, hat weder Analyse noch Tracking und lädt nichts von fremden Servern.",
+      "Wie jeder Webhoster verarbeitet Vercel technische Daten wie deine IP-Adresse, um die Seite auszuliefern. Details stehen in der Datenschutzerklärung von Vercel.",
+    ],
+  },
   footer: {
     copyright: "© 2026 Oxkey · GPL-3.0",
     label: "Fußzeile",
@@ -119,7 +128,6 @@ export default {
       ["Quellcode", "source"],
       ["Roadmap", "roadmap"],
       ["Sicherheit", "securityDoc"],
-      ["Impressum", "imprint"],
       ["Datenschutz", "privacy"],
     ],
   },

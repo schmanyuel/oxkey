@@ -6,6 +6,4 @@ export default {
   issues: `${source}/issues`,
   roadmap: `${source}/blob/main/docs/ROADMAP.md`,
   securityDoc: `${source}/blob/main/docs/SECURITY.md`,
-  imprint: "#impressum",
-  privacy: "#datenschutz",
 };

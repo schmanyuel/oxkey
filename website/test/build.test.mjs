@@ -95,3 +95,12 @@ test("the main buttons lead to GitHub, not to a download", () => {
     assert.equal([...html.matchAll(new RegExp(`class="btn[^"]*" href="${links.source}"`, "g"))].length, 4, f);
   }
 });
+
+test("each language has a privacy page, and there is no imprint", () => {
+  for (const [home, privacy, t] of [["index.html", "privacy/index.html", en], ["de/index.html", "de/datenschutz/index.html", de]]) {
+    assert.ok(page(home).includes(`href="${t.privacy.path}"`), home);
+    assert.match(page(privacy), /Vercel/);
+    assert.doesNotMatch(page(home), /href="#(impressum|datenschutz)"/);
+    assert.doesNotMatch(page(privacy), /<(script|link|img)[^>]+(src|href)="https?:/);
+  }
+});
