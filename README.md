@@ -118,13 +118,18 @@ A Tauri app in `apps/desktop` runs on the same core, with the same automatic Pas
 To build on Linux, install `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libdbus-1-dev`, `libssl-dev`, Rust and Node 22, then:
 
 ```sh
-cd apps/desktop && npm ci && npm run tauri build   # .deb and .rpm in target/release/bundle/
+# Debian, Ubuntu (.deb and .rpm land in target/release/bundle/)
+(cd apps/desktop && npm ci && npm run tauri build)
 sudo apt install ./target/release/bundle/deb/*.deb
+
+# Arch, CachyOS, Manjaro
+(cd packaging/arch && PKGDEST=../../dist/linux makepkg -sif)
+
+# On a Mac: build the Linux packages in Docker
+scripts/build-linux-packages.sh
 ```
 
-On Arch, CachyOS and Manjaro: `cd packaging/arch && PKGDEST=../../dist/linux makepkg -sif`.
-
-On a Mac, `scripts/build-linux-packages.sh` builds the packages in Docker. Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
+Windows and the full list of dependencies are in [Building](docs/BUILDING.md#windows-and-linux).
 
 ## Android
 
