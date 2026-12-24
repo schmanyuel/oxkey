@@ -10,13 +10,12 @@ export default {
     menu: "Menu",
     close: "Close menu",
     language: "Language",
-    download: "Download",
+    github: "GitHub",
   },
   hero: {
     title: ["A password manager", "that wants nothing from you."],
     sub: "No account, no cloud, no subscription. Oxkey opens your KeePass file, unlocks it with Touch ID and then stays out of the way.",
-    primary: "Download for macOS",
-    secondary: "View source",
+    primary: "View on GitHub",
     meta: ["macOS 14+", "Windows", "Linux", "Android 10+"],
     metaLabel: "Platforms",
   },
@@ -70,7 +69,7 @@ export default {
     eyebrow: "// 02 — platforms",
     title: ["One core.", "Four systems."],
     aside: ["Every app shares the same Rust core", "and opens the same file."],
-    status: "Download soon",
+    status: "Build from source",
     items: [
       ["laptop", "macOS", "SwiftUI · macOS 14+", "The main app. Touch ID, Quick Search, browser extension, SSH agent and AutoFill."],
       ["monitor", "Windows & Linux", "Tauri", "The same database on your PC, with customer vaults and recent files."],
@@ -111,7 +110,7 @@ export default {
   source: "Source",
   cta: {
     title: "Bring your .kdbx.",
-    sub: "Free and open source. For macOS, Windows, Linux and Android.",
+    sub: "Free and open source. Build it yourself for macOS, Windows, Linux and Android.",
   },
   footer: {
     copyright: "© 2026 Oxkey · GPL-3.0",

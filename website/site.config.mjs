@@ -2,8 +2,6 @@
 const source = "https://github.com/schmanyuel/oxkey";
 
 export default {
-  // No release yet: every download button points here until a real link exists.
-  download: "#download",
   source,
   issues: `${source}/issues`,
   roadmap: `${source}/blob/main/docs/ROADMAP.md`,

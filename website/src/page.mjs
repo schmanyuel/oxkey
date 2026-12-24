@@ -30,8 +30,7 @@ const head = (t) => `
 
 export function render(t, other, links) {
   const sections = [t.features, t.platforms, t.security, t.faq];
-  const download = (cls, label) =>
-    `<a class="${cls}" href="${esc(links.download)}">${icon("download")}<span>${esc(label)}</span></a>`;
+  const github = (cls, label) => `<a class="${cls}" href="${esc(links.source)}"><span>${esc(label)}</span></a>`;
 
   return `<!doctype html>
 <html lang="${t.lang}">
@@ -69,7 +68,7 @@ export function render(t, other, links) {
         <div class="lang" role="group" aria-label="${esc(t.nav.language)}">
           <span aria-current="true">${t.lang.toUpperCase()}</span><span class="sep" aria-hidden="true">/</span><a href="${other.path}" hreflang="${other.lang}" lang="${other.lang}">${other.lang.toUpperCase()}</a>
         </div>
-        <a class="btn btn-small" href="${esc(links.download)}">${esc(t.nav.download)}</a>
+        ${github("btn btn-small", t.nav.github)}
         <button class="menu-button" type="button" aria-expanded="false" aria-controls="mobile-menu" data-menu-button
           data-label-open="${esc(t.nav.menu)}" data-label-close="${esc(t.nav.close)}" aria-label="${esc(t.nav.menu)}">
           ${icon("menu")}
@@ -81,7 +80,7 @@ export function render(t, other, links) {
         ${sections.map((s) => `<li><a href="#${s.id}">${esc(s.nav)}</a></li>`).join("\n        ")}
         <li><a href="${esc(links.source)}">${esc(t.source)}</a></li>
       </ul>
-      ${download("btn btn-primary btn-block", t.hero.primary)}
+      ${github("btn btn-primary btn-block", t.hero.primary)}
     </div>
   </header>
 
@@ -90,8 +89,7 @@ export function render(t, other, links) {
       <h1 id="hero-title"><span>${esc(t.hero.title[0])}</span> <span>${esc(t.hero.title[1])}</span></h1>
       <p class="hero-sub">${esc(t.hero.sub)}</p>
       <div class="hero-ctas">
-        ${download("btn btn-primary", t.hero.primary)}
-        <a class="link-arrow" href="${esc(links.source)}">${esc(t.hero.secondary)} <span aria-hidden="true">→</span></a>
+        ${github("btn btn-primary", t.hero.primary)}
       </div>
       <ul class="hero-meta" aria-label="${esc(t.hero.metaLabel)}">
         ${t.hero.meta.map((m) => `<li>${esc(m)}</li>`).join("")}
@@ -183,7 +181,7 @@ export function render(t, other, links) {
     <section class="final-cta" id="download" aria-labelledby="cta-title">
       <h2 id="cta-title">${esc(t.cta.title)}</h2>
       <p>${esc(t.cta.sub)}</p>
-      ${download("btn btn-primary", t.hero.primary)}
+      ${github("btn btn-primary", t.hero.primary)}
     </section>
   </main>
 

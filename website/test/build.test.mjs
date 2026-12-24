@@ -87,3 +87,11 @@ test("the search data in the page parses and contains no raw '<'", () => {
   assert.doesNotMatch(json, /</);
   assert.equal(JSON.parse(json).entries.length, de.quickSearch.entries.length);
 });
+
+test("the main buttons lead to GitHub, not to a download", () => {
+  for (const f of ["index.html", "de/index.html"]) {
+    const html = page(f);
+    assert.doesNotMatch(html, /href="#download"/);
+    assert.equal([...html.matchAll(new RegExp(`class="btn[^"]*" href="${links.source}"`, "g"))].length, 4, f);
+  }
+});
